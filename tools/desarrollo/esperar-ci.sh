@@ -16,7 +16,7 @@ grep -a -E "error [A-Z]+[0-9]+|\[FAIL\]|Passed!|Failed!|Test Run Aborted|test ru
 grep -a -n "Error Message" -A9 "$log" | sed 's/^[0-9]*.\{29\}//' | cut -c1-230 | head -50
 grep -a -E "\[(RESUMEN|FALLO|STORE|PAQUETE)\]" "$log" | cut -c30-330
 grep -a "\[MEDICION\]" "$log" | cut -c30-260
-# Imágenes de la interfaz, si build.ps1 lleva el bloque temporal de vistas-en-el-registro.ps1.
+# Imágenes de la interfaz, si se pidieron con «vistas» (tools/ci/Show-Views.ps1).
 python3 -I - "$log" <<'P'
 import re, sys, base64, collections, pathlib
 vistas = collections.OrderedDict()

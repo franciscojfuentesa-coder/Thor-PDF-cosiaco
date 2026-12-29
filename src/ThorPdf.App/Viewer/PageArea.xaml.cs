@@ -42,7 +42,7 @@ public sealed partial class PageArea : UserControl
         _doc = doc;
         if (doc is not null)
         {
-            doc.DpiScale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+            doc.SetScale(VisualTreeHelper.GetDpi(this).DpiScaleX);
             doc.Nearness = Viewer.Nearness;
             doc.VisiblePart = Viewer.VisiblePart;
             doc.OnScreen = true;
@@ -56,13 +56,7 @@ public sealed partial class PageArea : UserControl
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
-        if (_doc is null) return;
-        _doc.DpiScale = newDpi.DpiScaleX;
-        foreach (var page in _doc.Pages)
-        {
-            page.RenderedZoom = 0;
-            if (page.IsRealized) _doc.RequestRender(page);
-        }
+        _doc?.SetScale(newDpi.DpiScaleX);
     }
 
     /// <summary>Las marcas de una página; se piden cuando entra en pantalla y se sueltan cuando sale.</summary>

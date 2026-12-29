@@ -173,6 +173,9 @@ public sealed class PageViewModel : ObservableObject
     public ReadingMode RenderedMode { get; set; }
     public CommentView RenderedComments { get; set; }
 
+    /// <summary>La escala del monitor con que se dibujó.</summary>
+    public double RenderedScale { get; set; }
+
     public bool IsRendering { get; set; }
     public bool IsThumbRendering { get; set; }
 

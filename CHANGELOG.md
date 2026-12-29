@@ -9,6 +9,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - **Ignorar encabezados y pies** al comparar, solo si se pide. El resumen dice cuántos cambios se ignoraron, y nunca da por iguales los documentos si ignoró alguno.
 - **Un PDF descargado de internet sigue marcado como tal** después de guardarlo, para que Windows y otros programas lo traten con el mismo cuidado. Una copia guardada con otro nombre lleva la marca, pero no la
   dirección de la que se descargó. Antes se perdía al guardar.
+- **Corregido:** al pasar la ventana a un monitor con otra escala, las páginas ya vistas y las miniaturas quedaban borrosas.
 - **Guardar informe** de la comparación en Excel, con la página y el texto de antes y de después. Exige que los dos PDF permitan copiar, y ningún texto se ejecuta como fórmula.
 
 ## [1.4.0-beta.4] — en preparación

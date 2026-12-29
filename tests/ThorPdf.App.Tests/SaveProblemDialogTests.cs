@@ -279,22 +279,31 @@ public sealed class SaveProblemDialogTests : IDisposable
     [DllImport("gdi32.dll")]
     private static extern bool DeleteDC(nint dc);
 
+    [DllImport("gdi32.dll")]
+    private static extern bool BitBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, uint how);
+
     /// <summary>La ventana tal como la dibuja Windows, aunque otra la tape.</summary>
-    internal static void Picture(Window shown, string name)
+    internal static void Picture(Window shown, string name) => Picture(shown, name, screen: false);
+
+    /// <summary>Lo que se ve en la pantalla donde está la ventana, con lo que flota encima, como un menú: son ventanas aparte.</summary>
+    internal static void Seen(Window shown, string name) => Picture(shown, name, screen: true);
+
+    private static void Picture(Window shown, string name, bool screen)
     {
         WpfThread.Pump(); // lo último que cambió tiene que estar dibujado
         nint window = new WindowInteropHelper(shown).Handle;
         if (Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is not { Length: > 0 } workspace || !GetWindowRect(window, out var c)) return;
         int width = c.Width - c.X, height = c.Height - c.Y; // GetWindowRect entrega las cuatro esquinas, no el tamaño
-        nint screen = GetDC(0), memory = CreateCompatibleDC(screen), bitmap = CreateCompatibleBitmap(screen, width, height), old = SelectObject(memory, bitmap);
-        PrintWindow(window, memory, 2);
+        nint desktop = GetDC(0), memory = CreateCompatibleDC(desktop), bitmap = CreateCompatibleBitmap(desktop, width, height), old = SelectObject(memory, bitmap);
+        if (screen) BitBlt(memory, 0, 0, width, height, desktop, c.X, c.Y, 0x00CC0020);
+        else PrintWindow(window, memory, 2);
         SelectObject(memory, old);
         var image = Imaging.CreateBitmapSourceFromHBitmap(bitmap, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
         string dir = Directory.CreateDirectory(Path.Combine(workspace, "artifacts", "mediciones", "vistas")).FullName;
         using (var file = File.Create(Path.Combine(dir, name + ".png"))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(image) } }.Save(file);
         DeleteObject(bitmap);
         DeleteDC(memory);
-        _ = ReleaseDC(0, screen);
+        _ = ReleaseDC(0, desktop);
     }
 
 }

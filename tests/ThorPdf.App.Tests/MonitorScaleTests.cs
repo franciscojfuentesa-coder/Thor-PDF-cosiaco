@@ -1,0 +1,181 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using ThorPdf.App;
+using ThorPdf.App.Engine;
+using ThorPdf.App.ViewModels;
+using ThorPdf.Core;
+using Xunit;
+
+namespace ThorPdf.App.Tests;
+
+/// <summary>
+/// Llevar la ventana a otro monitor con otra escala. En GitHub hay uno solo, así que a la ventana se le entrega el mismo aviso que manda Windows al cruzar de uno a otro, con la medida que le
+/// sugiere; lo que sigue (cambiar de tamaño, volver a distribuir y dibujar) es lo de verdad.
+/// </summary>
+[Collection("Preferencias")]
+public sealed class MonitorScaleTests : IDisposable
+{
+    private const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Instance;
+
+    private readonly string _dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"thor-monitores-{Guid.NewGuid():N}")).FullName;
+    private readonly string _previousPreferences = Preferences.FilePath, _previousRecent = RecentFiles.FilePath;
+
+    public MonitorScaleTests()
+    {
+        Preferences.FilePath = Path.Combine(_dir, "preferencias.json");
+        RecentFiles.FilePath = Path.Combine(_dir, "recientes.json");
+        Preferences.Reset();
+        RecentFiles.Reset();
+        Preferences.Language = AppLanguage.Spanish;
+        Preferences.Theme = AppTheme.Light;
+        PageViewer.AnimationsAllowed = () => false;
+    }
+
+    public void Dispose()
+    {
+        WpfThread.Run(() =>
+        {
+            PageViewer.AnimationsAllowed = null;
+            Preferences.FilePath = _previousPreferences;
+            RecentFiles.FilePath = _previousRecent;
+            Preferences.Reset();
+            RecentFiles.Reset();
+            L.Use(null);
+            LiveText.Instance.Refresh();
+        });
+        Directory.Delete(_dir, recursive: true);
+    }
+
+    private static void Prepare()
+    {
+        Localization.Install();
+        ThorTheme.Refresh(Application.Current);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Corners
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    private static void MoveToMonitor(Window w, double scale)
+    {
+        var target = HwndSource.FromHwnd(new WindowInteropHelper(w).Handle)!.CompositionTarget!;
+        var handler = target.GetType().GetMethod("HandleDpiChangedMessage", Any);
+        Assert.NotNull(handler);
+        int dpi = (int)Math.Round(96 * scale);
+        nint suggested = Marshal.AllocHGlobal(Marshal.SizeOf<Corners>());
+        try
+        {
+            Marshal.StructureToPtr(new Corners { Right = (int)(w.ActualWidth * scale), Bottom = (int)(w.ActualHeight * scale) }, suggested, false);
+            Assert.True((bool)handler.Invoke(target, [(nint)(dpi | dpi << 16), suggested])!, "La ventana no atendió el cambio de escala.");
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(suggested);
+        }
+        WpfThread.Pump();
+        Assert.Equal(scale, VisualTreeHelper.GetDpi(w).DpiScaleX, 3);
+    }
+
+    /// <summary>Cada página a la vista tiene los puntos de este monitor: ni borrosa por venir de uno con menos, ni más pesada por venir de uno con más.</summary>
+    private static void AllSharp(DocumentViewModel doc, double scale)
+    {
+        WpfThread.PumpUntil(() => doc.Pages.Where(p => p.IsRealized).All(p => p.Image is not null && !p.IsRendering), "Las páginas no se dibujaron.");
+        Assert.NotEmpty(doc.Pages.Where(p => p.IsRealized));
+        foreach (var page in doc.Pages.Where(p => p.IsRealized))
+        {
+            int pixels = ((BitmapSource)page.Image!).PixelWidth;
+            double needed = page.WidthPt * 96 / 72 * doc.Zoom * scale;
+            Assert.True(Math.Abs(pixels - needed) <= 2, $"La página {page.Number} tiene {pixels} puntos de ancho, y al {scale * 100:0} % necesita {needed:0}.");
+        }
+    }
+
+    private static void ThumbsSharp(DocumentViewModel doc, double scale)
+    {
+        bool Good(PageViewModel p) => p.Thumb is BitmapSource t && Math.Abs(Math.Max(t.PixelWidth, t.PixelHeight) - PageViewModel.ThumbBox * scale) <= 2;
+        WpfThread.PumpUntil(() => doc.Pages.Where(p => p.IsThumbRealized).All(p => p.Thumb is not null && !p.IsThumbRendering), "Las miniaturas no se dibujaron.");
+        Assert.All(doc.Pages.Where(p => p.IsThumbRealized), p => Assert.True(Good(p), $"La miniatura {p.Number} es de otro monitor."));
+    }
+
+    [Fact]
+    public void ThePagesAreRedrawn_AndTheReadingPlaceStays() => WpfThread.Run(() =>
+    {
+        Prepare();
+        string path = Path.Combine(_dir, "Dos monitores.pdf");
+        SamplePdf.Write(path, 40);
+        var w = new MainWindow { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0, Width = 1000, Height = 640, AskBeforeClosing = _ => MessageBoxResult.No };
+        var documents = (ObservableCollection<DocumentViewModel>)typeof(MainWindow).GetField("_documents", Any)!.GetValue(w)!;
+        try
+        {
+            w.Show();
+            WpfThread.Pump();
+            WpfThread.Wait(w.OpenFileAsync(path));
+            var doc = Assert.Single(documents);
+            w.GoToPage(12);
+            WpfThread.Pump();
+            AllSharp(doc, 1);
+            w.GoToPage(20); // la 12 queda guardada en memoria, dibujada para el primer monitor
+            WpfThread.Pump();
+            AllSharp(doc, 1);
+            ThumbsSharp(doc, 1);
+            int page = doc.CurrentPage;
+            var place = w.CapturePlace(doc)!;
+
+            foreach (double scale in new[] { 1.5, 1.25, 2, 1 })
+            {
+                MoveToMonitor(w, scale);
+                AllSharp(doc, scale);
+                ThumbsSharp(doc, scale);
+                Assert.Equal(page, doc.CurrentPage);
+                Assert.True(place.DistanceTo(w.CapturePlace(doc)!) * 800 <= 4, $"Al {scale * 100:0} % la lectura se corrió: estaba en {place} y quedó en {w.CapturePlace(doc)}.");
+                w.GoToPage(12);
+                WpfThread.Pump();
+                AllSharp(doc, scale); // tampoco vuelve la que se había guardado
+                w.GoToPage(20);
+                WpfThread.Pump();
+                AllSharp(doc, scale);
+            }
+        }
+        finally
+        {
+            w.Close();
+            WpfThread.Pump();
+            foreach (var d in documents.ToList()) WpfThread.Wait(d.DisposeAsync().AsTask());
+            documents.Clear();
+        }
+    });
+
+    [Fact]
+    public void TheComparison_IsRedrawnOnBothSides() => WpfThread.Run(() =>
+    {
+        Prepare();
+        string old = Path.Combine(_dir, "antes.pdf"), @new = Path.Combine(_dir, "despues.pdf");
+        SamplePdf.Write(old, 4);
+        SamplePdf.Write(@new, 4, p => [$"Página {p} de ejemplo", p == 2 ? "Esta si cambio." : "Esta pagina va sin tilde.", "El año nuevo y la canción."]);
+        var w = new ComparisonWindow(old, @new) { WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0, Width = 1000, Height = 640, ShowInTaskbar = false };
+        w.Show();
+        try
+        {
+            WpfThread.Wait(w.Work, 90);
+            WpfThread.Pump();
+            foreach (double scale in new[] { 1.5, 1 })
+            {
+                MoveToMonitor(w, scale);
+                AllSharp(w.Sides.Old.Document!, scale);
+                AllSharp(w.Sides.New.Document!, scale);
+            }
+        }
+        finally
+        {
+            w.Close();
+            WpfThread.PumpUntil(() => w.Sides.Old.Document is null && w.Sides.New.Document is null, "Los motores del comparador no se cerraron.");
+        }
+    });
+}

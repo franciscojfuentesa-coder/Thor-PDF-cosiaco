@@ -151,7 +151,8 @@ public partial class MainWindow : Window
         }
 
         long readMs = openTimer.ElapsedMilliseconds;
-        var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale, Nearness = Nearness, VisiblePart = _viewer.VisiblePart };
+        var doc = new DocumentViewModel(fullPath, fileSize) { Nearness = Nearness, VisiblePart = _viewer.VisiblePart };
+        doc.SetScale(DpiScale);
         doc.Remember(fullPath, stamp);
         if (!_memoryTestOpen) doc.Place = RecentFiles.PlaceOf(fullPath, stamp);
         _documents.Insert(Math.Clamp(tab ?? _documents.Count, 0, _documents.Count), doc);
@@ -509,12 +510,7 @@ public partial class MainWindow : Window
 
     private void Window_DpiChanged(object sender, DpiChangedEventArgs e)
     {
-        foreach (var d in _documents)
-        {
-            d.DpiScale = e.NewDpi.DpiScaleX;
-            foreach (var p in d.Pages) p.RenderedZoom = 0; // forzar nueva imagen nítida
-            foreach (var p in d.Pages.Where(p => p.IsRealized)) d.RequestRender(p);
-        }
+        foreach (var d in _documents) d.SetScale(e.NewDpi.DpiScaleX);
     }
 
     private void HasDocument_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>

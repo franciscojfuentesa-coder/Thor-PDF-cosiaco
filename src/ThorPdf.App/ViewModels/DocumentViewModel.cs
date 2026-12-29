@@ -306,7 +306,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private bool _selecting;
 
     /// <summary>Factor de escala de píxeles físicos por DIP del monitor actual.</summary>
-    public double DpiScale { get; set; } = 1.0;
+    public double DpiScale { get; private set; } = 1.0;
 
     public int PageCount => Pages.Count;
 
@@ -1923,8 +1923,18 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     /// <summary>Aspecto de las páginas en pantalla, igual para todos los documentos (Preferencias). No cambia el PDF.</summary>
     public static ReadingMode Reading { get; set; }
 
+    /// <summary>La ventana está en un monitor con otra escala: todo se dibuja con sus píxeles, y lo guardado para el anterior se vería borroso o costaría de más.</summary>
+    public void SetScale(double scale)
+    {
+        if (Math.Abs(scale - DpiScale) < 0.001) return;
+        DpiScale = scale;
+        Redraw();
+    }
+
     /// <summary>Cambió el modo de lectura: las páginas y miniaturas visibles se dibujan de nuevo; lo guardado ya no sirve.</summary>
-    public void RefreshReading()
+    public void RefreshReading() => Redraw();
+
+    private void Redraw()
     {
         ClearImageCache();
         foreach (var p in Pages)
@@ -1974,6 +1984,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         page.RenderedRotation = _rotation;
         page.RenderedMode = Reading;
         page.RenderedComments = CommentsOnPage;
+        page.RenderedScale = DpiScale;
         return true;
     }
 
@@ -1981,7 +1992,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     private bool IsCurrentImage(PageViewModel page) =>
         page.Image is not null && Math.Abs(page.RenderedZoom - ImageZoom(page)) < 0.001 && page.RenderedRotation == _rotation && page.RenderedMode == Reading &&
-        page.RenderedComments == CommentsOnPage;
+        page.RenderedComments == CommentsOnPage && page.RenderedScale == DpiScale;
 
     /// <summary>Las miniaturas, después de cualquier página.</summary>
     private const int AfterPages = int.MaxValue - 2, AfterThumbs = int.MaxValue - 1;
@@ -2017,7 +2028,8 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                     int rotation = _rotation;
                     var mode = Reading;
                     var view = CommentsOnPage;
-                    var (w, h) = PixelSize(page, page.WidthPt * 96.0 / 72.0 * zoom * DpiScale, page.HeightPt * 96.0 / 72.0 * zoom * DpiScale);
+                    double scale = DpiScale;
+                    var (w, h) = PixelSize(page, page.WidthPt * 96.0 / 72.0 * zoom * scale, page.HeightPt * 96.0 / 72.0 * zoom * scale);
                     var timer = Stopwatch.StartNew();
                     LastRender = DateTime.UtcNow;
                     var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation, mode, view), _lifetime.Token);
@@ -2026,7 +2038,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                     {
                         // La página salió de pantalla mientras se dibujaba (por ejemplo, al saltar lejos): la imagen
                         // va a la caché limitada. Antes quedaba colgada de la página y nunca se soltaba.
-                        if (mode == Reading && view == CommentsOnPage) RenderCache.Put(this, false, page.Index, zoom, rotation, image);
+                        if (mode == Reading && view == CommentsOnPage && scale == DpiScale) RenderCache.Put(this, false, page.Index, zoom, rotation, image);
                         break;
                     }
                     page.Image = image;
@@ -2034,6 +2046,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                     page.RenderedRotation = rotation;
                     page.RenderedMode = mode;
                     page.RenderedComments = view;
+                    page.RenderedScale = scale;
                     page.Error = null;
                     RequestDetail(page);
                     RenderCount++;
@@ -2101,15 +2114,15 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
             try
             {
                 if (!page.IsThumbRealized || _client is not { IsFaulted: false } client) return;
-                double s = PageViewModel.ThumbBox * DpiScale / Math.Max(page.WidthPt, page.HeightPt);
+                double scale = DpiScale, s = PageViewModel.ThumbBox * scale / Math.Max(page.WidthPt, page.HeightPt);
                 var (w, h) = PixelSize(page, page.WidthPt * s, page.HeightPt * s);
                 var mode = Reading;
                 var view = CommentsOnPage;
                 var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, _rotation, mode, view), _lifetime.Token);
                 var thumb = ToBitmapSource(bitmap);
-                if (mode != Reading || view != CommentsOnPage)
+                if (mode != Reading || view != CommentsOnPage || scale != DpiScale)
                 {
-                    again = true; // cambió el modo de lectura mientras se dibujaba
+                    again = true; // cambió el modo de lectura, o de monitor, mientras se dibujaba
                     return;
                 }
                 if (!page.IsThumbRealized)

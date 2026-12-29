@@ -164,6 +164,8 @@ public sealed class PageMenuTests : ConversionWindow
         RealInput.RightClick(page.At(0.5, 0.45));
         page.WaitFor(() => page.Window.PageMenu is { IsOpen: true }, "El botón derecho no abrió el menú.");
         Assert.Equal(PlacementMode.MousePoint, page.Ui(() => page.Window.PageMenu!.Placement));
+        Thread.Sleep(300); // que termine de aparecer
+        page.Ui(() => { SaveProblemDialogTests.Seen(page.Window, "menu-pagina"); return true; });
         RealInput.Press(RealInput.Escape);
         page.WaitFor(() => page.Window.PageMenu is { IsOpen: false }, "Esc no lo cerró.");
 
