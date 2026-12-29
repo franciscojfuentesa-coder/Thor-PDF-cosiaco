@@ -201,6 +201,8 @@ internal sealed partial class PdfEngine
         double scale = RedactDpi / 72;
         if (bw * scale * bh * scale > MaxRedactPixels) scale = Math.Sqrt(MaxRedactPixels / (double)(bw * bh));
         int pw = Math.Max(1, (int)Math.Ceiling(bw * scale)), ph = Math.Max(1, (int)Math.Ceiling(bh * scale));
+        // Ningún programa hace hojas de más de ocho metros: es un PDF dañado. Achicarla hasta que cupiera la dejaría ilegible.
+        if (pw > JpegEncoder.MaxSide || ph > JpegEncoder.MaxSide) throw new EngineException(WorkerErrorCode.PageError, $"La página {index + 1} es demasiado grande para convertirla en imagen.");
 
         // Se dibuja la página sin su giro propio (/Rotate), para que la imagen ocupe la página tal cual está en
         // el archivo. Se usa el documento abierto, con su motor de formularios, para ver los valores actuales.

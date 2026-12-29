@@ -352,6 +352,8 @@ internal sealed partial class PdfEngine
             var steps = Enumerable.Range(0, _ladder.Length).Select(i => (Step: i, Scale: ScaleFor(image, _ladder[i]))).Where(s => s.Scale is not null).ToList();
             if (steps.Count == 0) return;
             if (Pixels(image) is not { } pixels) return;
+            steps.RemoveAll(s => Math.Max(pixels.Width, pixels.Height) * s.Scale > JpegEncoder.MaxSide);
+            if (steps.Count == 0) return;
             (byte[] Values, int Width, int Height)? opacity = null;
             if (image.Objects.Count == 1 && image.Stream.Mask is { } number && streams.TryGetValue(number, out var mask) &&
                 ImageStreams.Opacity(Base, mask, out int mw, out int mh) is { } values) opacity = (values, mw, mh);
@@ -683,6 +685,7 @@ internal sealed partial class PdfEngine
         {
             if (Scale(page, obj, step, out _, out _) is not { } scale) continue;
             int w = Math.Max(1, (int)Math.Round(width * scale)), h = Math.Max(1, (int)Math.Round(height * scale));
+            if (w > JpegEncoder.MaxSide || h > JpegEncoder.MaxSide) continue;
             byte[] jpeg = JpegEncoder.Encode(w < width || h < height ? Resample.Downscale(values, width, height, channels, w, h) : values, w, h, channels, step.Quality);
             if (jpeg.Length <= rawLength * 0.9 && (best is null || jpeg.Length < best.Length)) best = jpeg;
         }

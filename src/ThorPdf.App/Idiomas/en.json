@@ -2434,5 +2434,6 @@
  "Elegir el zoom de una lista": "Choose the zoom from a list",
  "Este documento es muy grande y el motor ya no tiene memoria para esta operación. No se empezó y no cambió nada: guarde los cambios, ciérrelo, ábralo de nuevo y vuelva a intentarlo.": "This document is very large and the engine has no memory left for this operation. It was not started and nothing changed: save your changes, close it, open it again and try once more.",
  "No se guardó: a la página {0} de la copia le faltaría contenido. El original no cambió.": "Not saved: page {0} of the copy would be missing content. The original did not change.",
- "No se guardó: la copia no quedó completa. El original no cambió.": "Not saved: the copy was incomplete. The original did not change."
+ "No se guardó: la copia no quedó completa. El original no cambió.": "Not saved: the copy was incomplete. The original did not change.",
+ "La página {0} es demasiado grande para convertirla en imagen.": "Page {0} is too large to be converted into an image."
 }
