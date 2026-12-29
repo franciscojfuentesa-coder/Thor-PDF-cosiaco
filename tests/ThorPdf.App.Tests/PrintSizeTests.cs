@@ -34,13 +34,17 @@ public sealed class PrintSizeTests : ConversionWindow
         var page = paginator.GetPage(sheet);
         var (w, h) = ((int)Math.Round(page.Size.Width / 96 * dpi), (int)Math.Round(page.Size.Height / 96 * dpi));
         var drawn = new RenderTargetBitmap(w, h, dpi, dpi, PixelFormats.Pbgra32);
+        // Sobre papel blanco: en el borde de la página, un punto cubierto a medias quedaría a medio transparentar y se contaría como tinta.
+        var white = new DrawingVisual();
+        using (var dc = white.RenderOpen()) dc.DrawRectangle(Brushes.White, null, new Rect(page.Size));
+        drawn.Render(white);
         drawn.Render(page.Visual);
         byte[] pixels = new byte[w * h * 4];
         drawn.CopyPixels(pixels, w * 4, 0);
         int left = w, top = h, right = -1, bottom = -1;
         for (int i = 0; i < pixels.Length; i += 4)
         {
-            if (pixels[i + 3] < 128 || pixels[i] > 128) continue;
+            if (pixels[i] > 100) continue;
             int x = i / 4 % w, y = i / 4 / w;
             (left, top, right, bottom) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x), Math.Max(bottom, y));
         }
