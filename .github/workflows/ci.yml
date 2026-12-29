@@ -157,7 +157,7 @@ jobs:
           ./tools/ci/Watch-Pdfium.ps1 -Prepare chrome.cdx.json
       - name: 'Fase 4: vulnerabilidades (informe completo)'
         id: informe
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           sbom: ${{ steps.sbom.outputs.path }}
           fail-build: false
@@ -165,7 +165,7 @@ jobs:
           output-file: grype.txt
       # PDFium no tiene avisos propios: van con los de Chrome. Solo informa, porque la mayoría no se puede comparar por número de versión.
       - name: 'Fase 4: avisos de Chrome sobre PDFium (informe)'
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         continue-on-error: true
         with:
           sbom: chrome.cdx.json
@@ -174,7 +174,7 @@ jobs:
           output-file: chrome.json
       - name: 'Fase 4: vulnerabilidades (bloquea si hay críticas con corrección)'
         id: grype
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           sbom: ${{ steps.sbom.outputs.path }}
           fail-build: true
