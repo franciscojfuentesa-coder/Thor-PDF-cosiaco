@@ -44,7 +44,7 @@ public partial class App : Application
         }
         MainWindow = window;
         window.Show();
-        _single.FilesReceived += paths => Dispatcher.InvokeAsync(() => window.OpenFromOtherInstance(paths));
+        _single.FilesReceived += paths => Dispatcher.InvokeAsync(() => (MainWindow as ThorPdf.App.MainWindow ?? window).OpenFromOtherInstance(paths)); // la última que se usó
         if (memoryTest)
         {
             window.Loaded += async (_, _) =>

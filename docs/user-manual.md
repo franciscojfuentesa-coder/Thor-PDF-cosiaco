@@ -65,6 +65,8 @@
 - **Tabs:** a dot before the name means unsaved changes. Right-click to close several, copy the path or open the file location.
   Drag them to change their order (Esc cancels). Ctrl+Shift+T reopens the last one you closed, at the same place, but not the changes you chose not to save. THOR
   forgets closed tabs when you exit.
+- **Two windows:** drag a tab out of the bar and release it to see it in its own window, for example on another screen; it is also in its right-click menu. Its unsaved changes and undo
+  history go with it. To bring it back, drag it to the tab bar of the other window. The same file is never open in both.
 - **Reading place:** when you reopen a PDF it continues where you left it. It is stored with the recent files: removing a file from the list, clearing it or not
   remembering it also deletes it. If the file changed, it opens from the start.
 - **Search:** “pagina” also finds “página”; check “Match accents” for exact text. The letter ñ is never confused with n. The list shows a fragment of each result,

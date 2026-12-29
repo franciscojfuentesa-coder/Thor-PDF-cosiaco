@@ -16,7 +16,7 @@ public partial class MainWindow
     private readonly DispatcherTimer _memoryTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(15) };
 
     /// <summary>Tiempo sin mirar una pestaña antes de ponerla en reposo (menos si hay muchas o falta memoria).</summary>
-    private TimeSpan IdleBeforeRest => EngineMemoryPolicy.IdleTime(RenderCache.MemoryLoadPercent(), _documents.Count);
+    private TimeSpan IdleBeforeRest => EngineMemoryPolicy.IdleTime(RenderCache.MemoryLoadPercent(), EveryDocument.Count());
 
     /// <summary>Resultados más grandes que esto (guardar, organizar, comprimir…) devuelven su memoria al terminar.</summary>
     internal const long LargeBufferBytes = 64L * 1024 * 1024;
@@ -135,7 +135,9 @@ public partial class MainWindow
                 var engines = _documents.Where(d => d.EngineProcessId is not null).Select(d => new EngineState(d, EnginePrivateBytes(d), d == Current && MinimizedSince is null,
                     d.CanHibernate && !IsBeingEdited(d), d != Current ? now - d.InactiveSince : now - (MinimizedSince ?? now), now - d.LastRender,
                     d.LastWake is { } wake ? now - wake : TimeSpan.MaxValue)).ToList();
-                foreach (DocumentViewModel doc in EngineMemoryPolicy.Plan(engines, RenderCache.TotalRam, load, _documents.Count))
+                // Los de otras ventanas cuentan para el total, pero cada una pone en reposo los suyos.
+                engines.AddRange(Others.SelectMany(w => w._documents).Where(d => d.EngineProcessId is not null).Select(d => new EngineState(d, EnginePrivateBytes(d), true, false, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero)));
+                foreach (DocumentViewModel doc in EngineMemoryPolicy.Plan(engines, RenderCache.TotalRam, load, EveryDocument.Count()))
                 {
                     // Mientras se cerraba el anterior pudo empezar un trabajo o cambiar la pestaña.
                     if (EnginesInUse || IsBeingEdited(doc)) break;

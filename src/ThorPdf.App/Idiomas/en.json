@@ -2625,5 +2625,12 @@
  "El motor de este documento se detuvo.": "This document's engine stopped.",
  "Comparación de documentos · {0} de {1}": "Document comparison · {0} of {1}",
  "Guarda todos los comentarios, con sus respuestas y su estado, en Excel, CSV o un PDF aparte": "Saves all the comments, with their replies and status, to Excel, CSV or a separate PDF",
- "Exportar comentarios a Excel, CSV o PDF": "Export comments to Excel, CSV or PDF"
+ "Exportar comentarios a Excel, CSV o PDF": "Export comments to Excel, CSV or PDF",
+ "Todavía no se puede mover esta pestaña: espere a que termine lo que está en curso.": "This tab can’t be moved yet: wait for the current task to finish.",
+ "{0} pasó a otra ventana.": "{0} moved to another window.",
+ "Suelte para pasarla a esa ventana. Esc la deja donde estaba.": "Release to move it to that window. Esc leaves it where it was.",
+ "Suelte para abrirla en otra ventana. Esc la deja donde estaba.": "Release to open it in another window. Esc leaves it where it was.",
+ "Es la única pestaña de esta ventana.": "It’s the only tab in this window.",
+ "Mover a una ventana _nueva": "Move to a _new window",
+ "Mover _a la ventana de": "Move to the window _with"
 }

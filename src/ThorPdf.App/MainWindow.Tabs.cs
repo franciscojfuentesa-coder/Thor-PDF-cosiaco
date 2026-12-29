@@ -91,6 +91,7 @@ public partial class MainWindow
         TabMenuLeft.IsEnabled = at > 0;
         TabMenuRight.IsEnabled = at < _documents.Count - 1;
         TabMenuReopen.IsEnabled = _closedTabs.Count > 0;
+        FillWindowMenu();
     }
 
     private void TabMenuClose_Click(object sender, RoutedEventArgs e)

@@ -24,6 +24,16 @@ public partial class MainWindow
         public bool Moving { get; set; }
         public int Target { get; set; }
 
+        /// <summary>Se sacó de la barra: al soltarla pasa a otra ventana, o a una nueva si no hay ninguna debajo.</summary>
+        public bool Outside { get; set; }
+        public MainWindow? Into { get; set; }
+
+        /// <summary>El cursor, en píxeles de la pantalla.</summary>
+        public Point At { get; set; }
+
+        /// <summary>Lo que decía la barra de estado antes de sacarla.</summary>
+        public string Before { get; set; } = "";
+
         /// <summary>Dónde empieza cada pestaña y cuánto mide.</summary>
         public (double Left, double Width)[] Places { get; set; } = [];
     }
@@ -38,7 +48,7 @@ public partial class MainWindow
     {
         if (e.ClickCount != 1 || OnButton(e.OriginalSource) || TabAt(e.OriginalSource) is not { } doc) return;
         // Con un párrafo a medio escribir no se toca nada: la pregunta por él puede estar abierta.
-        if (doc != Current || ParagraphPending || _documents.Count < 2 || DocTabStrip.ItemContainerGenerator.ContainerFromItem(doc) is not ListBoxItem tab) return;
+        if (doc != Current || ParagraphPending || (_documents.Count < 2 && !Others.Any()) || DocTabStrip.ItemContainerGenerator.ContainerFromItem(doc) is not ListBoxItem tab) return;
         _tabDrag = new TabDrag(doc, tab, e.GetPosition(DocTabStrip));
         Mouse.Capture(tab, CaptureMode.Element);
     }
@@ -63,7 +73,7 @@ public partial class MainWindow
         }
         if (!drag.Moving)
         {
-            if (Math.Abs(offset) < SystemParameters.MinimumHorizontalDragDistance) return;
+            if (Math.Abs(offset) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(at.Y - drag.Start.Y) < PullOut) return;
             drag.Places = [.. _documents.Select(d => DocTabStrip.ItemContainerGenerator.ContainerFromItem(d)).OfType<ListBoxItem>()
                 .Select(t => (t.TranslatePoint(default, DocTabStrip).X, t.ActualWidth))];
             if (drag.Places.Length != _documents.Count) return;
@@ -77,6 +87,8 @@ public partial class MainWindow
             CancelTabDrag();
             return;
         }
+        drag.Tab.Opacity = PullTab(drag, at) ? 0.4 : 0.75;
+        if (drag.Outside) return;
         var (left, width) = drag.Places[from];
         offset = Math.Clamp(offset, -left, Math.Max(-left, drag.Places[^1].Left + drag.Places[^1].Width - left - width));
         drag.Shift.X = offset;
@@ -104,8 +116,10 @@ public partial class MainWindow
         if (_tabDrag is not { } drag) return false;
         bool moving = drag.Moving;
         int target = drag.Target;
+        var (outside, into, at) = (drag.Outside, drag.Into, drag.At);
         CancelTabDrag();
-        if (moving) MoveTab(drag.Doc, target);
+        if (outside) _ = MoveToWindowAsync(drag.Doc, into, at);
+        else if (moving) MoveTab(drag.Doc, target);
         return moving;
     }
 
@@ -119,6 +133,8 @@ public partial class MainWindow
         drag.Tab.ClearValue(OpacityProperty);
         drag.Tab.ClearValue(Panel.ZIndexProperty);
         TabDropMark.Visibility = Visibility.Collapsed;
+        if (drag.Outside) (Mouse.OverrideCursor, StatusText.Text) = (null, drag.Before);
+        if (drag.Into is { } into) into.TabStrip.Opacity = 1;
         if (Mouse.Captured == drag.Tab) Mouse.Capture(null);
         return drag.Moving;
     }
@@ -181,7 +197,7 @@ public partial class MainWindow
     /// </summary>
     internal async Task ReopenTabAsync()
     {
-        if (_closedTabs.Take(path => _documents.Any(d => string.Equals(d.FilePath, path, StringComparison.OrdinalIgnoreCase))) is not { } last)
+        if (_closedTabs.Take(path => EveryDocument.Any(d => string.Equals(d.FilePath, path, StringComparison.OrdinalIgnoreCase))) is not { } last)
         {
             StatusText.Text = L.T("No hay pestañas cerradas para volver a abrir.");
             return;

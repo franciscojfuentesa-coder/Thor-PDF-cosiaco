@@ -50,6 +50,7 @@ public partial class MainWindow : Window
         InitRecent();
         InitPageBar();
         InitWork();
+        InitWindows();
         StartMemoryCare();
         WatchTheme();
         // Tiempo de inicio: desde que arrancó el proceso hasta que la ventana ya está dibujada.
@@ -113,6 +114,7 @@ public partial class MainWindow : Window
             GoToTab(existing);
             return;
         }
+        if (!_memoryTestOpen && ShowInItsWindow(fullPath)) return;
 
         var openTimer = Stopwatch.StartNew();
         byte[] data = [];
@@ -409,8 +411,10 @@ public partial class MainWindow : Window
         RememberClosed(doc);
         await RemoveDocumentAsync(doc);
         // Sin documentos abiertos no se dibujan páginas: la reserva de búferes vuelve a Windows.
-        if (_documents.Count == 0) ThorPdf.Core.Ipc.PayloadPool.Clear();
-        ScheduleCollect(returnToWindows: _documents.Count == 0);
+        bool none = !EveryDocument.Any();
+        if (none) ThorPdf.Core.Ipc.PayloadPool.Clear();
+        ScheduleCollect(returnToWindows: none);
+        if (_isBeside && _documents.Count == 0 && doc.PageCount > 0 && Others.Any()) Close(); // la que se separó, sin pestañas, no hace falta
         return true;
     }
 
@@ -467,6 +471,10 @@ public partial class MainWindow : Window
             }
             if (Current is { } shown) shown.OnScreen = true;
             _lastCurrent = Current;
+            // Lo que se ve en otra ventana tampoco se descarta.
+            if (_lastDrawn is { } seen) RenderCache.HideBeside(seen);
+            _lastDrawn = Current;
+            if (Current is { } visible) RenderCache.ShowBeside(visible);
             RenderCache.ActiveOwner = Current;
             ShowCommentsPanel();
             PlacePageBar();
@@ -504,6 +512,7 @@ public partial class MainWindow : Window
             }
         }
         RememberPlaces(_documents);
+        HandOverMain();
         // Los Job Objects terminan los motores aunque esto no llegue a completarse.
         foreach (var d in _documents.ToList()) _ = d.DisposeAsync().AsTask();
     }
@@ -1829,7 +1838,7 @@ public partial class MainWindow : Window
         // El original ya no está ahí (se movió o cambió de nombre): no hay nada que reemplazar, y de eso avisa el propio guardado. Preguntar aquí
         // si reemplazarlo era decir dos cosas distintas de lo mismo. Si volviera a aparecer mientras tanto, guardar lo detecta y no lo pisa.
         if (same && doc.HasLost(target)) return true;
-        if (!same && !_documents.Any(d => string.Equals(Path.GetFullPath(d.FilePath), target, StringComparison.OrdinalIgnoreCase))) return true;
+        if (!same && !EveryDocument.Any(d => string.Equals(Path.GetFullPath(d.FilePath), target, StringComparison.OrdinalIgnoreCase))) return true;
         string question = same
             ? L.T("Eligió el mismo archivo que tiene abierto: el original se reemplazará por el resultado.\n\n¿Desea reemplazar el original?")
             : L.T("Ese archivo está abierto en otra pestaña y se reemplazará.\n\n¿Desea continuar?");
@@ -3176,7 +3185,7 @@ public partial class MainWindow : Window
 
     private void Compare_Click(object sender, RoutedEventArgs e)
     {
-        var open = _documents.Where(d => d is { IsLoaded: true, FilePath: not null }).OrderByDescending(d => d == Current).ToList();
+        var open = EveryDocument.Where(d => d is { IsLoaded: true, FilePath: not null }).OrderByDescending(d => d == Current).ToList();
         var dialog = new ComparisonDialog([.. open.Select(d => d.FilePath!)], open.Where(d => d.HasUnsavedChanges).Select(d => d.FilePath!)) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Choice is var (old, @new)) new ComparisonWindow(old, @new).Show();
     }

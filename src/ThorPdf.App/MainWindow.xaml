@@ -376,6 +376,8 @@
                             <Separator />
                             <MenuItem x:Name="TabMenuLeft" Header="{local:T 'Mover a la _izquierda'}" InputGestureText="{local:T 'Ctrl+Mayús+RePág'}" Click="TabMenuMoveLeft_Click" />
                             <MenuItem x:Name="TabMenuRight" Header="{local:T 'Mover a la _derecha'}" InputGestureText="{local:T 'Ctrl+Mayús+AvPág'}" Click="TabMenuMoveRight_Click" />
+                            <MenuItem x:Name="TabMenuNewWindow" Header="{local:T 'Mover a una ventana _nueva'}" Click="TabMenuNewWindow_Click" />
+                            <MenuItem x:Name="TabMenuOtherWindow" Header="{local:T 'Mover _a la ventana de'}" />
                             <Separator />
                             <MenuItem x:Name="TabMenuReopen" Header="{local:T '_Volver a abrir la pestaña cerrada'}" InputGestureText="{local:T 'Ctrl+Mayús+T'}" Click="TabMenuReopen_Click" />
                             <Separator />

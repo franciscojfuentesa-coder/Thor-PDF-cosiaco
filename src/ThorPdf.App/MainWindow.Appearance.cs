@@ -26,6 +26,12 @@ public partial class MainWindow
         {
             if (field.GetValue(null) is RoutedUICommand command) command.Text = convert(command.Text);
         }
+        ApplyLanguage(convert);
+        foreach (var other in Others) other.ApplyLanguage(convert);
+    }
+
+    private void ApplyLanguage(Func<string, string> convert)
+    {
         foreach (var doc in _documents) doc.RefreshLanguage(convert);
         Translate(RootGrid, convert, []);
         UpdateToolbar();
@@ -68,7 +74,7 @@ public partial class MainWindow
         if (DocumentViewModel.Reading == Preferences.Reading) return;
         DocumentViewModel.Reading = Preferences.Reading;
         ThorTheme.Refresh(Application.Current);
-        foreach (var doc in _documents) doc.RefreshReading();
+        foreach (var doc in EveryDocument) doc.RefreshReading();
     }
 
     private void Reading_Click(object sender, RoutedEventArgs e)

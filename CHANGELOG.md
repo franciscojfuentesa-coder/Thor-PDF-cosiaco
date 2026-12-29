@@ -4,6 +4,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [1.4.1-beta.1] — en preparación
 
+- **Una pestaña en su propia ventana,** para usar dos pantallas: arrástrela fuera de la barra o use su menú del botón derecho. Pasa el mismo documento, con sus cambios sin guardar, su historial y su lugar; no se abre
+  otra vez ni queda en las dos. Se devuelve arrastrándola a la barra de la otra ventana.
 - **Exportar comentarios** a Excel, CSV o PDF: todos, con página, autor, fecha, texto, estado y a cuál responden. Si no se pueden leer todos, no se guarda nada. Exige que el PDF permita copiar, y ningún texto se ejecuta
   como fórmula.
 - El informe del comparador también se puede guardar en **PDF**. En los dos casos el texto se puede buscar y copiar.

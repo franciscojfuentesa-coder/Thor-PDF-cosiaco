@@ -65,6 +65,8 @@
 - **Pestañas:** un punto antes del nombre indica cambios sin guardar. Con el botón derecho puede cerrar varias, copiar la ruta o abrir
   la ubicación del archivo. Arrástrelas para cambiarlas de orden (Esc lo cancela). Ctrl+Mayús+T vuelve a abrir la última que cerró, en el mismo lugar, pero no
   los cambios que decidió no guardar. THOR olvida las cerradas al salir. Si varios nombres empiezan igual y no caben, se ve también la parte que los distingue.
+- **Dos ventanas:** arrastre una pestaña fuera de la barra y suéltela para verla en su propia ventana, por ejemplo en otra pantalla; también está en su menú del botón derecho. Va con sus
+  cambios sin guardar y lo que se puede deshacer. Para devolverla, arrástrela a la barra de pestañas de la otra ventana. Un mismo archivo nunca queda abierto en las dos.
 - **Lugar de lectura:** al volver a abrir un PDF sigue donde lo dejó. Se guarda junto a los recientes: al quitar un archivo de la lista, borrarla o no
   recordarla, también se borra. Si el archivo cambió, se abre desde el principio.
 - **Buscar:** «pagina» también encuentra «página»; marque «Distinguir tildes» para lo exacto. La ñ nunca se confunde con la n. La lista muestra un fragmento de
