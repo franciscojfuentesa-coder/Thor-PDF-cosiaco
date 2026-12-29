@@ -120,6 +120,7 @@ internal sealed partial class PdfEngine
         if (OpenWithChanges() is not { } open) return null;
         if (AnnotatedPages(open) is not null) return open;
         open.Wipe();
+        NoteWholeCopy("reescribir", "qpdf tuvo que reparar algo");
         return null;
     }
 

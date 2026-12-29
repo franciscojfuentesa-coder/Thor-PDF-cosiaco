@@ -292,6 +292,7 @@ internal static class EngineLoop
                     case MessageType.AddFormFields:
                     {
                         using var withFields = engine.AddFormFieldsNative(MessageCodec.DecodeAddFormFields(payload));
+                        engine.RequireWholeSource();
                         await FrameIO.WriteAsync(output, MessageType.FormFieldsAdded, withFields.Memory, ct);
                         break;
                     }
@@ -422,6 +423,7 @@ internal static class EngineLoop
     /// <summary>Entrega un PDF y calcula mientras tanto su huella, para reconocerlo después en el disco. No se atiende otro pedido hasta terminar.</summary>
     private static async Task SendPdfAsync(Stream output, PdfEngine engine, MessageType type, ReadOnlyMemory<byte> head, ReadOnlyMemory<byte> pdf, CancellationToken ct)
     {
+        engine.RequireWholeSource();
         var hash = Task.Run(() => SHA256.HashData(pdf.Span), CancellationToken.None);
         try
         {

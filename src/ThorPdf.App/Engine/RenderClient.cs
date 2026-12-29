@@ -6,7 +6,11 @@ using ThorPdf.Sandbox;
 namespace ThorPdf.App.Engine;
 
 /// <summary>El motor aislado terminó, se colgó o respondió algo inválido. El documento debe reabrirse.</summary>
-public sealed class EngineFaultedException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class EngineFaultedException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>Con qué código terminó el proceso del motor, si se cerró solo y se pudo saber.</summary>
+    public uint? ExitCode { get; init; }
+}
 
 /// <summary>Error que el motor informó de forma controlada.</summary>
 public sealed class EngineErrorException(WorkerErrorCode code, string message) : Exception(L.M(message))
@@ -476,8 +480,7 @@ public sealed class RenderClient : IAsyncDisposable
         catch (System.ComponentModel.Win32Exception ex)
         {
             // El motor cayó después de generar el archivo: aquí es donde se descubre.
-            if (_process.TryGetExitCode(100) is not null) Fault();
-            throw new EngineFaultedException(L.T("El motor de render se cerró inesperadamente."), ex);
+            throw ClosedByItself(100, ex) ?? new EngineFaultedException(L.T("El motor de render se cerró inesperadamente."), ex);
         }
         var (type, _) = await RequestAsync(MessageType.VerifyFile, MessageCodec.Encode(new OpenFileHandleRequest(handle, length, null)), Limits.BuildTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.Ok);
@@ -714,8 +717,9 @@ public sealed class RenderClient : IAsyncDisposable
                 }
                 if (received is not { } frame)
                 {
+                    var closed = ClosedByItself(2000);
                     Fault();
-                    throw new EngineFaultedException(L.T("El motor de render se cerró inesperadamente."));
+                    throw closed ?? new EngineFaultedException(L.T("El motor de render se cerró inesperadamente."));
                 }
                 if (targetError is not null) throw new TargetException(targetError);
                 if (frame.Type == MessageType.Error)
@@ -746,8 +750,10 @@ public sealed class RenderClient : IAsyncDisposable
             }
             catch (Exception ex) when (ex is IOException or ProtocolException)
             {
+                // La tubería rota suele ser un motor que ya no está: eso dice más que el error de la tubería.
+                var closed = ex is IOException ? ClosedByItself(200, ex) : null;
                 Fault();
-                throw new EngineFaultedException(L.T("Comunicación inválida con el motor de render; se detuvo por seguridad."), ex);
+                throw closed ?? new EngineFaultedException(L.T("Comunicación inválida con el motor de render; se detuvo por seguridad."), ex);
             }
         }
         catch (TargetException ex)
@@ -759,6 +765,17 @@ public sealed class RenderClient : IAsyncDisposable
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Si el proceso del motor terminó por su cuenta, el error con su código de salida: distingue la falta de memoria de una falla del programa. Hay que pedirlo antes de
+    /// <see cref="Fault"/>, que suelta el proceso. Nulo si sigue en marcha.
+    /// </summary>
+    private EngineFaultedException? ClosedByItself(int wait, Exception? inner = null)
+    {
+        if (_process.TryGetExitCode(wait) is not { } code) return null;
+        Fault();
+        return new EngineFaultedException(L.F($"El motor de render se cerró inesperadamente (código de salida {L.M(SandboxedProcess.DescribeExitCode(code))})."), inner) { ExitCode = code };
     }
 
     /// <summary>Falló el archivo de destino, no el motor: no hay que detenerlo.</summary>

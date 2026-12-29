@@ -215,6 +215,14 @@ public sealed class SandboxedProcess : IDisposable
         0xC0000417 => "0xC0000417 (parámetro inválido en el runtime de C)",
         0xE0434352 => "0xE0434352 (excepción .NET no controlada)",
         0x80131506 => "0x80131506 (error interno del runtime .NET)",
+        0xC0000017 => "0xC0000017 (sin memoria: Windows no la entregó)",
+        0xC000012D => "0xC000012D (sin memoria: se llegó al límite)",
+        0xC0000044 => "0xC0000044 (sin memoria: se agotó la cuota)",
+        0xE0000008 => "0xE0000008 (sin memoria: lo detuvo PDFium)",
+        0xC00000FD => "0xC00000FD (desbordamiento de pila)",
+        0xC000001D => "0xC000001D (el programa se detuvo solo al comprobar algo que no debía pasar)",
+        0x80000003 => "0x80000003 (el programa se detuvo solo al comprobar algo que no debía pasar)",
+        0x80131623 => "0x80131623 (.NET lo detuvo por un error grave)",
         _ => $"0x{code:X8}",
     };
 

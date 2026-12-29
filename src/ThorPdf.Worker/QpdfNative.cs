@@ -127,6 +127,16 @@ internal static class QpdfNative
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern IntPtr qpdf_oh_unparse_resolved(IntPtr qpdf, uint oh);
 
+    /// <summary>Lo mismo, pero si es otro objeto da solo su referencia («12 0 R»).</summary>
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern IntPtr qpdf_oh_unparse(IntPtr qpdf, uint oh);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_get_object_id(IntPtr qpdf, uint oh);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_get_generation(IntPtr qpdf, uint oh);
+
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern int qpdf_oh_is_indirect(IntPtr qpdf, uint oh);
 
