@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.0-beta.4] — en preparación
+
+- **Botón derecho sobre la página** (o la tecla de menú, o Mayús+F10): un menú corto según lo que haya debajo. Con texto seleccionado, copiar, resaltar, subrayar, tachar, buscarlo o traducirlo; en un comentario,
+  abrirlo, su estado o eliminarlo; en un enlace, seguirlo o copiar la dirección; y en la página, poner una nota o un texto justo ahí. Lo que el autor no permite aparece apagado y dice por qué.
+
 ## [1.4.0-beta.3] — en preparación
 
 - **Comparar dos documentos** (Herramientas → Comparar): los muestra lado a lado con lo agregado, lo eliminado, lo modificado y lo que cambió de lugar, señalado en las páginas y en una lista que se recorre con

@@ -524,7 +524,7 @@ public partial class MainWindow
     }
 
     /// <summary>Los estados que se pueden elegir; el actual va marcado. Reabrir, solo si tiene alguno.</summary>
-    private static void FillStates(ContextMenu menu, CommentEntry entry, Func<string, Task> choose)
+    private static void FillStates(ItemsControl menu, CommentEntry entry, Func<string, Task> choose)
     {
         menu.Items.Clear();
         string current = entry.Status?.State ?? "";

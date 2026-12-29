@@ -11,6 +11,7 @@
 | Quiero… | Dónde |
 |---|---|
 | Abrir un PDF | Inicio › Abrir (Ctrl+O) o arrastrar el archivo a la ventana |
+| Usar lo que sirve en un lugar de la página | Botón derecho ahí mismo: copiar, resaltar, poner una nota, abrir un comentario… |
 | Buscar texto | Ctrl+F. Abajo del cuadro, la lista de resultados con su página |
 | Seguir donde iba | Abra el archivo: vuelve al mismo lugar, con su zoom |
 | Volver después de seguir un enlace | Alt+←, el botón lateral del mouse o la flecha de la barra de página |

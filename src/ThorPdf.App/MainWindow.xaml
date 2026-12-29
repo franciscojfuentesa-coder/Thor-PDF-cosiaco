@@ -1473,7 +1473,7 @@
                                               VirtualizingPanel.ScrollUnit="Pixel"
                                               ScrollViewer.CanContentScroll="True"
                                               ScrollViewer.ScrollChanged="Pages_ScrollChanged"
-                                              PreviewMouseWheel="Pages_PreviewMouseWheel" SizeChanged="PagesHost_SizeChanged"
+                                              PreviewMouseWheel="Pages_PreviewMouseWheel" SizeChanged="PagesHost_SizeChanged" ContextMenuOpening="Pages_ContextMenuOpening"
                                               Margin="{Binding PageBarSpace, RelativeSource={RelativeSource AncestorType=local:MainWindow}, FallbackValue=0}"
                                               Focusable="True" KeyboardNavigation.IsTabStop="True"
                                               AutomationProperties.Name="{local:T 'Páginas del documento'}">

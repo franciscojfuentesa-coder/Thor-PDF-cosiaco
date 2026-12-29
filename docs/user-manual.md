@@ -11,6 +11,7 @@
 | I want to… | Where |
 |---|---|
 | Open a PDF | Home › Open (Ctrl+O), or drag the file into the window |
+| Use what applies to a spot on the page | Right-click right there: copy, highlight, add a note, open a comment… |
 | Search for text | Ctrl+F. Below the box, the list of results with their page |
 | Continue where I was | Open the file: it returns to the same place, with its zoom |
 | Go back after following a link | Alt+←, the mouse side button or the arrow in the page bar |
