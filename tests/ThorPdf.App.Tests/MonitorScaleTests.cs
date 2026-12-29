@@ -101,7 +101,8 @@ public sealed class MonitorScaleTests : IDisposable
     {
         bool Good(PageViewModel p) => p.Thumb is BitmapSource t && Math.Abs(Math.Max(t.PixelWidth, t.PixelHeight) - PageViewModel.ThumbBox * scale) <= 2;
         WpfThread.PumpUntil(() => doc.Pages.Where(p => p.IsThumbRealized).All(p => p.Thumb is not null && !p.IsThumbRendering), "Las miniaturas no se dibujaron.");
-        Assert.All(doc.Pages.Where(p => p.IsThumbRealized), p => Assert.True(Good(p), $"La miniatura {p.Number} es de otro monitor."));
+        Assert.All(doc.Pages.Where(p => p.IsThumbRealized), p => Assert.True(Good(p),
+            $"La miniatura {p.Number} es de otro monitor: mide {(p.Thumb as BitmapSource)?.PixelWidth}×{(p.Thumb as BitmapSource)?.PixelHeight}, hecha al {p.ThumbLook.Scale * 100:0} %; el documento está al {doc.DpiScale * 100:0} % y debía estar al {scale * 100:0} %."));
     }
 
     [Fact]
@@ -142,6 +143,38 @@ public sealed class MonitorScaleTests : IDisposable
                 WpfThread.Pump();
                 AllSharp(doc, scale);
             }
+        }
+        finally
+        {
+            w.Close();
+            WpfThread.Pump();
+            foreach (var d in documents.ToList()) WpfThread.Wait(d.DisposeAsync().AsTask());
+            documents.Clear();
+        }
+    });
+
+    /// <summary>Las imágenes usan el mismo aviso que la ventana, y sube hasta ella: una con la escala anterior no puede cambiar la del documento.</summary>
+    [Fact]
+    public void AnImageWithTheOldScale_DoesNotChangeTheDocument() => WpfThread.Run(() =>
+    {
+        Prepare();
+        string path = Path.Combine(_dir, "Una imagen.pdf");
+        SamplePdf.Write(path, 2);
+        var w = new MainWindow { ShowActivated = false, AskBeforeClosing = _ => MessageBoxResult.No };
+        var documents = (ObservableCollection<DocumentViewModel>)typeof(MainWindow).GetField("_documents", Any)!.GetValue(w)!;
+        try
+        {
+            w.Show();
+            WpfThread.Pump();
+            WpfThread.Wait(w.OpenFileAsync(path));
+            var doc = Assert.Single(documents);
+            MoveToMonitor(w, 1.5);
+            Assert.Equal(1.5, doc.DpiScale);
+            var image = new System.Windows.Controls.Image();
+            var raised = (DpiChangedEventArgs)Activator.CreateInstance(typeof(DpiChangedEventArgs), Any, null, [new DpiScale(1, 1), new DpiScale(1, 1), System.Windows.Controls.Image.DpiChangedEvent, image], null)!;
+            ((System.Windows.Controls.Panel)w.Content).Children.Add(image);
+            image.RaiseEvent(raised);
+            Assert.Equal(1.5, doc.DpiScale);
         }
         finally
         {
