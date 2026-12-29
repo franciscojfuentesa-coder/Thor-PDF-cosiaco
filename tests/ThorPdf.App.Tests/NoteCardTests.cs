@@ -803,14 +803,19 @@ public sealed class NoteCardTests : IDisposable
             WpfThread.Pump();
         }
 
-        // Extraer páginas sí crea otro documento: dice qué se pierde antes de hacerlo.
+        // Extraer páginas sí crea otro documento: dice qué se pierde antes de hacerlo. La protección no se pierde: abierto sin la contraseña de permisos, la copia la conserva
+        // (RestrictionTests lo comprueba en los archivos guardados), y anunciar que se va sería falso.
         string? asked = null;
         w.AskPlainResult = text => { asked = text; return false; };
         var accepted = w.AcceptPlainResultAsync(secret, w, [new PagePick(0, 0, 0), new PagePick(0, 1, 0)]);
         WpfThread.Wait(accepted);
         Assert.False(accepted.Result);
-        Assert.Contains("contraseña", asked, StringComparison.Ordinal);
+        Assert.False(secret.HasFullAccess);
+        Assert.DoesNotContain("contraseña", asked, StringComparison.Ordinal);
         Assert.Contains("formulario", asked, StringComparison.Ordinal);
+
+        // Con la contraseña de permisos la copia sí sale sin protección, y ahí tiene que decirlo.
+        Assert.Contains("contraseña y las restricciones", MainWindow.PlainResultText(encrypted: true, signed: false, form: true, several: false), StringComparison.Ordinal);
     });
 
     /// <summary>«Guardar como PDF» y «Guardar una copia» con un documento grande y sus cambios.</summary>
