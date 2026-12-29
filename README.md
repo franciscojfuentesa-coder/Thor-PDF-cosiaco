@@ -8,7 +8,7 @@ Lector y editor de PDF para Windows 11, con licencia Apache-2.0, que procesa los
 
 > **Aquí se desarrolla y se prueba.** El código puede estar a medio hacer y los paquetes que salen de aquí son de prueba, sin garantía. Para usar THOR PDF, instale la versión estable: [sitio oficial](https://github.com/franciscojfuentesa-coder/thor-pdf-public).
 >
-> Versión en preparación: **1.3.10-beta.1** · [Cambios](CHANGELOG.md)
+> Versión en preparación: **1.4.0-beta.1** · [Cambios](CHANGELOG.md)
 
 ## Qué hace esta versión
 
@@ -122,4 +122,4 @@ Ver [SECURITY.md](SECURITY.md). Las variables `THORPDF_UNSAFE_NO_APPCONTAINER=1`
 
 ## Licencia
 
-Apache-2.0: [LICENSE](LICENSE), [NOTICE](NOTICE) y [componentes de terceros](THIRD-PARTY-NOTICES.md).
+Apache-2.0: [LICENSE](LICENSE), [NOTICE](NOTICE) y [componentes de terceros](THIRD-PARTY-NOTICES.md). El nombre y el logotipo tienen sus propias condiciones: [MARCA.md](MARCA.md).

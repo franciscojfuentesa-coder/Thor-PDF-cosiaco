@@ -2,6 +2,21 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.0-beta.1] — en preparación
+
+Privacidad, seguridad e integridad. Todavía sin probar por personas.
+
+- **Archivos recientes:** en una instalación nueva, THOR pregunta si los recuerda y mientras tanto no anota ninguno. Si la lista guardada está dañada tampoco anota: la aparta, sin
+  borrarla, y pregunta. Quien actualiza conserva su elección.
+- **Páginas completas:** antes de entregar una copia, THOR comprueba que a ninguna página le falte su contenido. Si le falta, avisa y no la entrega.
+- **Documentos de unos 500 MB:** una operación que no cabe en la memoria permitida avisa antes de empezar, en vez de cerrar el motor a la mitad. Si alcanza con uno nuevo, la ventana
+  cambia de motor sola y conserva los cambios sin guardar. El tope de 2 GB sigue igual.
+- **Restos temporales:** si Windows o THOR se cierran de golpe a mitad de una conversión, la próxima vez se borran las copias que quedaron. Solo toca archivos de THOR que nadie usa.
+- **Esc al arrastrar** un cuadro, una nota, una imagen o un dibujo: cancela aunque el teclado esté en otra parte, como la búsqueda.
+- **Zoom:** se escribe en la barra de página o se elige de una lista, y no se pierde el lugar.
+- **Nombre y logotipo:** aclaración en [MARCA.md](MARCA.md). La licencia no cambia.
+- **Compilación:** las pruebas que esperan un texto que cambió van primero, y se puede invertir el orden para encontrar las que dependen de otra.
+
 ## [1.3.10-beta.1] — en preparación
 
 Mantenimiento, sin funciones nuevas. Compilación completa en Windows el 2026-12-29: 1.474 de 1.474 pruebas. No se publica por separado: entra en la 1.4.0.

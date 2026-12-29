@@ -137,27 +137,27 @@ internal static class WpfThread
     /// <summary>Procesa todo lo pendiente del Dispatcher, hasta lo de menor prioridad.</summary>
     public static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.SystemIdle);
 
-    public static void PumpUntil(Func<bool> done, string what = "La ventana no terminó de dibujar.")
+    public static void PumpUntil(Func<bool> done, string what = "La ventana no terminó de dibujar.", int seconds = 20)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         while (!done())
         {
-            if (clock.Elapsed > TimeSpan.FromSeconds(20)) throw new TimeoutException(what);
+            if (clock.Elapsed > TimeSpan.FromSeconds(seconds)) throw new TimeoutException(what);
             Pump();
             Thread.Sleep(10);
         }
         Pump();
     }
 
-    public static T Wait<T>(Task<T> task)
+    public static T Wait<T>(Task<T> task, int seconds = 20)
     {
-        Wait((Task)task);
+        Wait((Task)task, seconds);
         return task.Result;
     }
 
-    public static void Wait(Task task)
+    public static void Wait(Task task, int seconds = 20)
     {
-        PumpUntil(() => task.IsCompleted, "Una operación no terminó.");
+        PumpUntil(() => task.IsCompleted, "Una operación no terminó.", seconds);
         task.GetAwaiter().GetResult();
     }
 }

@@ -406,6 +406,8 @@ public sealed class RecoveryLimitsTests : IDisposable
     [Fact]
     public void HalfAGigabyte_ManyOperationsInARow() => WithWindow(w =>
     {
+        // Con 420 MB cada operación tarda entre 7 y 23 s en GitHub, y aquí puede empezar dos veces: los 20 s de costumbre no alcanzan.
+        const int Patience = 180;
         const string Note = "Nota ficticia sin guardar";
         string path = Path.Combine(_dir, "Enorme.pdf");
         LargeProtectionTests.WriteLarge(path, 500);
@@ -426,14 +428,15 @@ public sealed class RecoveryLimitsTests : IDisposable
         });
         if (withField is not null)
         {
-            WpfThread.Wait(doc.ReplaceContentAsync(withField));
+            WpfThread.Wait(doc.ReplaceContentAsync(withField), Patience);
             withField = null;
             WpfThread.Pump();
             Check("abrir lo creado");
         }
         Step("ocultar otra vez", async e => (await e.RedactAsync(new RedactRequest([new RedactArea(1, 0.1f, 0.1f, 0.4f, 0.2f)]), default)).Pdf.LongLength);
         Step("limpiar otra vez", async e => (await e.SanitizeAsync(new SanitizeRequest(RemoveComments: true, KeepOutline: true), default)).Pdf.LongLength);
-        Save(doc, Path.Combine(_dir, "Enorme guardado.pdf"));
+        File.WriteAllBytes(Path.Combine(_dir, "Enorme guardado.pdf"), WpfThread.Wait(doc.SaveWithChangesAsync(), Patience));
+        doc.MarkSaved(Path.Combine(_dir, "Enorme guardado.pdf"));
         Check("guardar");
         Report(refused.Count == 0 ? "500 MB: todas las operaciones terminaron." : "500 MB: avisaron que no caben, sin empezar: " + string.Join(", ", refused));
         Assert.Empty(refused);
@@ -443,7 +446,7 @@ public sealed class RecoveryLimitsTests : IDisposable
             int engine = doc.EngineProcessId!.Value;
             try
             {
-                long made = Result(w.WithRoomAsync(doc, e => LargeProtectionTests.StageAsync($"500 MB seguidos: {name}", e, () => job(e))));
+                long made = WpfThread.Wait(w.WithRoomAsync(doc, e => LargeProtectionTests.StageAsync($"500 MB seguidos: {name}", e, () => job(e))), Patience);
                 Assert.InRange(made, size * 9 / 10, size * 11 / 10);
             }
             catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.OutOfMemory)

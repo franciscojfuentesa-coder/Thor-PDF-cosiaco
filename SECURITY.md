@@ -1,6 +1,6 @@
 # Seguridad de THOR PDF
 
-Estado a la versión 1.3.10-beta.1. Este documento describe qué protege THOR PDF, cómo, y qué no protege.
+Estado a la versión 1.4.0-beta.1. Este documento describe qué protege THOR PDF, cómo, y qué no protege.
 
 ## Modelo
 
@@ -76,6 +76,13 @@ El resultado de la comprobación es uno de tres, y solo el primero dice que no s
 **Firmas digitales:** limpiar, ocultar, proteger, editar texto u organizar invalidan la firma en la copia, y THOR lo advierte antes. Los
 comentarios se agregan detrás de lo firmado, sin tocarlo: la firma sigue siendo válida y el verificador señala que hubo cambios posteriores. Si no
 se pueden agregar así, o el autor certificó el documento y no los permite, THOR pregunta antes de guardar.
+
+## Copias y memoria
+
+Desde la 1.4.0, toda copia se compara página por página con el documento antes de entregarla: si a una le falta contenido que tenía, no se entrega. La excepción es el último paso de un documento
+con contraseña, ya cifrado: ahí se comprueban la huella y que abra. Cada operación calcula si cabe en
+los 2 GB del motor antes de empezar; si no cabe, avisa sin haber hecho nada. Los temporales que deja un cierre inesperado se borran al volver a abrir THOR: solo los que tienen un nombre
+de THOR, no están en uso y no son enlaces.
 
 ## Cambios sin guardar
 

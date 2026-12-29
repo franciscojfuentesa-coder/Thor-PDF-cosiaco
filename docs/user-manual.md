@@ -38,6 +38,7 @@
 | PgUp / PgDn, or Shift+Space / Space | Back or forward one screen |
 | Home / End | First or last page |
 | Ctrl+wheel, Ctrl++ and Ctrl+− | Zoom |
+| Esc, while still holding the mouse button | Cancels what you are dragging |
 | Ctrl+0 / Ctrl+1 / Ctrl+2 | Fit page / actual size / fit width |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+G | Go to a page |
@@ -57,6 +58,7 @@
   missing. The one in use stays highlighted.
 - **Page bar:** it hides by itself after 3 seconds. Move the mouse near the bottom of the document to see it. The pin button keeps it
   below the document. The page, zoom and view mode are always shown in the status bar.
+- **Exact zoom:** click the percentage, type a number from 10 to 800 and press Enter; Esc leaves it as it was. The arrow next to it offers the usual ones.
 - **Side panel:** drag its right edge to change the width; double-click restores it.
 - **Tabs:** a dot before the name means unsaved changes. Right-click to close several, copy the path or open the file location.
   Drag them to change their order (Esc cancels). Ctrl+Shift+T reopens the last one you closed, at the same place, but not the changes you chose not to save. THOR
@@ -65,7 +67,7 @@
   remembering it also deletes it. If the file changed, it opens from the start.
 - **Search:** “pagina” also finds “página”; check “Match accents” for exact text. The letter ñ is never confused with n. The list shows a fragment of each result,
   and you can stop the search and keep what was found.
-- **Recent files:** the search box on Home looks at the name and folder of the last 20 files. What you type is not saved.
+- **Recent files:** the first time, THOR asks whether to remember the PDFs you open; until you answer, it records none. You can change it in Preferences. The search box on Home looks at the name and folder of the last 20 files. What you type is not saved.
 
 ## Notes and comments
 

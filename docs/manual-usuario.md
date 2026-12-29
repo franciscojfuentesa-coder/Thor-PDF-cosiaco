@@ -38,6 +38,7 @@
 | RePág / AvPág, o Mayús+Espacio / Espacio | Retroceder o avanzar una pantalla |
 | Inicio / Fin | Primera o última página |
 | Ctrl+rueda, Ctrl++ y Ctrl+− | Zoom |
+| Esc, sin soltar el botón del mouse | Cancela lo que está arrastrando |
 | Ctrl+0 / Ctrl+1 / Ctrl+2 | Ajustar a la página / tamaño real / ajustar al ancho |
 | Ctrl+Tab / Ctrl+Mayús+Tab | Pestaña siguiente o anterior |
 | Ctrl+G | Ir a una página |
@@ -57,6 +58,7 @@
   falta. La que está en uso queda marcada.
 - **Barra de página:** se oculta sola después de 3 segundos. Acerque el mouse a la parte de abajo del documento para verla. El
   botón del alfiler la deja fija debajo del documento. La página, el zoom y el modo de vista se ven siempre en la barra de estado.
+- **Zoom exacto:** haga clic en el porcentaje, escriba un número de 10 a 800 y pulse Enter; Esc lo deja como estaba. La flecha de al lado ofrece los más usados.
 - **Panel lateral:** arrastre su borde derecho para cambiar el ancho; doble clic lo restablece.
 - **Pestañas:** un punto antes del nombre indica cambios sin guardar. Con el botón derecho puede cerrar varias, copiar la ruta o abrir
   la ubicación del archivo. Arrástrelas para cambiarlas de orden (Esc lo cancela). Ctrl+Mayús+T vuelve a abrir la última que cerró, en el mismo lugar, pero no
@@ -65,7 +67,7 @@
   recordarla, también se borra. Si el archivo cambió, se abre desde el principio.
 - **Buscar:** «pagina» también encuentra «página»; marque «Distinguir tildes» para lo exacto. La ñ nunca se confunde con la n. La lista muestra un fragmento de
   cada resultado, y se puede detener la búsqueda sin perder lo encontrado.
-- **Recientes:** el buscador de Inicio mira el nombre y la carpeta de los últimos 20 archivos. Lo que escriba no se guarda.
+- **Recientes:** la primera vez, THOR pregunta si quiere que recuerde los PDF que abre; hasta que conteste no anota ninguno. Se cambia en Preferencias. El buscador de Inicio mira el nombre y la carpeta de los últimos 20 archivos. Lo que escriba no se guarda.
 
 ## Notas y comentarios
 
