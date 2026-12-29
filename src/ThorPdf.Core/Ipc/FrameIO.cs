@@ -163,13 +163,21 @@ public static class FrameIO
 {
     public const int HeaderSize = 5;
 
-    public static async Task WriteAsync(Stream stream, MessageType type, ReadOnlyMemory<byte> payload, CancellationToken ct)
+    public static Task WriteAsync(Stream stream, MessageType type, ReadOnlyMemory<byte> payload, CancellationToken ct) =>
+        WriteAsync(stream, type, ReadOnlyMemory<byte>.Empty, payload, ct);
+
+    /// <summary>Una sola trama con <paramref name="head"/> y a continuación <paramref name="payload"/>, sin juntarlos antes: con un PDF de cientos de MB sería otra copia.</summary>
+    public static async Task WriteAsync(Stream stream, MessageType type, ReadOnlyMemory<byte> head, ReadOnlyMemory<byte> payload, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(stream);
         var header = new byte[HeaderSize];
-        BinaryPrimitives.WriteUInt32LittleEndian(header, checked((uint)payload.Length));
+        BinaryPrimitives.WriteUInt32LittleEndian(header, checked((uint)head.Length + (uint)payload.Length));
         header[4] = (byte)type;
         await stream.WriteAsync(header, ct).ConfigureAwait(false);
+        if (!head.IsEmpty)
+        {
+            await stream.WriteAsync(head, ct).ConfigureAwait(false);
+        }
         if (!payload.IsEmpty)
         {
             await stream.WriteAsync(payload, ct).ConfigureAwait(false);

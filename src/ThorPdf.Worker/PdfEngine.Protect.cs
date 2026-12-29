@@ -98,20 +98,29 @@ internal sealed partial class PdfEngine
         {
             request = request with { PermissionsPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)) }; // nadie la conoce: los permisos quedan fijos
         }
-        var plain = SaveDecrypted();
+        var plain = SoundWithChanges() ?? SaveDecrypted();
         IntPtr q = QpdfNative.qpdf_init();
         try
         {
             if (q == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo iniciar qpdf.");
             QpdfNative.qpdf_silence_errors(q);
             Check(q, QpdfNative.qpdf_read_memory(q, Z("documento"), plain.Pointer, plain.Length, null), "leer el documento");
-            return WriteWithQpdf(q, plain.Length, "cifrar el documento", request);
+            return WriteWithQpdf(q, plain.Rewritten, "cifrar el documento", request);
         }
         finally
         {
             if (q != IntPtr.Zero) QpdfNative.qpdf_cleanup(ref q); // primero qpdf, que todavía lee esa memoria
             plain.Wipe();
         }
+    }
+
+    /// <summary><see cref="OpenWithChanges"/>, solo si qpdf lo lee sin reparar nada; si no, conviene la copia entera de PDFium, con una estructura nueva.</summary>
+    private NativeBuffer? SoundWithChanges()
+    {
+        if (OpenWithChanges() is not { } open) return null;
+        if (AnnotatedPages(open) is not null) return open;
+        open.Wipe();
+        return null;
     }
 
     private static byte[] ToArray(NativeBuffer buffer)

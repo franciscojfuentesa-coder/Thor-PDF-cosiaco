@@ -16,19 +16,29 @@ internal sealed unsafe class NativeBuffer(IntPtr pointer, nuint length) : Memory
     /// <summary>Lo reservado, que puede ser más que lo usado: ahí cabe lo que se agregue después sin pedir otra copia.</summary>
     public nuint Capacity { get; init; } = length;
 
+    /// <summary>Si no es una copia, sino el documento abierto con los cambios a continuación: soltarlo quita solo lo agregado.</summary>
+    public GrowableMemory? Borrowed { get; init; }
+
+    /// <summary>Lo que ocupará al reescribirlo. Con el documento abierto, sus cambios pueden repetir fotos que después se escriben una sola vez.</summary>
+    public nuint Rewritten => Borrowed is { } open && (long)Length > open.Document + open.Document / 4 ? (nuint)(open.Document + open.Document / 20) : Length;
+
+    /// <summary>Deja listo para escribir hasta ahí. Falso si no cabe.</summary>
+    public bool Ensure(long total) => Borrowed?.Ensure(total) ?? total <= (long)Capacity;
+
     /// <summary>Lo agregado a continuación, dentro de lo reservado, pasa a ser parte del documento.</summary>
     public void Extend(nuint length) => Length = length >= Length && length <= Capacity ? length : throw new ArgumentOutOfRangeException(nameof(length));
 
     /// <summary>Lo borra antes de soltarlo: para copias sin contraseña o con lo que se va a quitar. Se puede llamar más de una vez.</summary>
     public void Wipe()
     {
-        if (Pointer != IntPtr.Zero) System.Security.Cryptography.CryptographicOperations.ZeroMemory(GetSpan());
+        if (Pointer != IntPtr.Zero && Borrowed is null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(GetSpan());
         ((IDisposable)this).Dispose();
     }
 
     /// <summary>Entrega el bloque (quien lo recibe pasa a ser su dueño).</summary>
     public IntPtr Take()
     {
+        if (Borrowed is not null) throw new InvalidOperationException("Es la memoria del documento abierto.");
         IntPtr p = Pointer;
         Pointer = IntPtr.Zero;
         return p;
@@ -45,7 +55,11 @@ internal sealed unsafe class NativeBuffer(IntPtr pointer, nuint length) : Memory
 
     protected override void Dispose(bool disposing)
     {
-        if (Pointer != IntPtr.Zero) Marshal.FreeHGlobal(Pointer);
+        if (Borrowed is not null)
+        {
+            if (Pointer != IntPtr.Zero) Borrowed.Forget();
+        }
+        else if (Pointer != IntPtr.Zero) Marshal.FreeHGlobal(Pointer);
         Pointer = IntPtr.Zero;
     }
 }

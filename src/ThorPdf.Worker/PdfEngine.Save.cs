@@ -160,24 +160,26 @@ internal sealed partial class PdfEngine
     /// Lo mismo, pero a continuación de la copia de la que se abrió <paramref name="document"/> y en su propio búfer, sin otra igual de grande. Falso si no cupo o no quedó sano:
     /// entonces <paramref name="pdf"/> sigue como estaba.
     /// </summary>
-    private static unsafe bool AppendInPlace(IntPtr document, NativeBuffer pdf)
+    private static unsafe bool AppendInPlace(IntPtr document, NativeBuffer pdf, long limit = Limits.MaxDocumentBytes)
     {
-        (s_nativeTarget, s_nativeLength, s_nativeKept, s_nativeCapacity) = (pdf.Pointer, 0, (long)pdf.Length, (long)pdf.Capacity);
-        s_saveLimit = Limits.MaxDocumentBytes;
+        (s_nativeTarget, s_nativeLength, s_nativeKept, s_nativeCapacity, s_nativeInPlace) = (pdf.Pointer, 0, (long)pdf.Length, (long)pdf.Capacity, pdf);
+        s_saveLimit = limit;
         s_nativeFailed = s_saveOverflow = false;
         try
         {
             var writer = new FPDF_FILEWRITE { Version = 1, WriteBlock = &NativeWriteBlock };
             if (FPDF_SaveAsCopy(document, &writer, FPDF_INCREMENTAL) == 0 || s_nativeFailed || s_nativeLength < s_nativeKept) return false;
+            WriteLinks(new Span<byte>((byte*)pdf.Pointer + s_nativeKept, checked((int)(s_nativeLength - s_nativeKept))));
             var (buffer, length, capacity) = (pdf.Pointer, (nuint)s_nativeLength, (long)pdf.Capacity);
-            if (!PdfAppendix.RootLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length))) || !WriteXrefProperly(ref buffer, ref length, ref capacity, fixedSize: true) ||
+            if (!PdfAppendix.RootLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length))) || !WriteXrefProperly(ref buffer, ref length, ref capacity, pdf) ||
                 !XrefStreams.ChainLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length)))) return false;
             pdf.Extend((nuint)IncrementalTrim.Trim(new Span<byte>((void*)buffer, checked((int)length)), s_nativeKept));
+            pdf.Borrowed?.Shrink((long)pdf.Length);
             return true;
         }
         finally
         {
-            (s_nativeTarget, s_nativeKept) = (IntPtr.Zero, 0);
+            (s_nativeTarget, s_nativeKept, s_nativeInPlace) = (IntPtr.Zero, 0, null);
         }
     }
 
@@ -188,21 +190,48 @@ internal sealed partial class PdfEngine
     private NativeBuffer SaveForRewriting()
     {
         if (IsEncrypted) return SaveDecrypted(); // sin cifrar no hay cómo agregarlo al final
+        if (OpenWithChanges() is { } open) return open;
         PurgeAnnotations();
         OwnObjects();
         long limit = IncrementalLimit(signed: false);
         return Append(_document, _bufferLength, limit, limit, signed: false, encrypted: false) ?? SaveDecrypted();
     }
 
+    /// <summary>
+    /// Si el documento ya está en la memoria del motor, sus cambios a continuación de él, sin otra copia: el documento abierto no se mueve ni cambia, y PDFium solo lee hasta donde
+    /// terminaba. Es para que qpdf lo reescriba; no es un archivo para entregar. Soltarlo quita lo agregado. Nulo si está cifrado, si se lee del archivo o si no se pudo.
+    /// </summary>
+    private NativeBuffer? OpenWithChanges()
+    {
+        if (_memory is null || IsEncrypted) return null;
+        PurgeAnnotations();
+        OwnObjects();
+        var open = new NativeBuffer(_memory.Pointer, _bufferLength) { Capacity = (nuint)_memory.Capacity, Borrowed = _memory };
+        bool done = false;
+        try
+        {
+            // Si ya se leyó entero, PDFium escribe otra vez todas sus fotos y después se quitan: por eso el sitio es para más que el documento.
+            done = AppendInPlace(_document, open, (long)open.Capacity);
+            return done ? open : null;
+        }
+        finally
+        {
+            if (!done) open.Wipe();
+        }
+    }
+
+    /// <summary>El sitio de direcciones que se aparta para <see cref="OpenWithChanges"/>. No es memoria: solo cuenta lo que se usa.</summary>
+    private static long RoomToAppend(long source) => Math.Min(int.MaxValue / 4096 * 4096L, 2 * source + source / 4 + RoomToFlatten);
+
     /// <summary>Corrige la tabla de referencias que agregó PDFium, sin copiar el documento (ver <see cref="XrefStreams"/>).</summary>
     /// <returns>Falso si no cabía y no se podía agrandar.</returns>
-    private static unsafe bool WriteXrefProperly(ref IntPtr buffer, ref nuint length, ref long capacity, bool fixedSize = false)
+    private static unsafe bool WriteXrefProperly(ref IntPtr buffer, ref nuint length, ref long capacity, NativeBuffer? inPlace = null)
     {
         if (XrefStreams.RepairedTail(new ReadOnlySpan<byte>((void*)buffer, checked((int)length)), out int start) is not { } tail) return true;
         long total = start + tail.Length;
+        if (inPlace is not null && (start < (long)inPlace.Length || !inPlace.Ensure(total))) return false; // lo que ya estaba no se toca
         if (total > capacity)
         {
-            if (fixedSize) return false;
             buffer = Marshal.ReAllocHGlobal(buffer, (nint)total);
             capacity = total;
         }
@@ -219,4 +248,7 @@ internal sealed partial class PdfEngine
     private long IncrementalLimit(bool signed) => signed || IsEncrypted
         ? Limits.MaxDocumentBytes
         : Math.Min(Limits.MaxDocumentBytes, (long)_bufferLength + Math.Max(4L * 1024 * 1024, (long)_bufferLength / 4));
+
+    /// <summary>Sitio para fijar los campos por partes a continuación del documento abierto (ver <see cref="MaxFlattenedBytes"/>).</summary>
+    private const long RoomToFlatten = 4 * MaxFlattenedBytes;
 }

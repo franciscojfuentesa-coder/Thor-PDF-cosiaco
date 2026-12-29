@@ -56,6 +56,12 @@ public sealed class LargeProtectionTests : IDisposable
                 Assert.InRange(made.Pdf.LongLength, size * 9 / 10, size * 11 / 10);
             }
             DocumentNoticesTests.Report($"Ocultar dos veces en un PDF de {Megabytes} MB con un campo en cada página, abierto desde la memoria: memoria privada de más en el motor, {peak.Stop().Engine:0} MB.");
+            // Y las demás que lo reescriben, en ese mismo motor y con todo leído.
+            using var others = new LargeConversionTests.Peak(open.ProcessId);
+            Assert.InRange((await open.SanitizeAsync(new SanitizeRequest(RemoveComments: true, KeepOutline: true), default)).Pdf.LongLength, size * 9 / 10, size * 11 / 10);
+            Assert.InRange((await open.ProtectAsync(new ProtectRequest(Password, "", true, false, false, false, false, false), default)).LongLength, size * 9 / 10, size * 11 / 10);
+            Assert.InRange((await open.AddFormFieldsAsync(new AddFormFieldsRequest([new FormFieldProposal(FormFieldKind.Text, 0.5f, 0.9f, 0.3f, 0.03f, "otro", Page: 0)]), default)).LongLength, size * 9 / 10, size * 11 / 10);
+            DocumentNoticesTests.Report($"Limpiar, proteger y crear otro campo a continuación, sin cerrarlo: memoria privada de más en el motor, {others.Stop().Engine:0} MB.");
         }
 
         // Un motor por trabajo, como al abrir el documento y elegir la herramienta.
