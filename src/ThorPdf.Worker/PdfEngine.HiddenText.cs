@@ -119,6 +119,7 @@ internal sealed partial class PdfEngine
         IntPtr text = IntPtr.Zero;
         try
         {
+            CountRead(page);
             var view = new PageView(page, width, height);
             var paper = new Zone(0, 0, width, height);
             var reader = new ContentReader(view, paper);
@@ -133,6 +134,7 @@ internal sealed partial class PdfEngine
         {
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
             FPDF_ClosePage(page);
+            ReleaseBetweenPages(); // la ventana recorre el documento entero
         }
     }
 
