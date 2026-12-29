@@ -357,15 +357,6 @@ internal sealed partial class PageViewer(Dispatcher dispatcher, Func<ItemsContro
         _settling = null;
         var fixedAt = at ?? new Point(scroller.ViewportWidth / 2, scroller.ViewportHeight / 2);
         double aside = (scroller.HorizontalOffset + fixedAt.X - scroller.ExtentWidth / 2) / doc.Zoom;
-        if (doc.Mode == ViewMode.SinglePage)
-        {
-            double down = (scroller.VerticalOffset + fixedAt.Y) / scroller.ExtentHeight;
-            ApplyZoom(doc, zoom);
-            host.UpdateLayout();
-            scroller.ScrollToVerticalOffset(Math.Max(0, down * scroller.ExtentHeight - fixedAt.Y));
-            Across(aside);
-            return;
-        }
         // Sin mover el cursor es el mismo punto; si se movió, se mide de nuevo.
         if ((before is { } held && _heldAt == fixedAt ? held with { Move = _move } : At(fixedAt.Y)) is not { } keep)
         {
