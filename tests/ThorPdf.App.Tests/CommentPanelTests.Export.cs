@@ -113,7 +113,7 @@ public sealed partial class CommentPanelTests
             Assert.Contains(";'=cmd|' /C calc'!A1;", lines[1], StringComparison.Ordinal);
             Assert.Contains(";'@Suma(1);", lines[2], StringComparison.Ordinal);
             Assert.Contains(";\"Año; «ñandú»\ny \"\"comillas\"\"\";", lines[2], StringComparison.Ordinal);
-            Assert.Contains(";'  +1;", lines[3], StringComparison.Ordinal);
+            Assert.Contains(";'+1;", lines[3], StringComparison.Ordinal);
             Assert.EndsWith(";2", lines[3], StringComparison.Ordinal);
             Assert.StartsWith("N.º,Página,", Encoding.UTF8.GetString(CommentExport.Csv([], "\t"))[1..], StringComparison.Ordinal);
 
