@@ -119,6 +119,14 @@ public sealed class ComparedText
         _words.RemoveRange(kept, _words.Count - kept);
     }
 
+    /// <summary>Una página que no se pudo leer: ocupa su lugar, y se dirá que no se comparó.</summary>
+    public void AddUnreadable()
+    {
+        if (_finished) throw new InvalidOperationException("El texto ya se terminó de leer.");
+        _silent.Add(_starts.Count);
+        _starts.Add(_words.Count);
+    }
+
     /// <summary>Agrega la página que sigue.</summary>
     public void Add(PageContent content)
     {

@@ -42,6 +42,10 @@ internal sealed class ShortcutsWindow : Window
             ("Ctrl+Mayús+D", L.T("Dibujo a mano alzada")), ("Ctrl+Mayús+O", L.T("Organizar páginas")), ("Ctrl+Enter", L.T("Aplicar el párrafo que se está editando")),
             ("Flechas / Mayús+Flechas", L.T("Mover la imagen elegida 0,5 o 5 mm")), ("Ctrl+Z", L.T("Deshacer")), ("Ctrl+Y / Ctrl+Mayús+Z", L.T("Rehacer lo que se deshizo")), ("Esc", L.T("Terminar o cancelar la herramienta actual")),
         ]),
+        (L.T("Comparador de documentos"),
+        [
+            ("F8 / Mayús+F8", L.T("Cambio siguiente o anterior")),
+        ]),
         ("THOR PDF",
         [
             ("Ctrl+,", L.T("Preferencias")), ("Ctrl+F1", L.T("Esta ventana")), ("F1", L.T("Acerca de THOR PDF")),

@@ -372,6 +372,33 @@ public sealed class ComparisonTests(ITestOutputHelper output)
         Assert.True(Compare(blank, same).Complete);
     }
 
+    /// <summary>Para que los dos lados se muevan juntos: cada palabra igual lleva a la misma palabra del otro.</summary>
+    [Fact]
+    public void EachWordLeadsToItsPartner()
+    {
+        var story = Story(paragraphs: 20);
+        var longer = story.ToList();
+        longer.Insert(3, "Un párrafo nuevo con algunas palabras de más.");
+        longer.RemoveAt(12);
+        var result = Compare(Text([story], 80), Text([longer], 55));
+        for (int i = 0; i < result.Old.Words.Count; i++)
+        {
+            int partner = result.Partner(i, fromOld: true);
+            if (result.Changes.Any(c => i >= c.Old.Start && i < c.Old.End)) continue;
+            Assert.Equal(result.Old.Words[i].Text, result.New.Words[partner].Text);
+            Assert.Equal(i, result.Partner(partner, fromOld: false));
+        }
+        Assert.Equal(0, Compare(new ComparedText(), new ComparedText()).Partner(5, true));
+    }
+
+    [Fact]
+    public void AnUnreadablePage_IsNotCalledEqual()
+    {
+        var old = Open(Book(2));
+        old.AddUnreadable();
+        Assert.False(Compare(old, Text(Book(2))).Complete);
+    }
+
     [Fact]
     public void EmptyDocuments_Work()
     {

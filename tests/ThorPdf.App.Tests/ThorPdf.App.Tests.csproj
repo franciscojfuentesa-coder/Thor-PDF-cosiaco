@@ -22,6 +22,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Los PDF ficticios armados a mano, los mismos de las pruebas del motor. -->
+    <None Include="..\ThorPdf.Engine.Tests\Pares\*.pdf" LinkBase="Pares" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <Compile Include="..\ThorPdf.Engine.Tests\MiniPdf.cs" Link="MiniPdf.cs" />
     <Compile Include="..\ThorPdf.Engine.Tests\ScanPdf.cs" Link="ScanPdf.cs" />
   </ItemGroup>

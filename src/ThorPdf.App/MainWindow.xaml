@@ -715,6 +715,8 @@
                         ToolTip="{local:T 'Reconoce el texto de páginas escaneadas para poder buscarlo y copiarlo, sin internet'}" />
                 <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C1;" Content="{local:T 'Traducir'}" Click="OpenTranslatePanel_Click"
                         ToolTip="{local:T 'Abre el panel de traducción (inglés ↔ español, sin internet)'}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE89A;" Content="{local:T 'Comparar'}" Click="Compare_Click"
+                        ToolTip="{local:T 'Muestra qué texto cambió entre dos versiones de un documento'}" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B7;" Content="{local:T 'Procesar varios archivos'}" Click="Batch_Click"
                         ToolTip="{local:T 'Gira, extrae, divide, combina o comprime muchos archivos de una vez'}" />
                 <Border Style="{StaticResource Thor.Separator}" />

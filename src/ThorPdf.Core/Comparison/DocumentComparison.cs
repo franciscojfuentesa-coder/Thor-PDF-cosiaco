@@ -55,6 +55,25 @@ public sealed class ComparisonResult
     public bool Complete => Old.PagesWithoutText.Count == 0 && New.PagesWithoutText.Count == 0 && !Old.Truncated && !New.Truncated && Old.Hidden == 0 && New.Hidden == 0;
 
     public int Count(ChangeKind kind) => Changes.Count(c => c.Kind == kind);
+
+    /// <summary>Los tramos que siguen iguales, en orden: dónde empieza y termina cada uno en los dos documentos.</summary>
+    internal IReadOnlyList<(int OldStart, int OldEnd, int NewStart, int NewEnd)> Kept { get; init; } = [];
+
+    /// <summary>La palabra del otro documento que está en el mismo lugar del texto, para que los dos se muevan juntos. Dentro de un cambio, donde el cambio termina.</summary>
+    public int Partner(int word, bool fromOld)
+    {
+        int low = 0, high = Kept.Count;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if ((fromOld ? Kept[middle].OldEnd : Kept[middle].NewEnd) <= word) low = middle + 1; else high = middle;
+        }
+        if (low == Kept.Count) return Math.Max(0, (fromOld ? New : Old).Words.Count - 1);
+        var (oldStart, oldEnd, newStart, newEnd) = Kept[low];
+        var (from, fromEnd, to, toEnd) = fromOld ? (oldStart, oldEnd, newStart, newEnd) : (newStart, newEnd, oldStart, oldEnd);
+        // El mismo tramo puede tener otra cantidad de palabras, si una se cortó al final de un renglón.
+        return word <= from ? to : Math.Min(toEnd - 1, to + (int)((long)(word - from) * (toEnd - to) / (fromEnd - from)));
+    }
 }
 
 /// <summary>
@@ -87,6 +106,7 @@ public static class DocumentComparison
 
         /// <summary>Por cada palabra, si sigue en el otro documento.</summary>
         private bool[] _keptOld = [], _keptNew = [];
+        private readonly List<(int, int, int, int)> _kept = [];
 
         public ComparisonResult Run()
         {
@@ -108,7 +128,7 @@ public static class DocumentComparison
             FindMovedText(changes);
             var running = CompareRunning(changes);
             changes.Sort(static (x, y) => x.New.Start != y.New.Start ? x.New.Start.CompareTo(y.New.Start) : x.Old.Start.CompareTo(y.Old.Start));
-            return new ComparisonResult { Old = old, New = @new, Changes = [.. running, .. changes], Unrelated = unrelated };
+            return new ComparisonResult { Old = old, New = @new, Changes = [.. running, .. changes], Unrelated = unrelated, Kept = _kept };
         }
 
         /// <summary>
@@ -228,10 +248,12 @@ public static class DocumentComparison
             {
                 Array.Fill(_keptOld, true, a, e.A0 - a);
                 Array.Fill(_keptNew, true, b, e.B0 - b);
+                if (e.A0 > a && e.B0 > b) _kept.Add((a, e.A0, b, e.B0));
                 (a, b) = (e.A1, e.B1);
             }
             Array.Fill(_keptOld, true, a, _keptOld.Length - a);
             Array.Fill(_keptNew, true, b, _keptNew.Length - b);
+            if (a < _keptOld.Length && b < _keptNew.Length) _kept.Add((a, _keptOld.Length, b, _keptNew.Length));
         }
 
         /// <summary>Cuántas palabras iguales hay entre un cambio y su vecino.</summary>

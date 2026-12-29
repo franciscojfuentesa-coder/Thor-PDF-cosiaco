@@ -309,7 +309,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Abre el archivo para leerlo y mira que sea un PDF que se pueda abrir. Si no, por qué.</summary>
-    private static (Func<string>? Problem, FileStream? File) OpenPdfFile(string path)
+    internal static (Func<string>? Problem, FileStream? File) OpenPdfFile(string path)
     {
         var info = new FileInfo(path);
         if (!info.Exists) return (() => L.F($"No se encontró el archivo:\n{path}"), null);
@@ -3176,6 +3176,13 @@ public partial class MainWindow : Window
     {
         string[] initial = Current is { FilePath: { } path } ? [path] : [];
         new BatchWindow(initial) { Owner = this }.ShowDialog();
+    }
+
+    private void Compare_Click(object sender, RoutedEventArgs e)
+    {
+        var open = _documents.Where(d => d is { IsLoaded: true, FilePath: not null }).OrderByDescending(d => d == Current).ToList();
+        var dialog = new ComparisonDialog([.. open.Select(d => d.FilePath!)], open.Where(d => d.HasUnsavedChanges).Select(d => d.FilePath!)) { Owner = this };
+        if (dialog.ShowDialog() == true && dialog.Choice is var (old, @new)) new ComparisonWindow(old, @new).Show();
     }
 
     private void OrganizerView_Executed(object sender, ExecutedRoutedEventArgs e) => OrganizerView_Click(sender, e);

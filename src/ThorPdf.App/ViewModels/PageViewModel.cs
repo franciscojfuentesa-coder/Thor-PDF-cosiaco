@@ -19,6 +19,9 @@ public sealed record HighlightRect(double X, double Y, double W, double H, bool 
     }
 }
 
+/// <summary>Una marca del comparador (lienzo 1000 x 1000).</summary>
+public sealed record ChangeMark(double X, double Y, double W, double H, Brush Fill, Brush? Edge = null);
+
 /// <summary>Rectángulo de selección de texto (lienzo 1000 x 1000).</summary>
 public sealed record SelectionRect(double X, double Y, double W, double H);
 
@@ -162,6 +165,9 @@ public sealed class PageViewModel : ObservableObject
     public HitRect[]? SearchHits { get; set; }
 
     public ObservableCollection<HighlightRect> Highlights { get; } = [];
+
+    /// <summary>Lo señalado al comparar, solo mientras la página está en pantalla.</summary>
+    public ObservableCollection<ChangeMark> Marks { get; } = [];
 
     /// <summary>Selección de texto actual en esta página (normalizada a la página sin rotar).</summary>
     public HitRect[]? SelectionHits { get; set; }

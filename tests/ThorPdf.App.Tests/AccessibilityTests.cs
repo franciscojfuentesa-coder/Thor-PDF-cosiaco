@@ -147,6 +147,7 @@ public sealed class AccessibilityTests : IDisposable
                 ("contraseña", () => Private(typeof(PasswordDialog), "Contrato.pdf", false, false, null)), ("proteger", () => Private(typeof(ProtectDialog), "Contrato.pdf")),
                 ("comprimir", () => new CompressDialog("Contrato.pdf", 18_400_000, _ => Task.FromResult(new CompressEstimate(11_000_000, 9)))),
                 ("comparar", () => new CompareWindow("Tamaño: 17,5 MB → 4,8 MB (−73 %).\n9 imágenes recomprimidas.", 9, 2, _ => new Size(816, 1056), (_, _, _) => Task.FromResult<ImageSource>(new DrawingImage()))),
+                ("comparador-elegir", () => new ComparisonDialog([@"C:\Ejemplos\Contrato.pdf", @"C:\Ejemplos\Contrato final.pdf"], [@"C:\Ejemplos\Contrato.pdf"])),
                 ("organizar", () => new OrganizeDialog("Contrato", 48, 3, OrganizeOperation.Extract, [])),
                 ("dividir", () => new OrganizeDialog("Contrato", 48, 3, OrganizeOperation.Split, [new(0, "Uno", 0), new(0, "Dos", 9), new(1, "Dos A", 12)])),
                 ("en-blanco", () => new BlankPageDialog(new OrganizerItem(0, 0, "", 612, 792, 0) { Position = 1 }, true)),

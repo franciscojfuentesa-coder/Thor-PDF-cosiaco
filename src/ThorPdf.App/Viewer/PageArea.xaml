@@ -9,7 +9,29 @@
             <Border Margin="16,6" HorizontalAlignment="Center" Background="{DynamicResource Thor.Page}"
                     Width="{Binding DisplayWidth}" Height="{Binding DisplayHeight}" BorderBrush="#33000000" BorderThickness="1"
                     AutomationProperties.Name="{Binding AccessibleName}" Loaded="Page_Loaded" Unloaded="Page_Unloaded">
-                <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                <Grid>
+                    <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <Viewbox Stretch="Fill" IsHitTestVisible="False">
+                        <ItemsControl ItemsSource="{Binding Marks}" Width="1000" Height="1000" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <Canvas />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                    <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="{Binding Fill}" Stroke="{Binding Edge}" StrokeThickness="2" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Viewbox>
+                </Grid>
             </Border>
         </DataTemplate>
     </UserControl.Resources>

@@ -25,6 +25,7 @@
 | Proteger con contraseña | Proteger › Poner contraseña |
 | Quitar datos ocultos antes de compartir | Proteger › Limpiar datos ocultos |
 | Tapar información de forma permanente | Proteger › Marcar zonas, y después Aplicar ocultación |
+| Ver qué cambió entre dos versiones | Herramientas › Comparar |
 | Reconocer texto de un escaneo | Herramientas › Reconocer texto (OCR) |
 | Traducir inglés ↔ español | Pestaña Traducir del panel lateral |
 | Crear un PDF desde imágenes u Office | Convertir › Crear un PDF: Desde imágenes / Desde Office |
@@ -177,6 +178,17 @@ casilla para esas páginas. El OCR se equivoca, sobre todo con escaneos borrosos
 
 Pestaña Traducir del panel lateral, inglés ↔ español, sin conexión. Traduce la selección o la página actual y conserva párrafos y columnas. Si una cifra, un correo o una dirección no quedó igual que en
 el original, se lo dice. Es una traducción automática: revísela antes de usarla.
+
+## Comparar dos documentos
+
+Herramientas → **Comparar**. Elija el documento anterior y el nuevo; si ya tiene los dos abiertos, aparecen elegidos.
+
+- Se ven lado a lado, con los cambios señalados y en una lista a la derecha. Lo agregado va en verde y subrayado, lo eliminado en rojo y tachado, lo modificado en ámbar y lo que cambió de lugar en azul.
+- **F8** va al cambio siguiente y **Mayús+F8** al anterior, o haga clic en la lista.
+- **Mover juntos:** al desplazar un documento, el otro muestra la misma parte del texto, aunque esté en otra página.
+- Se compara **solo el texto**, no las imágenes ni el formato. Una página escaneada no tiene texto: THOR dice cuáles quedaron sin comparar. Si les reconoce el texto (OCR) antes, puede compararlas, pero los
+  errores del reconocimiento también parecerán cambios.
+- Los archivos no cambian y nada sale de su equipo. Un documento largo demora: se puede cancelar.
 
 ## Convertir a Word
 

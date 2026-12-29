@@ -25,6 +25,7 @@
 | Protect with a password | Protect › Set password |
 | Remove hidden data before sharing | Protect › Clean hidden data |
 | Permanently redact information | Protect › Mark areas, then Apply redaction |
+| See what changed between two versions | Tools › Compare |
 | Recognize text in a scan | Tools › Recognize text (OCR) |
 | Translate English ↔ Spanish | Translate tab of the side panel |
 | Create a PDF from images or Office files | Convert › Create a PDF: From images / From Office |
@@ -176,6 +177,17 @@ for those pages. OCR makes mistakes, especially with blurry scans or handwriting
 
 Translate tab in the side panel, English ↔ Spanish, offline. It translates the selection or the current page and keeps paragraphs and columns. If a figure, an email or an address didn't stay the same as
 in the original, it tells you. It is a machine translation: review it before using it.
+
+## Comparing two documents
+
+Tools → **Compare**. Choose the old document and the new one; if you already have both open, they are chosen for you.
+
+- They are shown side by side, with the changes marked and in a list on the right. Added text is green and underlined, removed text is red and struck through, changed text is amber and text that moved is blue.
+- **F8** goes to the next change and **Shift+F8** to the previous one, or click the list.
+- **Move together:** when you scroll one document, the other shows the same part of the text, even if it is on another page.
+- **Only the text** is compared, not the images or the formatting. A scanned page has no text: THOR tells you which ones were not compared. If you recognize their text (OCR) first, they can be compared, but
+  recognition mistakes will look like changes too.
+- The files do not change and nothing leaves your computer. A long document takes a while: you can cancel.
 
 ## Converting to Word
 

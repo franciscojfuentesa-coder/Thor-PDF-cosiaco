@@ -64,9 +64,33 @@ public sealed partial class PageArea : UserControl
         }
     }
 
-    private void Page_Loaded(object sender, RoutedEventArgs e) => Viewer.Realize((FrameworkElement)sender);
+    /// <summary>Las marcas de una página; se piden cuando entra en pantalla y se sueltan cuando sale.</summary>
+    internal Func<PageViewModel, IEnumerable<ChangeMark>>? MarksOf { get; set; }
 
-    private void Page_Unloaded(object sender, RoutedEventArgs e) => Viewer.Release((FrameworkElement)sender);
+    internal void RefreshMarks()
+    {
+        foreach (var page in Viewer.Elements.Keys) ShowMarks(page);
+    }
+
+    private void ShowMarks(PageViewModel page)
+    {
+        page.Marks.Clear();
+        if (MarksOf is not null) foreach (var mark in MarksOf(page)) page.Marks.Add(mark);
+    }
+
+    private void Page_Loaded(object sender, RoutedEventArgs e)
+    {
+        var element = (FrameworkElement)sender;
+        if (Viewer.Realize(element)) ShowMarks((PageViewModel)element.DataContext);
+    }
+
+    private void Page_Unloaded(object sender, RoutedEventArgs e)
+    {
+        var element = (FrameworkElement)sender;
+        var page = Viewer.Shown.GetValueOrDefault(element);
+        Viewer.Release(element);
+        if (page is { IsRealized: false }) page.Marks.Clear();
+    }
 
     private void Sheets_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {

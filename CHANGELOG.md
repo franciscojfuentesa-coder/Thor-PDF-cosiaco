@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.0-beta.3] — en preparación
+
+- **Comparar dos documentos** (Herramientas → Comparar): los muestra lado a lado con lo agregado, lo eliminado, lo modificado y lo que cambió de lugar, señalado en las páginas y en una lista que se recorre con
+  F8. Reconoce páginas agregadas, eliminadas o movidas, y no confunde un cambio de márgenes, de letra o de columnas con un cambio de texto. Compara solo el texto y dice qué páginas no pudo comparar.
+  Todo ocurre en el equipo, con cada PDF en su propio motor aislado.
+
 ## [1.4.0-beta.2] — en preparación
 
 Trabajo interno: nada cambia al usar el programa.
@@ -22,7 +28,8 @@ Privacidad, seguridad e integridad. Todavía sin probar por personas.
 - **Restos temporales:** si Windows o THOR se cierran de golpe a mitad de una conversión, la próxima vez se borran las copias que quedaron. Solo toca archivos de THOR que nadie usa.
 - **Esc al arrastrar** un cuadro, una nota, una imagen o un dibujo: cancela aunque el teclado esté en otra parte, como la búsqueda.
 - **Zoom:** se escribe en la barra de página o se elige de una lista, y no se pierde el lugar.
-- **Corregido:** una hoja o una imagen desmesurada, de más de 65.535 puntos por lado, cerraba el motor al ocultar o comprimir. Apareció en una campaña nueva de mensajes y PDF dañados al azar.
+- **Corregido:** una hoja o una imagen desmesurada, de más de 65.535 puntos por lado, cerraba el motor al ocultar o comprimir, y una tabla interna
+  dañada impedía ocultar o proteger. Aparecieron en una campaña nueva de mensajes y PDF dañados al azar.
 - **Nombre y logotipo:** aclaración en [MARCA.md](MARCA.md). La licencia no cambia.
 - **Compilación:** las pruebas que esperan un texto que cambió van primero, y se puede invertir el orden para encontrar las que dependen de otra.
 
