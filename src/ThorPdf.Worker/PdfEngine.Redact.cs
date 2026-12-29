@@ -50,6 +50,7 @@ internal sealed partial class PdfEngine
             }
             // Los campos de las páginas ocultadas siguen enlazados desde el formulario del documento (con sus valores).
             // Se quita el formulario completo y, para no perder lo que ya se ve, los demás campos se fijan en la página.
+            var contents = ContentsOf(plain);
             bool hadFields = pages.Keys.Any(HasFields);
             if (hadFields)
             {
@@ -60,6 +61,7 @@ internal sealed partial class PdfEngine
             result = ReplacePages(plain, pages, hadFields);
             plain.Wipe(); // cada copia que ya no hace falta se suelta: con cientos de MB, juntas no caben en el motor
             RequireOnlyAnImage(result, pages.Keys);
+            RequireSameContents(contents, ContentsOf(result), replaced: pages.ContainsKey);
             var done = VerifyRedaction(result, phrases, allText, hadFields);
             result = null; // ahora es de quien lo pidió
             return done;
@@ -126,7 +128,7 @@ internal sealed partial class PdfEngine
     /// todas a la vez había otra copia entera en memoria.
     /// </summary>
     /// <param name="first">Lo que hay que hacer en cada página antes de fijarla.</param>
-    private static NativeBuffer Flattened(NativeBuffer pdf, IEnumerable<int> pages, Action<IntPtr>? first = null)
+    internal static NativeBuffer Flattened(NativeBuffer pdf, IEnumerable<int> pages, Action<IntPtr>? first = null)
     {
         IntPtr temp = IntPtr.Zero;
         long loaded = 0;

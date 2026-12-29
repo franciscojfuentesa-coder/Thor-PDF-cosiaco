@@ -16,6 +16,7 @@ using ThorPdf.Core;
 using ThorPdf.Core.Conversion;
 using ThorPdf.Core.Imaging;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Storage;
 using ThorPdf.Core.Translation;
 
 namespace ThorPdf.App;
@@ -1941,12 +1942,12 @@ public partial class MainWindow : Window
             return;
         }
         if (!ConfirmExternalApp("Microsoft Word")) return;
-        string temp = Path.Combine(Path.GetTempPath(), $"thorpdf-{Guid.NewGuid():N}.pdf");
         try
         {
             byte[] pdf = await client.SaveWithChangesAsync(CancellationToken.None);
-            await File.WriteAllBytesAsync(temp, pdf);
-            if (!await RunOfficeJobAsync((tell, ct) => OfficeConverter.PdfToWordAsync(temp, target, tell, ct), L.T("Guardar como Word"), L.T("Convirtiendo con Microsoft Word…"), target, openResult: false,
+            using var temp = TempFiles.Pdf();
+            await temp.WriteAsync(pdf);
+            if (!await RunOfficeJobAsync((tell, ct) => OfficeConverter.PdfToWordAsync(temp.Path, target, tell, ct), L.T("Guardar como Word"), L.T("Convirtiendo con Microsoft Word…"), target, openResult: false,
                     instead: () => ConvertWithoutWordAsync(doc, target), offer: WordFailed)) return;
             if (File.Exists(target))
             {
@@ -1957,10 +1958,6 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
         {
             ErrorDialog.Show(this, L.T("No se pudo guardar como Word."), ex);
-        }
-        finally
-        {
-            try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { }
         }
     }
 

@@ -136,6 +136,7 @@ internal sealed partial class PdfEngine
             bool hadInfo = InfoTags.Any(t => ReadUtf16((buf, len) => FPDF_GetMetaText(_document, t.Tag, buf, len)).Trim().Length > 0);
             var notes = new ReportNotes();
             bool removeForm = false, removeLayers = false;
+            var contents = ContentsOf(plain);
             int[] rasterized = request.RasterizeLayerPages ? before.LayerPages : [];
 
             // Pasos con PDFium antes de qpdf: convertir en imagen las páginas con capas y fijar el formulario.
@@ -157,6 +158,7 @@ internal sealed partial class PdfEngine
             result = DeepClean(prepared ?? plain, request, removeForm, removeLayers, ScanLimit);
             prepared?.Wipe(); // cada copia que ya no hace falta se suelta: con cientos de MB, juntas no caben en el motor
             plain.Wipe();
+            RequireSameContents(contents, ContentsOf(result), replaced: rasterized.Contains);
             StructureReport after;
             try
             {

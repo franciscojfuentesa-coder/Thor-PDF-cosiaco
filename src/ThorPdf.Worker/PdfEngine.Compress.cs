@@ -528,7 +528,11 @@ internal sealed partial class PdfEngine
             // Lo que ya no hace falta, fuera antes de copiar el resultado: con cientos de MB, todo junto no cabe.
             if (_source != IntPtr.Zero) FPDF_CloseDocument(_source);
             _source = IntPtr.Zero;
-            if (_built is not null) ((IDisposable)_base).Dispose();
+            if (_built is not null)
+            {
+                RequireSameContents(ContentsOf(_base), ContentsOf(_built));
+                ((IDisposable)_base).Dispose();
+            }
             var picks = Enumerable.Range(0, _engine._pageCount).Select(i => new PagePick(0, i, 0)).ToArray();
             nuint length = ready.Length;
             using var result = _engine.WithSameProtection(_engine.WithOutlineAndInfoNative(ready.Take(), length, picks), picks.Length);

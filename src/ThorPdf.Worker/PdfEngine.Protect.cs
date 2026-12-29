@@ -25,7 +25,17 @@ internal sealed partial class PdfEngine
     {
         PurgeAnnotations();
         OwnObjects();
-        return SaveWhole(_document, _bufferLength, IsEncrypted ? FPDF_REMOVE_SECURITY : FPDF_NO_INCREMENTAL);
+        var whole = SaveWhole(_document, _bufferLength, IsEncrypted ? FPDF_REMOVE_SECURITY : FPDF_NO_INCREMENTAL);
+        try
+        {
+            RequireSameAsOpen(whole);
+            return whole;
+        }
+        catch
+        {
+            whole.Wipe();
+            throw;
+        }
     }
 
     private static NativeBuffer SaveWhole(IntPtr document, nuint source, uint flags = FPDF_NO_INCREMENTAL)

@@ -55,6 +55,9 @@ public partial class App : Application
             return;
         }
 
+        // Con la ventana ya a la vista: lo que haya dejado en la carpeta temporal un cierre inesperado.
+        Dispatcher.InvokeAsync(() => Task.Run(() => ThorPdf.Core.Storage.TempFiles.CleanUp()), DispatcherPriority.ApplicationIdle);
+
         foreach (string arg in e.Args)
         {
             if (arg.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))

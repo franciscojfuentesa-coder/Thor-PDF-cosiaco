@@ -91,6 +91,7 @@ internal sealed partial class PdfEngine
         var saved = WriteCurrent(signed, allowSignatureLoss);
         try
         {
+            if (!_savedIncrementally && !IsEncrypted) RequireSameAsOpen(saved); // agregado al final, lo que había no se toca
             ExpectCurrent(_savedIncrementally); // ahora: después el documento abierto puede seguir cambiando
             return saved;
         }

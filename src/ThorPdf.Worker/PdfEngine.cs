@@ -988,7 +988,18 @@ internal sealed partial class PdfEngine : IDisposable
                 FPDF_CloseDocument(dest); // antes de agregar el índice: lo importado ya no hace falta en memoria
                 dest = IntPtr.Zero;
                 if (scaled.Count > 0) (buffer, length) = ScaleAnnotationPoints(buffer, length, scaled);
-                var result = WithSameProtection(WithOutlineAndInfoNative(buffer, length, pages), pages.Length);
+                var built = WithOutlineAndInfoNative(buffer, length, pages);
+                try
+                {
+                    RequireSameContents([.. pages.Select(p => p.IsBlank ? null : ContentsOf(p.Source == 0 ? _document : _sources[p.Source - 1].Document, p.PageIndex).Contents)], ContentsOf(built),
+                        edited: i => scaled.ContainsKey(i) || pages[i].Source == 0 && _changedPages.Contains(pages[i].PageIndex), resized: i => pages[i].Shape is not null);
+                }
+                catch
+                {
+                    built.Wipe();
+                    throw;
+                }
+                var result = WithSameProtection(built, pages.Length);
                 if (!request.KeepSources) ReleaseSources();
                 ExpectSameProtection(pages.Length);
                 return result;
