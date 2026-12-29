@@ -528,16 +528,30 @@ public sealed class ReadingPlaceTests : IDisposable
         GC.Collect();
         long memory = GC.GetTotalMemory(true);
         double longest = 0;
+        // La ventana trabaja como siempre, sin pausas: antes esta prueba la detenía entre página y página y la búsqueda parecía diez veces más lenta. Cuánto tarda en responder lo pregunta
+        // otro hilo, con la prioridad de una tecla.
         void Watch(Task task)
         {
-            var frame = Stopwatch.StartNew();
-            while (!task.IsCompleted)
+            var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            bool done = false;
+            double worst = 0;
+            var asking = new Thread(() =>
             {
-                frame.Restart();
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Input);
-                longest = Math.Max(longest, frame.Elapsed.TotalMilliseconds);
-                Thread.Sleep(1);
-            }
+                while (!Volatile.Read(ref done))
+                {
+                    var asked = Stopwatch.StartNew();
+                    ui.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Input);
+                    worst = Math.Max(worst, asked.Elapsed.TotalMilliseconds);
+                    Thread.Sleep(20);
+                }
+                ui.BeginInvoke(() => frame.Continue = false);
+            }) { IsBackground = true };
+            task.ContinueWith(_ => Volatile.Write(ref done, true), TaskScheduler.Default);
+            asking.Start();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            asking.Join();
+            longest = Math.Max(longest, worst);
             task.GetAwaiter().GetResult();
         }
 
@@ -572,6 +586,92 @@ public sealed class ReadingPlaceTests : IDisposable
         Report($"Más de 100.000 coincidencias: {clock.ElapsedMilliseconds} ms; memoria de la ventana: +{grown / 1048576.0:0.0} MB");
         Assert.True(grown < 40L << 20);
         Assert.Contains("primeras 5000", doc.SearchSummary, StringComparison.Ordinal);
+    });
+
+    /// <summary>Cuánto demora cada paso de zoom, y si depende de cuántas páginas tenga el documento.</summary>
+    [Fact]
+    public void Zooming_CostsTheSame_InLongDocuments() => Session(w =>
+    {
+        var medians = new List<double>();
+        foreach (int pages in new[] { 10, 200, 2000 })
+        {
+            var doc = Open(w, File_($"Zoom {pages}.pdf", pages));
+            w.GoToPage(pages / 2);
+            WpfThread.PumpUntil(() => doc.Pages[pages / 2 - 1].Image is not null);
+            var all = new List<double>();
+            var own = new List<double>();
+            for (int i = 0; i < 24; i++)
+            {
+                // Como Ctrl y la rueda: un paso, y la ventana lo muestra antes del siguiente.
+                var step = Stopwatch.StartNew();
+                (i / 6 % 2 == 0 ? NavigationCommands.IncreaseZoom : NavigationCommands.DecreaseZoom).Execute(null, w);
+                own.Add(step.Elapsed.TotalMilliseconds);
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+                all.Add(step.Elapsed.TotalMilliseconds);
+            }
+            var clock = Stopwatch.StartNew();
+            WpfThread.PumpUntil(() => doc.Pages.Where(p => p.IsRealized).All(p => p.Image is not null && !p.IsRendering && Math.Abs(p.RenderedZoom - doc.Zoom) < 0.001));
+            Assert.Equal(pages / 2, doc.CurrentPage);
+
+            var ratios = doc.Pages.Select(p => p.DisplayWidth).ToList();
+            double here = doc.Zoom;
+            var bare = Stopwatch.StartNew();
+            for (int i = 0; i < 10; i++) foreach (var p in doc.Pages.Where(p => !p.IsRealized)) p.ApplyZoom(here * (i % 2 == 0 ? 1.1 : 1), doc.Rotation);
+            double loop = bare.Elapsed.TotalMilliseconds / 10;
+            Assert.Equal(ratios, doc.Pages.Select(p => p.DisplayWidth));
+
+            all.Sort();
+            own.Sort();
+            medians.Add(all[12]);
+            Report($"Zoom con {pages:N0} páginas: cada paso {all[12]:0.0} ms (p95 {all[22]:0.0}), {own[12]:0.0} hasta recolocar; recorrer las páginas que no se ven, {loop:0.00} ms; nítido {clock.ElapsedMilliseconds} ms después del último");
+        }
+        // Con margen de sobra: solo detiene un cambio que lo vuelva proporcional al largo del documento.
+        Assert.True(medians[2] < medians[0] * 4 + 50, $"Con 2.000 páginas, {medians[2]:0} ms por paso; con 10, {medians[0]:0} ms.");
+    });
+
+    /// <summary>Minimizada, la pestaña elegida también descansa; al volver, la página está a la vista y su motor se abre solo.</summary>
+    [Fact]
+    public void Minimized_TheCurrentTabRests_AndComesBackShowingItsPage() => Session(w =>
+    {
+        var doc = Open(w, File_("Minimizar.pdf", 30));
+        w.GoToPage(12);
+        WpfThread.PumpUntil(() => doc.Pages[11].Image is not null && !doc.Pages[11].IsRendering);
+        WpfThread.PumpUntil(() => doc.CanHibernate);
+        var place = w.CapturePlace(doc)!;
+
+        w.WindowState = WindowState.Minimized;
+        WpfThread.Pump();
+        Assert.NotNull(w.MinimizedSince);
+        WpfThread.Wait(w.RestIdleTabsAsync());
+        Assert.False(doc.IsHibernated); // recién minimizada, no
+
+        w.MinimizedSince = DateTime.UtcNow - TimeSpan.FromMinutes(4);
+        WpfThread.PumpUntil(() => doc.CanHibernate);
+        WpfThread.Wait(w.RestIdleTabsAsync());
+        Assert.True(doc.IsHibernated);
+        Assert.Null(doc.EngineProcessId);
+        Assert.NotNull(doc.Pages[11].Image);
+
+        var clock = Stopwatch.StartNew();
+        w.WindowState = WindowState.Normal;
+        WpfThread.Pump();
+        Assert.NotNull(doc.Pages[11].Image); // nunca en blanco
+        Assert.Null(w.MinimizedSince);
+        WpfThread.PumpUntil(() => doc.EngineProcessId is not null);
+        Report($"Volver de minimizada con el motor en reposo: la página, a la vista desde el comienzo; el motor, {clock.ElapsedMilliseconds} ms");
+        Same(place, w.CapturePlace(doc));
+        w.GoToPage(25);
+        WpfThread.PumpUntil(() => doc.Pages[24].Image is not null);
+
+        // Con cambios sin guardar no descansa.
+        WpfThread.Wait(doc.RotatePageAsync(doc.Pages[24], 1));
+        w.WindowState = WindowState.Minimized;
+        WpfThread.Pump();
+        w.MinimizedSince = DateTime.UtcNow - TimeSpan.FromMinutes(4);
+        WpfThread.Wait(w.RestIdleTabsAsync());
+        Assert.False(doc.IsHibernated);
+        w.WindowState = WindowState.Normal;
+        WpfThread.Pump();
     });
 
     [Fact]

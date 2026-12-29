@@ -60,6 +60,13 @@ public sealed class PageAreaTests(ITestOutputHelper output) : IDisposable
         }
     });
 
+    /// <summary>En el registro de la compilación, además de en el detalle de la prueba.</summary>
+    private void Report(string line)
+    {
+        output.WriteLine(line);
+        DocumentNoticesTests.Report(line);
+    }
+
     private static bool Drawn(PageArea area) => area.Document!.CurrentPageItem is { Image: not null };
 
     private static void Settle()
@@ -126,7 +133,7 @@ public sealed class PageAreaTests(ITestOutputHelper output) : IDisposable
                 Assert.InRange(area.Document.Pages.Count(p => p.IsRealized), 1, 12);
             }
         }
-        output.WriteLine($"[MEDICION] Dos documentos de 60 páginas a la vez: caché de {most >> 20} MB como máximo, tope de {RenderCache.PageBudget >> 20} MB");
+        Report($"Dos documentos de 60 páginas a la vez: caché de {most >> 20} MB como máximo, tope de {RenderCache.PageBudget >> 20} MB");
     });
 
     // ---------------------------------------------------------------- Mucho zoom
@@ -165,7 +172,7 @@ public sealed class PageAreaTests(ITestOutputHelper output) : IDisposable
             left.Viewer.SetZoom(_ => zoom);
             WaitSharp(left);
             long whole = (long)(page.DisplayWidth * doc.DpiScale) * (long)(page.DisplayHeight * doc.DpiScale) * 4;
-            output.WriteLine($"[MEDICION] Zoom {zoom:P0}: {OnScreen(doc) >> 20} MB en imágenes; la página entera serían {whole >> 20} MB");
+            Report($"Zoom {zoom:P0}: {OnScreen(doc) >> 20} MB en imágenes; la página entera serían {whole >> 20} MB");
             if (!doc.IsZoomedIn(page))
             {
                 Assert.InRange(zoom, 1, 2); // el zoom normal sigue como siempre

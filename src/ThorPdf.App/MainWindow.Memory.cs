@@ -92,11 +92,29 @@ public partial class MainWindow
     /// <summary>Se está revisando, editando texto o moviendo imágenes en este documento.</summary>
     private bool IsBeingEdited(DocumentViewModel doc) => _reviewDoc == doc || _textDoc == doc || _imageDoc == doc;
 
+    /// <summary>Desde cuándo está minimizada (null si se ve).</summary>
+    internal DateTime? MinimizedSince { get; set; }
+
+    /// <summary>
+    /// Minimizada, la pestaña elegida tampoco se mira: descansa como las demás, y con las mismas condiciones. Lo dibujado en pantalla se conserva, así que al volver se ve de inmediato
+    /// mientras abre su motor. Lo que esté en curso (OCR, conversiones, guardar) no se toca ni va más lento.
+    /// </summary>
+    private void NoteIfMinimized()
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            MinimizedSince ??= DateTime.UtcNow;
+            return;
+        }
+        MinimizedSince = null;
+        if (Current is { IsHibernated: true } sleeping) _ = WakeAsync(sleeping, announce: false);
+    }
+
     private bool _printing;
     private bool _memoryTestRunning;
     private bool _resting;
 
-    private async Task RestIdleTabsAsync()
+    internal async Task RestIdleTabsAsync()
     {
         if (_resting) return; // la revisión anterior todavía no termina
         _resting = true;
@@ -114,8 +132,8 @@ public partial class MainWindow
             if (!EnginesInUse)
             {
                 var now = DateTime.UtcNow;
-                var engines = _documents.Where(d => d.EngineProcessId is not null).Select(d => new EngineState(d, EnginePrivateBytes(d), d == Current,
-                    d.CanHibernate && !IsBeingEdited(d), d == Current ? TimeSpan.Zero : now - d.InactiveSince, now - d.LastRender,
+                var engines = _documents.Where(d => d.EngineProcessId is not null).Select(d => new EngineState(d, EnginePrivateBytes(d), d == Current && MinimizedSince is null,
+                    d.CanHibernate && !IsBeingEdited(d), d != Current ? now - d.InactiveSince : now - (MinimizedSince ?? now), now - d.LastRender,
                     d.LastWake is { } wake ? now - wake : TimeSpan.MaxValue)).ToList();
                 foreach (DocumentViewModel doc in EngineMemoryPolicy.Plan(engines, RenderCache.TotalRam, load, _documents.Count))
                 {
@@ -134,12 +152,12 @@ public partial class MainWindow
 
     /// <summary>
     /// Único camino para cerrar el motor de una pestaña, tanto en reposo como al reiniciarlo: si es la que se mira (o se
-    /// eligió mientras se cerraba), se despierta enseguida con un motor nuevo y liviano.
+    /// eligió mientras se cerraba), se despierta enseguida con un motor nuevo y liviano. Con la ventana minimizada no se mira ninguna.
     /// </summary>
     private async Task RestAsync(DocumentViewModel doc)
     {
         if (!await doc.HibernateAsync()) return;
-        if (doc == Current) await WakeAsync(doc, announce: false);
+        if (doc == Current && MinimizedSince is null) await WakeAsync(doc, announce: false);
     }
 
     /// <summary>

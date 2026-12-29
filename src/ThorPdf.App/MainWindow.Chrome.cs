@@ -31,6 +31,7 @@ public partial class MainWindow
 
     private void Window_StateChanged(object? sender, EventArgs e)
     {
+        NoteIfMinimized();
         bool maximized = WindowState == WindowState.Maximized;
         // Maximizada con barra propia, la ventana sobresale de la pantalla el ancho del borde de redimensionado:
         // se compensa para que nada quede cortado.

@@ -214,7 +214,9 @@ public sealed class ComparisonWindowTests(ITestOutputHelper output) : IDisposabl
                 w.Step(1);
                 Settle();
             }
-            output.WriteLine($"[MEDICION] Pasar entre cambios, con {w.Entries.Count:N0}: {clock.ElapsedMilliseconds / 20.0:0} ms cada uno; {made} filas armadas");
+            string measured = $"Pasar entre cambios, con {w.Entries.Count:N0}: {clock.ElapsedMilliseconds / 20.0:0} ms cada uno; {made} filas armadas";
+            output.WriteLine(measured);
+            DocumentNoticesTests.Report(measured);
             w.List.SelectedIndex = w.Entries.Count - 1;
             WpfThread.PumpUntil(() => w.Sides.New.Document!.CurrentPage == Pages, "No llegó al último cambio.");
         });
