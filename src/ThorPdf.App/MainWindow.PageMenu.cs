@@ -28,7 +28,21 @@ public partial class MainWindow
                 if (at is Border { DataContext: PageViewModel } b && _pageElements.ContainsValue(b)) border = b;
             }
         }
-        ShowPageMenu(border, border is null ? default : Mouse.GetPosition(border), (e.OriginalSource as FrameworkElement)?.DataContext, keyboard);
+        _ = OpenPageMenuAsync(border, border is null ? default : Mouse.GetPosition(border), (e.OriginalSource as FrameworkElement)?.DataContext, keyboard);
+    }
+
+    /// <summary>
+    /// Los campos de un formulario se leen la primera vez que hacen falta. Con el ratón ya suelen estar, de pasar por encima; con la tecla de menú esta puede ser la primera, y el menú no
+    /// ofrecía escribir en el campo. Se los espera un momento, y si demoran se abre igual.
+    /// </summary>
+    internal async Task<bool> OpenPageMenuAsync(Border? border, Point at, object? under, bool keyboard)
+    {
+        if (Current is { IsLoaded: true, FormKind: FormKind.AcroForm, FormFieldsLoaded: false } doc)
+        {
+            await Task.WhenAny(doc.EnsureFormFields(), Task.Delay(400));
+            if (Current != doc) return false;
+        }
+        return ShowPageMenu(border, at, under, keyboard);
     }
 
     private static DependencyObject? ParentOf(DependencyObject at) =>

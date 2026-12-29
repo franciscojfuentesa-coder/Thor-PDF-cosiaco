@@ -1329,10 +1329,12 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private Task? _formLoad;
 
     /// <summary>Lee los campos una sola vez, en segundo plano, la primera vez que hacen falta sobre la página.</summary>
-    public void EnsureFormFields()
+    /// <returns>La lectura, si hay una en curso.</returns>
+    public Task EnsureFormFields()
     {
-        if (FormKind != FormKind.AcroForm || FormFieldsLoaded || _formLoad is { IsCompleted: false }) return;
-        _formLoad = LoadFormFieldsAsync();
+        if (FormKind != FormKind.AcroForm || FormFieldsLoaded) return Task.CompletedTask;
+        if (_formLoad is not { IsCompleted: false }) _formLoad = LoadFormFieldsAsync();
+        return _formLoad;
     }
 
     /// <summary>Campo (y control, para botones de opción) en un punto de la página sin girar (0..1).</summary>
