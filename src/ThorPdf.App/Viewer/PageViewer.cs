@@ -88,6 +88,7 @@ internal sealed partial class PageViewer(Dispatcher dispatcher, Func<ItemsContro
     internal void Scrolled()
     {
         if (Current is not { IsLoaded: true } doc || Scroller is not { } scroller) return;
+        foreach (var page in Elements.Keys) doc.RequestDetail(page);
         // Cambió el área visible (ventana, panel lateral): en «Una página» y «Dos páginas» se vuelve a encajar.
         // Se mira el tamaño del visor (no el área útil), para no oscilar cuando aparecen o desaparecen las barras.
         var size = new Size(Math.Round(scroller.ActualWidth), Math.Round(scroller.ActualHeight));
@@ -253,6 +254,24 @@ internal sealed partial class PageViewer(Dispatcher dispatcher, Func<ItemsContro
         if (top >= height) return Outside + (int)Math.Min(top - height, Outside);
         if (bottom <= 0) return Outside + (int)Math.Min(-bottom, Outside) + 1;
         return bottom > height / 3 ? (int)Math.Max(top, 0) : (int)height; // de la que ya se fue casi entera solo queda un borde: al final de las visibles
+    }
+
+    /// <summary>Qué parte de una página se ve, de 0 a 1 de lo que ocupa su imagen. Null si no se ve nada de ella.</summary>
+    internal Rect? VisiblePart(PageViewModel page)
+    {
+        if (!Dispatcher.CheckAccess() || !Elements.TryGetValue(page, out var element) || Scroller is not { } scroller || element.ActualWidth <= 2 || element.ActualHeight <= 2) return null;
+        try
+        {
+            if (!element.IsVisible || !scroller.IsAncestorOf(element)) return null;
+            var image = element.TransformToAncestor(scroller).TransformBounds(new Rect(1, 1, element.ActualWidth - 2, element.ActualHeight - 2)); // sin el borde
+            var seen = Rect.Intersect(image, new Rect(0, 0, scroller.ViewportWidth, scroller.ViewportHeight));
+            return seen.IsEmpty || seen.Width <= 0 || seen.Height <= 0 ? null
+                : new Rect((seen.X - image.X) / image.Width, (seen.Y - image.Y) / image.Height, seen.Width / image.Width, seen.Height / image.Height);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private static double? TopWithin(FrameworkElement element, ScrollViewer scroller)

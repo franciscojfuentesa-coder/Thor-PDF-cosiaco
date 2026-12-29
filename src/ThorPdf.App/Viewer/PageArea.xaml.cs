@@ -44,6 +44,7 @@ public sealed partial class PageArea : UserControl
         {
             doc.DpiScale = VisualTreeHelper.GetDpi(this).DpiScaleX;
             doc.Nearness = Viewer.Nearness;
+            doc.VisiblePart = Viewer.VisiblePart;
             doc.OnScreen = true;
             RenderCache.ShowBeside(doc);
             AutomationProperties.SetName(Sheets, L.F($"Páginas de {doc.Title}"));

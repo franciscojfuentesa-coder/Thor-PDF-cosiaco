@@ -633,6 +633,22 @@ public sealed class ReadingAreaTests : IDisposable
         }
     });
 
+    /// <summary>En una pestaña, con el zoom más alto, llega la zona nítida; al volver al normal, desaparece.</summary>
+    [Fact]
+    public void DeepZoom_InATab_ShowsTheSharpPart() => WithWindow((w, documents) =>
+    {
+        Open(w, "Ejemplo.pdf", 6);
+        var doc = documents[0];
+        var viewer = (PageViewer)typeof(MainWindow).GetField("_viewer", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+        viewer.SetZoom(_ => 8);
+        WpfThread.PumpUntil(() => doc.CurrentPageItem?.Detail is { Zoom: 8 });
+        Assert.NotNull(doc.CurrentPageItem!.Detail);
+        Assert.Contains(All<DetailLayer>(w), l => l.Detail == doc.CurrentPageItem.Detail && l.ActualWidth > 1000);
+        viewer.SetZoom(_ => 1);
+        WpfThread.PumpUntil(() => doc.Pages.All(p => p.Detail is null));
+        Assert.All(doc.Pages, p => Assert.Null(p.Detail));
+    });
+
     [Fact]
     public void ShortcutsWindow_InBothLanguages() => WpfThread.Run(() =>
     {

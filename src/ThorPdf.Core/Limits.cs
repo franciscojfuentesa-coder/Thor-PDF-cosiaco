@@ -24,6 +24,11 @@ public static class Limits
     /// <summary>Píxeles máximos por mapa de bits (aprox. 8000 x 8000).</summary>
     public const int MaxBitmapPixels = 64_000_000;
 
+    /// <summary>
+    /// Lado de la página entera cuando solo se pide una zona: una hoja A0 al 800 % con la pantalla al 200 %. La memoria la limita la zona, no la página; pasado esto, PDFium pierde precisión.
+    /// </summary>
+    public const int MaxZoomedSide = 131_072;
+
     /// <summary>Longitud máxima de una contraseña de documento, en caracteres.</summary>
     public const int MaxPasswordChars = 1_024;
 

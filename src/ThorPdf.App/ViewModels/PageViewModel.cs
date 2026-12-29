@@ -134,7 +134,22 @@ public sealed class PageViewModel : ObservableObject
     internal bool PendingKnown { get; set; }
     internal bool CountingPending { get; set; }
 
-    public ImageSource? Image { get => _image; set => Set(ref _image, value); }
+    public ImageSource? Image
+    {
+        get => _image;
+        set
+        {
+            Set(ref _image, value);
+            if (value is null) Detail = null; // va encima: sola no dice nada
+        }
+    }
+
+    /// <summary>Con mucho zoom, la zona que se ve, nítida.</summary>
+    public PageDetail? Detail { get => _detail; set => Set(ref _detail, value); }
+    private PageDetail? _detail;
+
+    public bool IsDetailRendering { get; set; }
+
     public ImageSource? Thumb { get => _thumb; set => Set(ref _thumb, value); }
 
     /// <summary>Giro con el que se dibujó la miniatura actual.</summary>
@@ -152,7 +167,7 @@ public sealed class PageViewModel : ObservableObject
     public bool IsRealized { get; set; }
     public bool IsThumbRealized { get; set; }
 
-    /// <summary>Zoom y rotación con los que se generó la imagen actual.</summary>
+    /// <summary>Zoom y rotación con los que se generó la imagen actual. Con mucho zoom, el de la imagen es menor que el de la vista.</summary>
     public double RenderedZoom { get; set; }
     public int RenderedRotation { get; set; }
     public ReadingMode RenderedMode { get; set; }

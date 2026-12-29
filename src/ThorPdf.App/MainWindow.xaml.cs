@@ -151,7 +151,7 @@ public partial class MainWindow : Window
         }
 
         long readMs = openTimer.ElapsedMilliseconds;
-        var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale, Nearness = Nearness };
+        var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale, Nearness = Nearness, VisiblePart = _viewer.VisiblePart };
         doc.Remember(fullPath, stamp);
         if (!_memoryTestOpen) doc.Place = RecentFiles.PlaceOf(fullPath, stamp);
         _documents.Insert(Math.Clamp(tab ?? _documents.Count, 0, _documents.Count), doc);

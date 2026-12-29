@@ -88,6 +88,7 @@
                     LostMouseCapture="Page_LostMouseCapture" SizeChanged="Page_SizeChanged">
                 <Grid>
                     <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <local:DetailLayer Detail="{Binding Detail}" />
                     <!-- Resaltados de búsqueda y selección en un lienzo de 1000 x 1000 estirado sobre la página -->
                     <Viewbox Stretch="Fill" IsHitTestVisible="False">
                         <Grid Width="1000" Height="1000">

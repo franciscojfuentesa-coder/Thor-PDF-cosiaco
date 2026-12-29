@@ -1895,6 +1895,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         foreach (var p in Pages)
         {
             p.ApplyZoom(_zoom, _rotation);
+            p.Detail = null; // girada, su lugar es otro
             p.Thumb = null;
             if (p.SearchHits is not null) ShowHighlights(p);
             if (p.SelectionHits is not null) p.RefreshSelection(_rotation);
@@ -1939,9 +1940,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     /// <summary>Pide la imagen de una página si falta o si cambió el zoom o la rotación. No bloquea la interfaz.</summary>
     public void RequestRender(PageViewModel page)
     {
-        if (_client is null || page.IsRendering || IsCurrentImage(page)) return;
-        if (page.Image is null && TakeFromCache(page)) return;
-        _ = RenderLoopAsync(page);
+        if (_client is null || page.IsRendering) return;
+        if (IsCurrentImage(page) || (page.Image is null && TakeFromCache(page))) RequestDetail(page);
+        else _ = RenderLoopAsync(page);
     }
 
     /// <summary>La página salió de pantalla: su imagen pasa a la caché (si sigue vigente) en vez de descartarse.</summary>
@@ -1966,9 +1967,10 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     private bool TakeFromCache(PageViewModel page)
     {
-        if (RenderCache.Take(this, false, page.Index, _zoom, _rotation) is not { } image) return false;
+        double zoom = ImageZoom(page);
+        if (RenderCache.Take(this, false, page.Index, zoom, _rotation) is not { } image) return false;
         page.Image = image;
-        page.RenderedZoom = _zoom;
+        page.RenderedZoom = zoom;
         page.RenderedRotation = _rotation;
         page.RenderedMode = Reading;
         page.RenderedComments = CommentsOnPage;
@@ -1978,7 +1980,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private void ClearImageCache() => RenderCache.Invalidate(this);
 
     private bool IsCurrentImage(PageViewModel page) =>
-        page.Image is not null && Math.Abs(page.RenderedZoom - _zoom) < 0.001 && page.RenderedRotation == _rotation && page.RenderedMode == Reading &&
+        page.Image is not null && Math.Abs(page.RenderedZoom - ImageZoom(page)) < 0.001 && page.RenderedRotation == _rotation && page.RenderedMode == Reading &&
         page.RenderedComments == CommentsOnPage;
 
     /// <summary>Las miniaturas, después de cualquier página.</summary>
@@ -2011,7 +2013,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                 {
                     // La comprobación se repite tras esperar el turno: la página pudo salir de pantalla.
                     if (!page.IsRealized || _client is not { IsFaulted: false } client) break;
-                    double zoom = _zoom;
+                    double zoom = ImageZoom(page);
                     int rotation = _rotation;
                     var mode = Reading;
                     var view = CommentsOnPage;
@@ -2033,6 +2035,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                     page.RenderedMode = mode;
                     page.RenderedComments = view;
                     page.Error = null;
+                    RequestDetail(page);
                     RenderCount++;
                     _totalRenderMs += timer.Elapsed.TotalMilliseconds;
                     if (!_firstPageReported)

@@ -320,7 +320,7 @@ internal sealed partial class PdfEngine
     /// En la esquina de cada comentario resuelto, un círculo verde con un visto bueno; si se rechazó o canceló, gris con una equis. Es solo
     /// de la pantalla: no se imprime, no se exporta y no se guarda en el PDF.
     /// </summary>
-    private static unsafe void DrawResolved(IntPtr page, List<(FS_RECTF Rect, bool Dismissed)> rects, uint* pixels, int width, int height, int rotation)
+    private static unsafe void DrawResolved(IntPtr page, List<(FS_RECTF Rect, bool Dismissed)> rects, uint* pixels, int width, int height, int rotation, PixelArea part)
     {
         if (rects.Count == 0 || FPDF_GetPageBoundingBox(page, out var box) == 0) return;
         double points = Math.Max(1, Math.Max(box.Right - box.Left, box.Top - box.Bottom)), scale = Math.Max(width, height) / points;
@@ -332,8 +332,8 @@ internal sealed partial class PdfEngine
             FPDF_PageToDevice(page, 0, 0, width, height, rotation, rect.Right, rect.Bottom, out int x2, out int y2);
             double cx = Math.Clamp(Math.Max(x1, x2) - radius * 0.2, radius, Math.Max(radius, width - radius));
             double cy = Math.Clamp(Math.Max(y1, y2) - radius * 0.2, radius, Math.Max(radius, height - radius));
-            int left = Math.Max(0, (int)(cx - radius - 1)), right = Math.Min(width - 1, (int)(cx + radius + 1));
-            int top = Math.Max(0, (int)(cy - radius - 1)), bottom = Math.Min(height - 1, (int)(cy + radius + 1));
+            int left = Math.Max(part.Left, (int)(cx - radius - 1)), right = Math.Min(part.Left + part.Width - 1, (int)(cx + radius + 1));
+            int top = Math.Max(part.Top, (int)(cy - radius - 1)), bottom = Math.Min(part.Top + part.Height - 1, (int)(cy + radius + 1));
             for (int y = top; y <= bottom; y++)
             {
                 for (int x = left; x <= right; x++)
@@ -344,7 +344,7 @@ internal sealed partial class PdfEngine
                     if (disc <= 0) continue;
                     double line = dismissed ? Math.Min(Distance(dx, dy, -0.32, -0.32, 0.32, 0.32), Distance(dx, dy, -0.32, 0.32, 0.32, -0.32)) : Math.Min(Distance(dx, dy, -0.42, 0.02, -0.12, 0.34), Distance(dx, dy, -0.12, 0.34, 0.44, -0.3));
                     double tick = Cover((0.12 - line) / edge) * green;
-                    uint* pixel = pixels + (long)y * width + x;
+                    uint* pixel = pixels + (long)(y - part.Top) * part.Width + (x - part.Left);
                     uint under = *pixel, result = 0xFF000000;
                     for (int shift = 0; shift <= 16; shift += 8)
                     {

@@ -13,13 +13,49 @@ internal sealed partial class PdfEngine
     // Papel y tinta del modo oscuro: ni negro ni blanco puros, que cansan más la vista.
     private const int DarkPaper = 0x1E, DarkInk = 0xE4;
 
-    private static unsafe void ApplyReadingMode(IntPtr page, uint* pixels, int width, int height, int rotation, ReadingMode mode)
+    /// <summary>
+    /// Lo que el modo oscuro decidió al mirar la página entera: si ya era oscura y cuáles de sus imágenes son fotografías, en el orden en que se recorren. Con una zona no se puede
+    /// saber: un trozo blanco de una foto parece papel, y las zonas vecinas saldrían distintas.
+    /// </summary>
+    private sealed record DarkPage(bool Already, List<bool> Photos);
+
+    /// <summary>De cada página que se ha dibujado entera en modo oscuro. Al cambiar la página se dibuja entera otra vez, y se vuelve a decidir.</summary>
+    private readonly Dictionary<int, DarkPage> _darkPages = [];
+
+    private static unsafe void ApplyReadingMode(IntPtr page, uint* pixels, int width, int height, PixelArea part, RenderPageRequest request, Dictionary<int, DarkPage>? darkPages)
     {
-        switch (mode)
+        int count = part.Width * part.Height;
+        switch (request.Mode)
         {
-            case ReadingMode.Sepia: Tint(pixels, width * height, 0xF6, 0xEC, 0xD9); break;
-            case ReadingMode.Gray: Tint(pixels, width * height, 0xE3, 0xE5, 0xE8); break;
-            case ReadingMode.Dark: Darken(page, pixels, width, height, rotation); break;
+            case ReadingMode.Sepia: Tint(pixels, count, 0xF6, 0xEC, 0xD9); break;
+            case ReadingMode.Gray: Tint(pixels, count, 0xE3, 0xE5, 0xE8); break;
+            case ReadingMode.Dark when request.Part is null:
+                var decided = Darken(page, pixels, width, height, request.Rotation);
+                if (darkPages is not null && count >= MinDecidingPixels) darkPages[request.PageIndex] = decided; // la de una miniatura no: mira muy pocos puntos
+                break;
+            case ReadingMode.Dark:
+                var known = darkPages?.GetValueOrDefault(request.PageIndex) ?? Decide(page, width, height, request.Rotation);
+                if (!known.Already) Darken(pixels, part.Width, part.Height, PhotoAreas(page, null, width, height, request.Rotation, part, known.Photos));
+                break;
+        }
+    }
+
+    private const int MinDecidingPixels = 250_000;
+
+    /// <summary>Decide con la página entera en pequeño.</summary>
+    private static unsafe DarkPage Decide(IntPtr page, int width, int height, int rotation)
+    {
+        double scale = Math.Min(1, 1400.0 / Math.Max(width, height));
+        int w = Math.Max(1, (int)(width * scale)), h = Math.Max(1, (int)(height * scale));
+        var small = new uint[w * h];
+        fixed (uint* p = small)
+        {
+            IntPtr bitmap = FPDFBitmap_CreateEx(w, h, FPDFBitmap_BGRx, (IntPtr)p, w * 4);
+            if (bitmap == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "Memoria insuficiente para renderizar la página.");
+            FPDFBitmap_FillRect(bitmap, 0, 0, w, h, 0xFFFFFFFF);
+            FPDF_RenderPageBitmap(bitmap, page, 0, 0, w, h, rotation, FPDF_ANNOT);
+            FPDFBitmap_Destroy(bitmap); // no libera el búfer externo
+            return Darken(page, p, w, h, rotation);
         }
     }
 
@@ -42,10 +78,17 @@ internal sealed partial class PdfEngine
     }
 
     /// <summary>Oscuro: papel oscuro y texto claro, sin tocar las fotografías e ilustraciones.</summary>
-    private static unsafe void Darken(IntPtr page, uint* pixels, int width, int height, int rotation)
+    private static unsafe DarkPage Darken(IntPtr page, uint* pixels, int width, int height, int rotation)
     {
-        var keep = PhotoAreas(page, pixels, width, height, rotation);
-        if (IsAlreadyDark(pixels, width, height, keep)) return;
+        var photos = new List<bool>();
+        var keep = PhotoAreas(page, pixels, width, height, rotation, new PixelArea(0, 0, width, height), photos);
+        bool already = IsAlreadyDark(pixels, width, height, keep);
+        if (!already) Darken(pixels, width, height, keep);
+        return new DarkPage(already, photos);
+    }
+
+    private static unsafe void Darken(uint* pixels, int width, int height, List<Area> keep)
+    {
         if (keep.Count == 0)
         {
             Darken(pixels, width * height);
@@ -130,11 +173,15 @@ internal sealed partial class PdfEngine
     /// Zonas de la página con fotografías o ilustraciones. Una imagen que es casi toda papel blanco con tinta (una página
     /// escaneada, una fórmula) no cuenta: se oscurece como el texto, o el modo oscuro no serviría para escaneos.
     /// </summary>
-    private static unsafe List<Area> PhotoAreas(IntPtr page, uint* pixels, int width, int height, int rotation)
+    /// <param name="pixels">La página entera; null si ya se decidió.</param>
+    /// <param name="part">Las zonas se entregan dentro de esta parte.</param>
+    /// <param name="photos">Cuáles son fotografías: se anota al decidir y se lee después.</param>
+    private static unsafe List<Area> PhotoAreas(IntPtr page, uint* pixels, int width, int height, int rotation, PixelArea part, List<bool> photos)
     {
         var areas = new List<Area>();
+        int seen = 0, found = 0;
         int budget = 20_000; // objetos que se miran como mucho: una página hostil no puede demorar el dibujo
-        for (int i = 0, n = FPDFPage_CountObjects(page); i < n && budget > 0 && areas.Count < 200; i++)
+        for (int i = 0, n = FPDFPage_CountObjects(page); i < n && budget > 0 && found < 200; i++)
         {
             Visit(FPDFPage_GetObject(page, i), new FS_MATRIX { A = 1, D = 1 }, 0);
         }
@@ -142,7 +189,7 @@ internal sealed partial class PdfEngine
 
         void Visit(IntPtr obj, FS_MATRIX outer, int depth)
         {
-            if (obj == IntPtr.Zero || --budget <= 0 || areas.Count >= 200) return;
+            if (obj == IntPtr.Zero || --budget <= 0 || found >= 200) return;
             int type = FPDFPageObj_GetType(obj);
             if (type == FPDF_PAGEOBJ_FORM && depth < 6)
             {
@@ -166,8 +213,14 @@ internal sealed partial class PdfEngine
                 x0 = Math.Min(x0, dx); y0 = Math.Min(y0, dy); x1 = Math.Max(x1, dx); y1 = Math.Max(y1, dy);
             }
             var area = new Area(Math.Max(0, x0), Math.Max(0, y0), Math.Min(width, x1), Math.Min(height, y1));
-            if (area.Right - area.Left < 8 || area.Bottom - area.Top < 8) return;
-            if (LooksLikePhoto(pixels, width, area)) areas.Add(area);
+            bool photo;
+            if (pixels is not null) photos.Add(photo = area.Right - area.Left >= 8 && area.Bottom - area.Top >= 8 && LooksLikePhoto(pixels, width, area));
+            else photo = seen < photos.Count && photos[seen];
+            seen++;
+            if (!photo) return;
+            found++;
+            area = new Area(Math.Max(0, area.Left - part.Left), Math.Max(0, area.Top - part.Top), Math.Min(part.Width, area.Right - part.Left), Math.Min(part.Height, area.Bottom - part.Top));
+            if (area.Right > area.Left && area.Bottom > area.Top) areas.Add(area);
         }
     }
 

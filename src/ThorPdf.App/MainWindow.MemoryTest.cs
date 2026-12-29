@@ -86,7 +86,8 @@ public partial class MainWindow
         int withImage = _documents.Sum(d => d.Pages.Count(p => p.Image is not null));
         int withThumb = _documents.Sum(d => d.Pages.Count(p => p.Thumb is not null));
         int realized = _documents.Sum(d => d.Pages.Count(p => p.IsRealized));
-        long imageBytes = _documents.Sum(d => d.Pages.Sum(p => p.Image is System.Windows.Media.Imaging.BitmapSource b ? (long)b.PixelWidth * b.PixelHeight * 4 : 0));
+        long imageBytes = _documents.Sum(d => d.Pages.Sum(p => p.Image is System.Windows.Media.Imaging.BitmapSource b ? (long)b.PixelWidth * b.PixelHeight * 4 : 0)) +
+                          _documents.Sum(d => d.Pages.Sum(p => p.Detail is { Image: var part } ? (long)part.PixelWidth * part.PixelHeight * 4 : 0));
         return L.F($"      .NET: montón {gc.HeapSizeBytes >> 20} MB, comprometido {gc.TotalCommittedBytes >> 20} MB, fragmentado {gc.FragmentedBytes >> 20} MB, " +
                $"recolecciones gen2 {GC.CollectionCount(2)} · páginas con imagen {withImage} ({imageBytes >> 20} MB), realizadas {realized}, " +
                $"miniaturas {withThumb} · caché {RenderCache.PageBytes >> 20}+{RenderCache.ThumbBytes >> 20} MB · búferes {ThorPdf.Core.Ipc.PayloadPool.PooledBytes >> 20} MB · " +

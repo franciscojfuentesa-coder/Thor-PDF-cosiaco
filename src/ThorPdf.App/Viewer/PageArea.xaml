@@ -11,6 +11,7 @@
                     AutomationProperties.Name="{Binding AccessibleName}" Loaded="Page_Loaded" Unloaded="Page_Unloaded">
                 <Grid>
                     <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <local:DetailLayer Detail="{Binding Detail}" />
                     <Viewbox Stretch="Fill" IsHitTestVisible="False">
                         <ItemsControl ItemsSource="{Binding Marks}" Width="1000" Height="1000" Focusable="False">
                             <ItemsControl.ItemsPanel>

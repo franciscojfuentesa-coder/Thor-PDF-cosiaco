@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using ThorPdf.App.Engine;
 using ThorPdf.App.ViewModels;
+using ThorPdf.Core.Ipc;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -127,6 +128,133 @@ public sealed class PageAreaTests(ITestOutputHelper output) : IDisposable
         }
         output.WriteLine($"[MEDICION] Dos documentos de 60 páginas a la vez: caché de {most >> 20} MB como máximo, tope de {RenderCache.PageBudget >> 20} MB");
     });
+
+    // ---------------------------------------------------------------- Mucho zoom
+
+    private static long Bytes(BitmapSource image) => (long)image.PixelWidth * image.PixelHeight * 4;
+
+    /// <summary>Lo que ocupan las imágenes de un documento en pantalla.</summary>
+    private static long OnScreen(DocumentViewModel doc) => doc.Pages.Sum(p => (p.Image is BitmapSource i ? Bytes(i) : 0) + (p.Detail is { } d ? Bytes(d.Image) : 0));
+
+    /// <summary>La página actual está nítida: si es grande, con la zona que se ve encima.</summary>
+    private static bool Sharp(PageArea area)
+    {
+        var doc = area.Document!;
+        var page = doc.CurrentPageItem!;
+        if (page.Image is null || page.IsRendering || page.IsDetailRendering) return false;
+        if (!doc.IsZoomedIn(page)) return page.Detail is null && Math.Abs(page.RenderedZoom - doc.Zoom) < 0.001;
+        return page.Detail is { } d && Math.Abs(d.Zoom - doc.Zoom) < 0.001 && area.Viewer.VisiblePart(page) is { } seen && Rect.Inflate(d.Place, 0.001, 0.001).Contains(seen);
+    }
+
+    private static void WaitSharp(PageArea area)
+    {
+        Settle();
+        WpfThread.PumpUntil(() => Sharp(area));
+        Assert.True(Sharp(area), $"No quedó nítida al {area.Document!.Zoom:P0}.");
+    }
+
+    /// <summary>Con mucho zoom se dibuja solo lo que se ve: la memoria deja de crecer, y a cada píxel de la pantalla le toca uno del motor.</summary>
+    [Fact]
+    public void DeepZoom_DrawsOnlyWhatIsSeen() => WithTwo(6, 2, (_, left, _) =>
+    {
+        var doc = left.Document!;
+        var page = doc.Pages[0];
+        long most = 0;
+        foreach (double zoom in new[] { 1, 2, 4, 6, 8 })
+        {
+            left.Viewer.SetZoom(_ => zoom);
+            WaitSharp(left);
+            long whole = (long)(page.DisplayWidth * doc.DpiScale) * (long)(page.DisplayHeight * doc.DpiScale) * 4;
+            output.WriteLine($"[MEDICION] Zoom {zoom:P0}: {OnScreen(doc) >> 20} MB en imágenes; la página entera serían {whole >> 20} MB");
+            if (!doc.IsZoomedIn(page))
+            {
+                Assert.InRange(zoom, 1, 2); // el zoom normal sigue como siempre
+                continue;
+            }
+            most = Math.Max(most, OnScreen(doc));
+            Assert.InRange(Bytes((BitmapSource)page.Image!), 1, 17L << 20);
+            // La zona tiene los píxeles justos para su lugar: ni se agranda ni se achica.
+            var detail = page.Detail!;
+            Assert.InRange(detail.Image.PixelWidth - detail.Place.Width * (page.DisplayWidth - 2) * doc.DpiScale, -1, 1);
+            Assert.InRange(detail.Image.PixelHeight - detail.Place.Height * (page.DisplayHeight - 2) * doc.DpiScale, -1, 1);
+        }
+        Assert.True(doc.IsZoomedIn(page));
+        Assert.True(most < 100L << 20, $"Con mucho zoom las imágenes ocupan {most >> 20} MB.");
+
+        // Al desplazarse, la zona sigue a lo que se ve; la página entera no se pide otra vez.
+        var background = page.Image;
+        int drawn = doc.RenderCount;
+        var before = page.Detail!.Place;
+        left.Viewer.Scroller!.ScrollToVerticalOffset(left.Viewer.Scroller.VerticalOffset + 2500);
+        left.Viewer.Scroller.ScrollToHorizontalOffset(left.Viewer.Scroller.HorizontalOffset + 900);
+        WaitSharp(left);
+        Assert.NotEqual(before, page.Detail!.Place);
+        Assert.Same(background, page.Image);
+        Assert.Equal(drawn, doc.RenderCount);
+
+        // De un zoom grande a otro, tampoco. Y de vuelta al normal, todo como siempre.
+        left.Viewer.SetZoom(_ => 5);
+        WaitSharp(left);
+        Assert.Same(background, page.Image);
+        left.Viewer.SetZoom(_ => 1);
+        WaitSharp(left);
+        Assert.Null(page.Detail);
+        Assert.InRange(((BitmapSource)page.Image!).PixelWidth, page.DisplayWidth * doc.DpiScale - 2, page.DisplayWidth * doc.DpiScale + 2);
+    });
+
+    /// <summary>Girar, cambiar el modo de lectura o irse a otra página no deja encima una zona que ya no corresponde.</summary>
+    [Fact]
+    public void DeepZoom_TheSharpPartFollowsTheView() => WithTwo(6, 2, (_, left, _) =>
+    {
+        var doc = left.Document!;
+        left.Viewer.SetZoom(_ => 6);
+        WaitSharp(left);
+        doc.Rotate(1);
+        Assert.All(doc.Pages, p => Assert.Null(p.Detail));
+        WaitSharp(left);
+        Assert.Equal(1, doc.CurrentPageItem!.Detail!.Rotation);
+
+        DocumentViewModel.Reading = ReadingMode.Dark;
+        try
+        {
+            doc.RefreshReading();
+            WaitSharp(left);
+            WpfThread.PumpUntil(() => doc.CurrentPageItem!.Detail is { Mode: ReadingMode.Dark });
+            Assert.Equal(ReadingMode.Dark, doc.CurrentPageItem!.Detail!.Mode);
+        }
+        finally
+        {
+            DocumentViewModel.Reading = ReadingMode.Original;
+        }
+
+        var first = doc.Pages[0];
+        left.Viewer.GoToPage(5);
+        WpfThread.PumpUntil(() => doc.CurrentPage == 5);
+        WaitSharp(left);
+        Assert.Null(first.Detail);
+        Assert.True(doc.Pages.Count(p => p.Detail is not null) <= 2, "Quedaron zonas de páginas que no se ven.");
+    });
+
+    /// <summary>Pantallas al 150 y al 200 %, páginas enormes y ventanas de 8K: la zona siempre cabe en lo que el motor acepta e incluye lo que se ve.</summary>
+    [Theory]
+    [InlineData(6349, 8979, 1500, 900)]
+    [InlineData(12_700, 17_960, 3840, 2160)]
+    [InlineData(72_000, 101_000, 7680, 4320)]
+    [InlineData(300_000, 4000, 1900, 1000)]
+    [InlineData(20_000, 60, 1900, 60)]
+    public void DeepZoom_ThePlannedPartIsAlwaysAccepted(double width, double height, double seenWidth, double seenHeight)
+    {
+        foreach (double at in new[] { 0, 0.37, 1 })
+        {
+            double w = Math.Min(1, seenWidth / width), h = Math.Min(1, seenHeight / height);
+            var seen = new Rect(at * (1 - w), at * (1 - h), w, h);
+            var plan = DocumentViewModel.PlanDetail(width, height, seen);
+            var request = new RenderPageRequest(0, plan.Width, plan.Height, 0, Part: plan.Part);
+            Assert.Equal(request, MessageCodec.DecodeRenderPage(MessageCodec.Encode(request)));
+            var place = new Rect(plan.Part.Left / (double)plan.Width, plan.Part.Top / (double)plan.Height, plan.Part.Width / (double)plan.Width, plan.Part.Height / (double)plan.Height);
+            Assert.True(Rect.Inflate(place, 1e-4, 1e-4).Contains(seen), $"{place} no incluye {seen}");
+        }
+    }
 
     [Fact]
     public void WhatIsShownBesideIsTheLastToBeDropped() => WpfThread.Run(() =>

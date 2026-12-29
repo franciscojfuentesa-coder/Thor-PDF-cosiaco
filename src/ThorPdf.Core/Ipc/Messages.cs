@@ -489,8 +489,16 @@ public sealed record EditFreeTextRequest(int PageIndex, int Index, uint Check, s
 }
 
 /// <summary>Rotación en cuartos de vuelta en sentido horario (0..3).</summary>
+/// <param name="Part">Solo esta zona, idéntica a la misma zona de la página entera; el tamaño pedido sigue siendo el de la página. Sin ella, toda.</param>
 public sealed record RenderPageRequest(int PageIndex, int PixelWidth, int PixelHeight, int Rotation, ReadingMode Mode = ReadingMode.Original,
-    CommentView Comments = CommentView.AsInFile);
+    CommentView Comments = CommentView.AsInFile, PixelArea? Part = null)
+{
+    /// <summary>Tamaño de la página ya girada.</summary>
+    public (int Width, int Height) Turned => Rotation % 2 == 1 ? (PixelHeight, PixelWidth) : (PixelWidth, PixelHeight);
+}
+
+/// <summary>Una zona en píxeles de la página ya girada.</summary>
+public readonly record struct PixelArea(int Left, int Top, int Width, int Height);
 
 /// <summary>Cómo se ven los comentarios. Solo lo pide el visor: al imprimir, exportar o guardar van como están en el archivo.</summary>
 public enum CommentView
@@ -704,6 +712,12 @@ public static partial class MessageCodec
             w.Write(m.Rotation);
             w.Write((int)m.Mode);
             w.Write((int)m.Comments);
+            w.Write(m.Part is not null);
+            if (m.Part is not { } part) return;
+            w.Write(part.Left);
+            w.Write(part.Top);
+            w.Write(part.Width);
+            w.Write(part.Height);
         });
     }
 
@@ -2232,7 +2246,7 @@ public static partial class MessageCodec
     public static SourceRenderRequest DecodeSourceRender(byte[] payload)
     {
         ArgumentNullException.ThrowIfNull(payload);
-        Require(payload.Length == 4 + 24, "Solicitud de miniatura con tamaño incorrecto.");
+        Require(payload.Length == 4 + 25, "Solicitud de miniatura con tamaño incorrecto.");
         int source = BinaryPrimitives.ReadInt32LittleEndian(payload);
         Require(source >= 1 && source <= Limits.MaxSources, "Documento de origen fuera de rango.");
         return new SourceRenderRequest(source, DecodeRenderPage(payload[4..]));
@@ -2353,10 +2367,18 @@ public static partial class MessageCodec
 
     public static RenderPageRequest DecodeRenderPage(byte[] payload) => Read(payload, r =>
     {
-        var m = new RenderPageRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), (ReadingMode)r.ReadInt32(), (CommentView)r.ReadInt32());
+        var m = new RenderPageRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), (ReadingMode)r.ReadInt32(), (CommentView)r.ReadInt32(),
+            r.ReadBoolean() ? new PixelArea(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()) : null);
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Índice de página fuera de rango.");
-        Require(IsValidBitmapSize(m.PixelWidth, m.PixelHeight), "Tamaño de mapa de bits fuera de rango.");
         Require(m.Rotation is >= 0 and <= 3, "Rotación inválida.");
+        if (m.Part is not { } part) Require(IsValidBitmapSize(m.PixelWidth, m.PixelHeight), "Tamaño de mapa de bits fuera de rango.");
+        else
+        {
+            Require(m.PixelWidth is >= 1 and <= Limits.MaxZoomedSide && m.PixelHeight is >= 1 and <= Limits.MaxZoomedSide, "Tamaño de página fuera de rango.");
+            Require(IsValidBitmapSize(part.Width, part.Height), "Tamaño de mapa de bits fuera de rango.");
+            var (width, height) = m.Turned;
+            Require(part.Left >= 0 && part.Top >= 0 && part.Left <= width - part.Width && part.Top <= height - part.Height, "Zona fuera de la página.");
+        }
         Require(Enum.IsDefined(m.Mode), "Modo de lectura desconocido.");
         Require(Enum.IsDefined(m.Comments), "Vista de comentarios desconocida.");
         return m;
@@ -2373,9 +2395,7 @@ public static partial class MessageCodec
         int width = BinaryPrimitives.ReadInt32LittleEndian(payload);
         int height = BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4));
         // Con rotación de 90/270 el trabajador intercambia ancho y alto.
-        bool swapped = expected.Rotation % 2 == 1;
-        int ew = swapped ? expected.PixelHeight : expected.PixelWidth;
-        int eh = swapped ? expected.PixelWidth : expected.PixelHeight;
+        var (ew, eh) = expected.Part is { } part ? (part.Width, part.Height) : expected.Turned;
         Require(width == ew && height == eh, "El mapa de bits no tiene el tamaño solicitado.");
         long bytes = (long)width * height * 4;
         Require(bytes == payload.Length - PageBitmapHeaderSize, "Datos de píxeles con tamaño incorrecto.");

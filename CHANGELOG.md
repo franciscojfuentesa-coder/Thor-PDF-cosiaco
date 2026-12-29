@@ -6,6 +6,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 - **Botón derecho sobre la página** (o la tecla de menú, o Mayús+F10): un menú corto según lo que haya debajo. Con texto seleccionado, copiar, resaltar, subrayar, tachar, buscarlo o traducirlo; en un comentario,
   abrirlo, su estado o eliminarlo; en un enlace, seguirlo o copiar la dirección; y en la página, poner una nota o un texto justo ahí. Lo que el autor no permite aparece apagado y dice por qué.
+- **Zoom alto nítido y con menos memoria:** desde cerca del 400 % se dibuja solo la parte de la página que se ve, y no la hoja entera. Una A4 al 800 % ocupaba 217 MB en imágenes por página. Antes, con la pantalla de
+  Windows al 150 % o más, el zoom más alto se veía borroso; ya no.
 - **Documentos grandes con menos memoria:** el motor suelta las fotos que ya leyó en vez de guardarlas hasta cerrar el documento. Con un PDF ficticio de 420 MB, frente a la 1.3.10, proteger, limpiar, crear
   campos o comprimir ocupan unos 400 MB menos, y varias operaciones seguidas, cerca de 800 MB menos (ocultar una sola vez, igual que antes). El tope de 2 GB del motor no cambia. Proteger ese archivo tarda 15
   segundos en vez de 12: ahora relee la copia cifrada y comprueba que no le falte nada. Medido en Linux; falta Windows.
