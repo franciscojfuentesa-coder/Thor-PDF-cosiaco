@@ -76,6 +76,27 @@ public class HostileCampaignTests
         engine.ExtractText(new ExtractTextRequest(0));
     }
 
+    /// <summary>Hallado por la campaña: con una posición de la tabla fuera del archivo, ocultar o proteger terminaba en un error interno en vez de seguir sin recortar.</summary>
+    [Fact]
+    public void ATableThatPointsOutsideTheFile_DoesNotStopTheWork()
+    {
+        byte[] pdf = MiniPdf.Build(
+        [
+            MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"),
+            MiniPdf.Stream("", "BT /F1 14 Tf 72 700 Td (Visible) Tj ET"),
+            MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        ]);
+        string text = Encoding.Latin1.GetString(pdf);
+        int row = text.IndexOf(" 00000 n", StringComparison.Ordinal);
+        row = text.IndexOf(" 00000 n", row + 1, StringComparison.Ordinal) - 10; // la del objeto 2
+        "0010000135"u8.CopyTo(pdf.AsSpan(row));
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(pdf, null));
+        engine.Redact(new RedactRequest([new RedactArea(0, 0.1f, 0.1f, 0.5f, 0.5f)]));
+    }
+
     /// <summary>Un JPEG no admite más de 65.535 puntos por lado: esa imagen queda como está.</summary>
     [Fact]
     public void AnImageTooWideForJpeg_IsLeftAsItIs()
