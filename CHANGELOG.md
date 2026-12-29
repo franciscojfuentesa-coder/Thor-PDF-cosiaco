@@ -4,8 +4,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [1.3.10-beta.1] — en preparación
 
-Mantenimiento, sin funciones nuevas. Todavía no se compila ni se prueba en Windows.
+Mantenimiento, sin funciones nuevas. Todavía no termina una compilación completa en Windows.
 
+- **Corregido: las restricciones de un PDF protegido.** Se podía copiar con Ctrl+C, con «Copiar texto» y desde la traducción aunque el autor no lo permitiera; restringir solo
+  «Reorganizar páginas» no tenía efecto; y extraer, combinar, comprimir o limpiar entregaba una copia sin ninguna restricción. Ahora se cumplen también en el motor. Para crear un documento nuevo
+  desde uno restringido se necesita la contraseña de permisos. Leer, buscar y traducir en pantalla se puede siempre. Propiedades muestra las seis. Detalle: `docs/restricciones.md`.
+- **Corregido: comprimir un PDF de más de 400 MB** podía quedarse sin memoria.
 - **Corregido: proteger un PDF muy grande** terminaba en «qpdf no pudo cifrar el documento. std::bad_alloc», desde unos 300 MB. También afectaba a Limpiar datos ocultos y a Ocultar información. El original nunca se tocaba. Si aun así falta memoria, el aviso lo dice en lenguaje común.
 - **PDFium 8218** (antes 8206), la base de la rama de Chrome 161. Topes al tamaño de fuentes e imágenes, y correcciones de memoria.
 - **PCRE2 10.50** en el traductor (antes 10.39, con avisos críticos). Su descarga ahora comprueba el SHA-256.

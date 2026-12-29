@@ -407,7 +407,7 @@ internal static class EngineLoop
             catch (OutOfMemoryException)
             {
                 await FrameIO.WriteAsync(output, MessageType.Error,
-                    MessageCodec.Encode(new WorkerError(WorkerErrorCode.OutOfMemory, "Memoria insuficiente.")), ct);
+                    MessageCodec.Encode(new WorkerError(WorkerErrorCode.OutOfMemory, "No hay memoria suficiente. El documento no cambió: guárdelo, ciérrelo, ábralo de nuevo y vuelva a intentarlo.")), ct);
             }
 
             // Las tramas grandes (abrir un PDF de cientos de MB, guardarlo) dejan copias temporales que el motor, casi sin

@@ -354,7 +354,7 @@ public sealed class BatchWindow : Window
     private static string Describe(EngineErrorException ex) => ex.Code switch
     {
         WorkerErrorCode.PasswordRequired => L.T("tiene contraseña: ábralo en THOR PDF para trabajar con él."),
-        WorkerErrorCode.AssemblyNotAllowed => L.T("su autor no permite modificarlo ni reorganizar sus páginas."),
+        WorkerErrorCode.AssemblyNotAllowed => L.T("tiene restricciones de su autor y el archivo nuevo saldría sin ellas."),
         WorkerErrorCode.FileCorrupt => L.T("está dañado o no es un PDF válido."),
         _ => ex.Message,
     };
@@ -378,7 +378,9 @@ public sealed class BatchWindow : Window
             {
                 Array.Clear(data);
             }
-            if (!info.CanAssemble) return L.T("su autor no permite modificarlo ni reorganizar sus páginas.");
+            // Girar conserva la protección; lo demás crea un archivo nuevo, sin ella.
+            if (op == BatchOperation.Rotate && !info.CanAssemble) return L.T("su autor no permite girar ni reorganizar sus páginas.");
+            if (op != BatchOperation.Rotate && !info.HasFullAccess) return L.T("tiene restricciones de su autor y el archivo nuevo saldría sin ellas.");
             int count = info.PageCount;
             string stem = Path.GetFileNameWithoutExtension(file);
 
@@ -497,9 +499,9 @@ public sealed class BatchWindow : Window
             {
                 Array.Clear(first);
             }
-            if (!info.CanAssemble)
+            if (!info.HasFullAccess)
             {
-                Report(L.F($"✗ {Path.GetFileName(files[0])}: su autor no permite reorganizarlo. No se puede combinar sin el primer archivo."));
+                Report(L.F($"✗ {Path.GetFileName(files[0])}: tiene restricciones de su autor y el archivo nuevo saldría sin ellas. No se puede combinar sin el primer archivo."));
                 return false;
             }
 

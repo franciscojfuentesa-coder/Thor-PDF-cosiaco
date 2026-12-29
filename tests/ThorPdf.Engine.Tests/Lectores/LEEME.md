@@ -9,7 +9,7 @@ Sin datos personales: los nombres son inventados y el certificado es autofirmado
 | `pypdf.pdf` | pypdf: nota con ventana emergente |
 | `acrobat.pdf` | pikepdf, con la **estructura** que usa Acrobat (no lo generó Acrobat): texto enriquecido, ventana emergente, respuesta y estado |
 | `linealizado.pdf` | El anterior, optimizado para la web |
-| `cifrado.pdf`, `cifrado-rc4.pdf` | El anterior con contraseña `abrir`: AES-256 y RC4 de 128 bits |
+| `cifrado.pdf`, `cifrado-rc4.pdf` | El anterior con contraseña `abrir`: AES-256 y RC4 de 128 bits. No permiten reorganizar; la contraseña de permisos es `dueno` |
 | `firmado.pdf` | El anterior firmado con pyHanko |
 | `certificado.pdf` | Certificado: su autor solo permite rellenar el formulario |
 | `certificado-comentarios.pdf` | Certificado: su autor permite también comentar |

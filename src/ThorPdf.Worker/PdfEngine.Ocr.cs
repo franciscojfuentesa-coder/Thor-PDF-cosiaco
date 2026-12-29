@@ -21,6 +21,7 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         RequirePage(request.PageIndex);
+        RequireModifyAllowed();
         if (!TesseractNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró el motor de OCR (carpeta «ocr») junto al programa.");
         ResetEditJournal(); // el OCR escribe en la página por otro camino: el historial de Editar ya no correspondería
 

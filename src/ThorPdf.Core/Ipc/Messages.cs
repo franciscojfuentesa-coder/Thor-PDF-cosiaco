@@ -108,14 +108,16 @@ public sealed record MoveImageRequest(int PageIndex, int Id, PageImageInfo From,
 public sealed record AddFormFieldsRequest(FormFieldProposal[] Fields);
 
 /// <summary>
-/// CanAssemble: el autor permite reorganizar páginas (sin cifrar, o con permiso de modificar/ensamblar).
+/// CanAssemble: el autor permite girar y reorganizar páginas dentro del mismo documento (sin cifrar, o con ese permiso).
 /// CanAnnotate: el autor permite añadir comentarios (sin cifrar, o con permiso de anotar).
 /// CanCopy: el autor permite copiar el contenido (sin cifrar, con ese permiso o abierto con la contraseña de permisos). Sin él no se convierte.
 /// CanPrint, CanPrintSharp: el autor permite imprimir, y hacerlo en alta calidad.
+/// CanModify: el autor permite cambiar el contenido. THOR no edita ningún PDF protegido: antes hay que quitarle la protección.
+/// HasFullAccess: sin ninguna restricción. Hace falta para crear un documento nuevo con sus páginas, que saldría sin las que puso el autor.
 /// </summary>
 public sealed record DocumentInfo(int PageCount, PageSize[] Pages, bool CanAssemble = true, bool CanAnnotate = true,
     bool CanFillForms = true, FormKind Form = FormKind.None, bool IsEncrypted = false, bool IsSigned = false, bool CanCopy = true,
-    bool CanPrint = true, bool CanPrintSharp = true);
+    bool CanPrint = true, bool CanPrintSharp = true, bool CanModify = true, bool HasFullAccess = true);
 
 /// <summary>
 /// Proteger con contraseña (AES-256). OpenPassword vacío: se abre sin contraseña pero con los permisos indicados.
@@ -522,7 +524,8 @@ public sealed record PageBitmap(int Width, int Height, byte[] Pixels, int Offset
     public int ByteCount => Width * Height * 4;
 }
 
-public sealed record ExtractTextRequest(int PageIndex);
+/// <param name="Reading">Solo para mostrarlo en pantalla (traducir). Si no, es para llevárselo, y hace falta que el autor permita copiar.</param>
+public sealed record ExtractTextRequest(int PageIndex, bool Reading = false);
 
 public sealed record PageText(string Text);
 
@@ -574,7 +577,8 @@ public sealed record SearchHits(int MatchCount, HitRect[] Rects, SearchExcerpt[]
 }
 
 /// <summary>Selección por arrastre: dos puntos normalizados (0..1) sobre la página sin rotar.</summary>
-public sealed record SelectTextRequest(int PageIndex, float X1, float Y1, float X2, float Y2);
+/// <param name="Reading">Como en <see cref="ExtractTextRequest"/>. Sin él y sin permiso de copiar, el texto llega vacío: los rectángulos, siempre.</param>
+public sealed record SelectTextRequest(int PageIndex, float X1, float Y1, float X2, float Y2, bool Reading = false);
 
 public sealed record TextSelection(string Text, HitRect[] Rects);
 
@@ -684,7 +688,7 @@ public static partial class MessageCodec
             }
             w.Write((byte)((m.CanAssemble ? 1 : 0) | (m.CanAnnotate ? 2 : 0) | (m.CanFillForms ? 4 : 0) | ((int)m.Form << 3) | (m.IsEncrypted ? 32 : 0) |
                            (m.IsSigned ? 64 : 0) | (m.CanCopy ? 128 : 0)));
-            w.Write((byte)((m.CanPrint ? 1 : 0) | (m.CanPrintSharp ? 2 : 0)));
+            w.Write((byte)((m.CanPrint ? 1 : 0) | (m.CanPrintSharp ? 2 : 0) | (m.CanModify ? 4 : 0) | (m.HasFullAccess ? 8 : 0)));
         });
     }
 
@@ -726,7 +730,11 @@ public static partial class MessageCodec
         return payload;
     }
 
-    public static byte[] Encode(ExtractTextRequest m) => Write(w => w.Write(m.PageIndex));
+    public static byte[] Encode(ExtractTextRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.Reading);
+    });
 
     public static byte[] Encode(PageText m) => Write(w => WriteString(w, m.Text));
 
@@ -801,6 +809,7 @@ public static partial class MessageCodec
     {
         w.Write(m.PageIndex);
         w.Write(m.X1); w.Write(m.Y1); w.Write(m.X2); w.Write(m.Y2);
+        w.Write(m.Reading);
     });
 
     public static byte[] Encode(TextSelection m) => Write(w =>
@@ -2333,10 +2342,10 @@ public static partial class MessageCodec
         var pages = ReadPageSizes(r, count);
         byte flag = r.ReadByte();
         Require(((flag >> 3) & 3) <= (int)FormKind.Xfa, "Indicador de permisos inválido.");
-        byte print = r.ReadByte();
-        Require(print <= 3, "Indicador de impresión inválido.");
+        byte more = r.ReadByte();
+        Require(more <= 15, "Indicador de permisos inválido.");
         return new DocumentInfo(count, pages, (flag & 1) != 0, (flag & 2) != 0, (flag & 4) != 0, (FormKind)((flag >> 3) & 3), (flag & 32) != 0, (flag & 64) != 0, (flag & 128) != 0,
-            (print & 1) != 0, (print & 2) != 0);
+            (more & 1) != 0, (more & 2) != 0, (more & 4) != 0, (more & 8) != 0);
     });
 
     public static RenderPageRequest DecodeRenderPage(byte[] payload) => Read(payload, r =>
@@ -2372,7 +2381,7 @@ public static partial class MessageCodec
 
     public static ExtractTextRequest DecodeExtractText(byte[] payload) => Read(payload, r =>
     {
-        var m = new ExtractTextRequest(r.ReadInt32());
+        var m = new ExtractTextRequest(r.ReadInt32(), r.ReadBoolean());
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Índice de página fuera de rango.");
         return m;
     });
@@ -2495,7 +2504,7 @@ public static partial class MessageCodec
 
     public static SelectTextRequest DecodeSelectText(byte[] payload) => Read(payload, r =>
     {
-        var m = new SelectTextRequest(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        var m = new SelectTextRequest(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean());
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Índice de página fuera de rango.");
         Require(IsUnit(m.X1) && IsUnit(m.Y1) && IsUnit(m.X2) && IsUnit(m.Y2), "Punto de selección fuera de la página.");
         return m;

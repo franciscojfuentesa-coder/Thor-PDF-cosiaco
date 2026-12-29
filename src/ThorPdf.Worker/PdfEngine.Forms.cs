@@ -42,13 +42,6 @@ internal sealed partial class PdfEngine
         }
     }
 
-    private static bool FormsAllowed(IntPtr document)
-    {
-        if (FPDF_GetSecurityHandlerRevision(document) == -1) return true;
-        const uint Annotate = 1 << 5, FillForms = 1 << 8;
-        return (FPDF_GetDocPermissions(document) & (Annotate | FillForms)) != 0;
-    }
-
     public FormFieldList ListFormFields()
     {
         RequireDocument();
@@ -127,7 +120,7 @@ internal sealed partial class PdfEngine
         RequireDocument();
         RequirePage(request.PageIndex);
         if (_form == IntPtr.Zero) throw new EngineException(WorkerErrorCode.InvalidRequest, "Este documento no tiene formulario.");
-        if (!FormsAllowed(_document)) throw new EngineException(WorkerErrorCode.AssemblyNotAllowed, "El autor de este PDF no permite rellenar el formulario.");
+        if (!FormsAllowed(_document)) throw NotAllowed("El autor de este PDF no permite rellenar el formulario.");
 
         IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");

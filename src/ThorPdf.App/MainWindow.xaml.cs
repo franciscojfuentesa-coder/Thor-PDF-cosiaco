@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        DataObject.AddCopyingHandler(this, RestrictedText_Copying);
         Deactivated += (_, _) => ReleaseArrow();
         Tabs.ItemsSource = _documents;
         DocTabStrip.ItemsSource = _documents; // pestañas en la barra de título, misma selección que Tabs
@@ -853,11 +854,12 @@ public partial class MainWindow : Window
     {
         if (Current is not { IsLoaded: true, Client: { } client } doc) return;
         // Con texto seleccionado, el botón copia la selección; sin selección, la página completa.
-        if (doc.SelectedText.Length > 0 || doc.IsSelecting)
+        if (doc.HasSelection || doc.IsSelecting)
         {
             Copy_Executed(sender, e);
             return;
         }
+        if (!MayCopy(doc)) return;
         try
         {
             string text = await client.ExtractTextAsync(doc.CurrentPage - 1, CancellationToken.None);
@@ -994,7 +996,9 @@ public partial class MainWindow : Window
         if (Math.Abs(p.X - _dragStart.X) + Math.Abs(p.Y - _dragStart.Y) >= 4)
         {
             UpdateSelectionFromDrag(p);
-            StatusText.Text = L.T("Texto seleccionado: Ctrl+C para copiar, Esc para quitar la selección.");
+            StatusText.Text = _dragBorder.DataContext is PageViewModel { Owner.CanCopy: false }
+                ? L.T("Texto seleccionado, Esc para quitar la selección. El autor de este PDF no permite copiarlo.")
+                : L.T("Texto seleccionado: Ctrl+C para copiar, Esc para quitar la selección.");
         }
         CancelTextSelection(); // lo ya seleccionado se queda
         e.Handled = true;
@@ -1009,13 +1013,14 @@ public partial class MainWindow : Window
     }
 
     private void Copy_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = Current is { SelectedText.Length: > 0 };
+        e.CanExecute = Current is { HasSelection: true }; // también si no se puede copiar: así se explica por qué
 
     private async void Copy_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (Current is not { SelectedText.Length: > 0 } doc) return;
+        if (Current is not { HasSelection: true } doc || !MayCopy(doc)) return;
         // Esperar a que termine el último cálculo de la selección (máx. 3 s) para copiar exactamente lo resaltado.
         for (int waited = 0; doc.IsSelecting && waited < 3000; waited += 25) await Task.Delay(25);
+        if (doc.SelectedText.Length == 0) return;
         try
         {
             Clipboard.SetText(doc.SelectedText);
@@ -1126,7 +1131,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Escape && Current is { } doc && doc.SelectedText.Length > 0)
+        if (e.Key == Key.Escape && Current is { HasSelection: true } doc)
         {
             doc.ClearSelection();
             StatusText.Text = L.T("Selección quitada.");
@@ -1273,9 +1278,9 @@ public partial class MainWindow : Window
             MessageBox.Show(this, L.T("Abra primero un documento PDF."), L.T("Organizar páginas"), MessageBoxButton.OK, MessageBoxImage.Information);
             return null;
         }
-        if (!doc.CanAssemble)
+        if (!doc.HasFullAccess)
         {
-            ShowAssemblyRestricted(this, doc.Title);
+            ShowNewDocumentRestricted(this, doc.Title);
             return null;
         }
         return doc;
@@ -1393,15 +1398,16 @@ public partial class MainWindow : Window
         return timer;
     }
 
-    private void TranslateSelection_Click(object sender, RoutedEventArgs e)
+    private async void TranslateSelection_Click(object sender, RoutedEventArgs e)
     {
         if (Current is not { IsLoaded: true } doc) return;
-        if (doc.SelectedText.Trim().Length == 0)
+        string selected = await doc.SelectionToReadAsync();
+        if (selected.Trim().Length == 0)
         {
             doc.TranslationStatus = L.T("Primero seleccione texto en la página (arrastrando con el ratón).");
             return;
         }
-        _ = TranslateAsync(doc, TranslationText.Join(doc.SelectedText), L.T("la selección"));
+        await TranslateAsync(doc, TranslationText.Join(selected), L.T("la selección"));
     }
 
     private async void TranslatePage_Click(object sender, RoutedEventArgs e)
@@ -1410,9 +1416,9 @@ public partial class MainWindow : Window
         try
         {
             // Con sus párrafos, columnas y tablas; si no los hay, el texto tal como viene.
-            var content = await client.GetPageContentAsync(doc.CurrentPage - 1, CancellationToken.None);
+            var content = await client.GetPageContentAsync(doc.CurrentPage - 1, CancellationToken.None, reading: true);
             string text = await Task.Run(() => DocumentReader.PlainText(DocumentReader.Read([content])));
-            if (text.Trim().Length == 0) text = TranslationText.Join(await client.ExtractTextAsync(doc.CurrentPage - 1, CancellationToken.None));
+            if (text.Trim().Length == 0) text = TranslationText.Join(await client.ExtractTextAsync(doc.CurrentPage - 1, CancellationToken.None, reading: true));
             if (text.Trim().Length == 0)
             {
                 doc.TranslationStatus = L.T("Esta página no tiene texto (¿es un escaneo?). Use primero Herramientas → Reconocer texto (OCR).");
@@ -1428,7 +1434,7 @@ public partial class MainWindow : Window
 
     private void TranslateCopy_Click(object sender, RoutedEventArgs e)
     {
-        if (Current is not { TranslationText.Length: > 0 } doc) return;
+        if (Current is not { TranslationText.Length: > 0 } doc || !MayCopy(doc)) return;
         try
         {
             Clipboard.SetText(doc.TranslationText);
@@ -1995,18 +2001,24 @@ public partial class MainWindow : Window
     /// <summary>Recibe el nombre del documento restringido en vez de mostrar el aviso (solo en las pruebas).</summary>
     internal static Action<string>? Restricted { get; set; }
 
-    private static void ShowAssemblyRestricted(Window owner, string name)
+    /// <summary>Girar o reordenar dentro del mismo documento, que conserva su protección.</summary>
+    private static void ShowAssemblyRestricted(Window owner, string name) =>
+        TellRestricted(owner, name, L.F($"El autor de «{name}» no permite girar ni reorganizar sus páginas.\n\nSi tiene la contraseña de permisos, guarde una copia sin protección (Proteger → Quitar contraseña) y trabaje con esa copia."));
+
+    /// <summary>
+    /// Organizar, extraer, dividir, combinar, comprimir o limpiar entrega un documento nuevo, sin contraseña: con cualquier restricción puesta, sería una forma de quitarla.
+    /// </summary>
+    private static void ShowNewDocumentRestricted(Window owner, string name) =>
+        TellRestricted(owner, name, L.F($"«{name}» tiene restricciones que puso su autor. Un documento nuevo hecho a partir de él (organizar, extraer, dividir, combinar, comprimir o limpiar) saldría sin ellas, por eso no se puede crear.\n\nSi tiene la contraseña de permisos, guarde una copia sin protección (Proteger → Quitar contraseña) y trabaje con esa copia."));
+
+    private static void TellRestricted(Window owner, string name, string why)
     {
         if (Restricted is { } restricted)
         {
             restricted(name);
             return;
         }
-        MessageBox.Show(owner,
-            L.F($"«{name}» está protegido por su autor: permite verlo, buscar e imprimir, pero no modificarlo ni reorganizar sus páginas " +
-            $"(tampoco extraerlas ni combinarlas con otros documentos).\n\n" +
-            $"THOR PDF respeta esa restricción. Si necesita esas páginas en otro documento, pida al autor una versión sin restricciones."),
-            L.T("Documento protegido"), MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(owner, why, L.T("Documento protegido"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     /// <summary>Texto corto para el nombre sugerido: «1-3», «5», «2, 4».</summary>
@@ -2085,8 +2097,8 @@ public partial class MainWindow : Window
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
-            StatusText.Text = L.T("Uno de los documentos no permite reorganizar sus páginas.");
-            ShowAssemblyRestricted(owner, doc.Title);
+            StatusText.Text = L.T("Uno de los documentos tiene restricciones de su autor: no se guardó nada.");
+            ShowNewDocumentRestricted(owner, doc.Title);
             return false;
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
@@ -2188,7 +2200,7 @@ public partial class MainWindow : Window
                 }
                 catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
                 {
-                    ShowAssemblyRestricted(owner, info.Name);
+                    ShowNewDocumentRestricted(owner, info.Name);
                     return null;
                 }
             }
@@ -3274,7 +3286,7 @@ public partial class MainWindow : Window
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
-            ShowAssemblyRestricted(this, doc.Title);
+            ShowNewDocumentRestricted(this, doc.Title);
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {

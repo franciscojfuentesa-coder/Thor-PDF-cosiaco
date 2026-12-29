@@ -56,7 +56,7 @@ version() { grep -oP "Include=\"$1\" Version=\"\K[^\"]+" "$root/Directory.Packag
 tests="$root/tests/ThorPdf.Engine.Tests"
 cat > "$work/pruebas/ThorPdf.Engine.Tests.csproj" <<X
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>$common<IsTestProject>true</IsTestProject></PropertyGroup>
-<ItemGroup><Compile Include="$tests/*.cs" /><None Include="$tests/Lectores/*.pdf" LinkBase="Lectores" CopyToOutputDirectory="PreserveNewest" />
+<ItemGroup><Compile Include="$tests/*.cs" /><None Include="$tests/Lectores/*.pdf" LinkBase="Lectores" CopyToOutputDirectory="PreserveNewest" /><None Include="$tests/Restringidos/*.pdf" LinkBase="Restringidos" CopyToOutputDirectory="PreserveNewest" />
 <None Include="$work/pdfium/lib/libpdfium.so" Link="libpdfium.dll.so" CopyToOutputDirectory="PreserveNewest" />
 <PackageReference Include="Microsoft.NET.Test.Sdk" Version="$(version Microsoft.NET.Test.Sdk)" /><PackageReference Include="xunit" Version="$(version xunit)" />
 <PackageReference Include="xunit.runner.visualstudio" Version="$(version xunit.runner.visualstudio)" /><ProjectReference Include="../worker/ThorPdf.Worker.csproj" /></ItemGroup></Project>

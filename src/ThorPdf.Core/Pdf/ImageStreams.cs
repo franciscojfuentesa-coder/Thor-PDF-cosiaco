@@ -87,10 +87,12 @@ public static class ImageStreams
     }
 
     /// <summary>Lo que medirá el archivo con esos objetos cambiados, como mucho.</summary>
-    public static long Room(int length, IEnumerable<(byte[] Head, byte[] Data)> changes)
+    /// <param name="replaced">Lo que ocupaban los datos que se cambian. Sin descontarlo se pedía sitio para las fotos viejas y las nuevas: con cientos de MB no cabía en el motor, o
+    /// parecía pasar del máximo un resultado que era más pequeño que el original.</param>
+    public static long Room(int length, long replaced, IEnumerable<(byte[] Head, byte[] Data)> changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
-        return length + changes.Sum(c => (long)c.Head.Length + c.Data.Length + 64) + 64;
+        return length - replaced + changes.Sum(c => (long)c.Head.Length + c.Data.Length + 64) + 64;
     }
 
     /// <summary>Escribe el archivo con otros datos en esos objetos. Los demás se copian byte por byte.</summary>

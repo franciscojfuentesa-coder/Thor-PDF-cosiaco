@@ -99,7 +99,7 @@ public partial class MainWindow
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
-            ShowAssemblyRestricted(this, doc.Title);
+            ShowNewDocumentRestricted(this, doc.Title);
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {

@@ -45,11 +45,6 @@ internal sealed partial class PdfEngine
         }
     }
 
-    /// <summary>Imprimir, modificar, copiar, comentar, rellenar, accesibilidad, reorganizar e imprimir en alta calidad.</summary>
-    private const uint AllPermissionBits = 0x0F3C;
-
-    private static bool HasAllPermissions(IntPtr document) => (FPDF_GetDocPermissions(document) & AllPermissionBits) == AllPermissionBits;
-
     /// <summary>Verdadero si se comprobó la contraseña de permisos del documento abierto.</summary>
     private bool _ownerUnlocked;
 

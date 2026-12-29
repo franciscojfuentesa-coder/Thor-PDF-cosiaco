@@ -32,14 +32,6 @@ internal sealed partial class PdfEngine
 
     private readonly LinkedList<UndoEntry> _annotUndo = new();
 
-    private void RequireAnnotationsAllowed()
-    {
-        if (!AnnotationsAllowed(_document))
-        {
-            throw new EngineException(WorkerErrorCode.AssemblyNotAllowed, "El autor de este PDF no permite añadir comentarios.");
-        }
-    }
-
     private void PushUndo(int page, int added, List<(int Index, int Flags)> removed) => PushUndo(new UndoEntry(page, added, removed));
 
     private void PushUndo(UndoEntry entry)

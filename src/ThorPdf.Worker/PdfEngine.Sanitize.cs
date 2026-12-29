@@ -90,7 +90,7 @@ internal sealed partial class PdfEngine
     public ProcessedDocument Sanitize(SanitizeRequest request)
     {
         RequireDocument();
-        RequireAssemblyAllowed(_document);
+        RequireNewDocumentAllowed();
         PurgeAnnotations();
         if (!QpdfNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró qpdf junto al motor.");
         var plain = SaveDecrypted();

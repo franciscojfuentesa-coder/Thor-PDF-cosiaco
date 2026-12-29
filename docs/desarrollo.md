@@ -40,6 +40,9 @@ documento, 256 MB en total). Si un cambio nuevo no pasa por ahí, se pierde en u
 temporal (`App/SafeFile`), el motor lo relee y lo compara (`PdfEngine.Verify`), se mira que nadie haya cambiado el destino (`FileStamp`) y se reemplaza de forma atómica.
 Lo que PDFium agrega sin que haya cambiado se quita (`Core/Pdf/IncrementalTrim`); ante la duda, queda. Un cambio nuevo del motor debe anotar su página en `_changedPages`, o solo lo cubrirá la huella SHA-256 (`Seal`). Todo PDF que el motor entregue sale por `SendPdfAsync`, que la anota. Pasos posteriores a PDFium, en `Core/Pdf`: `XrefStreams`, `PdfAppendix`, `ReplyLinks`.
 
+**Permisos.** Los de un PDF protegido se comprueban en `PdfEngine.Permissions`, en cada operación; la ventana solo avisa antes. Una operación nueva del motor lleva su `Require…Allowed` y su línea
+en `PermissionTests.Operations`. Lo que entregue un documento sin protección exige `RequireNewDocumentAllowed` ([detalle](restricciones.md)).
+
 **Memoria.** `EngineMemoryPolicy` decide qué motores descansan o se reinician; `RenderCache` es una caché única con tope según la RAM. Una pestaña sin
 cambios pierde su motor y lo recupera al volver.
 

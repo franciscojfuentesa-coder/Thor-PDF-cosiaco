@@ -62,7 +62,7 @@ internal sealed partial class PdfEngine : IDisposable
         var (print, sharp) = PrintAllowed(_document);
         var form = formType switch { 0 => FormKind.None, 1 => FormKind.AcroForm, _ => FormKind.Xfa };
         return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document), AnnotationsAllowed(_document),
-            FormsAllowed(_document), form, IsEncrypted, HasSignature(), CopyAllowed(_document), print, sharp);
+            FormsAllowed(_document), form, IsEncrypted, HasSignature(), CopyAllowed(_document), print, sharp, ModifyAllowed(_document), HasAllPermissions(_document));
     }
 
     private static PageSize[] PageSizes(IntPtr document, int count)
@@ -272,6 +272,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         RequireDocument();
         RequirePage(request.PageIndex);
+        RequireCopyAllowed(request.Reading);
 
         IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
         if (page == IntPtr.Zero)
@@ -375,9 +376,9 @@ internal sealed partial class PdfEngine : IDisposable
         entries.Add(new PropertyEntry("Cifrado", revision < 0 ? "No" : revision >= 5 ? $"Sí (AES-256, revisión {revision})" : $"Sí (revisión {revision})"));
         if (revision >= 0)
         {
-            uint p = FPDF_GetDocPermissions(_document);
             entries.Add(new PropertyEntry("Restricciones declaradas",
-                $"Imprimir: {Allowed(p, 1 << 2)} · Modificar: {Allowed(p, 1 << 3)} · Copiar: {Allowed(p, 1 << 4)} · Comentar: {Allowed(p, 1 << 5)} " +
+                $"Imprimir: {Allowed(PrintAllowed(_document).Print)} · Copiar: {Allowed(CopyAllowed(_document))} · Rellenar: {Allowed(FormsAllowed(_document))} · " +
+                $"Comentar: {Allowed(AnnotationsAllowed(_document))} · Modificar: {Allowed(ModifyAllowed(_document))} · Reorganizar: {Allowed(AssemblyAllowed(_document))} " +
                 "(son restricciones de cortesía: otros programas pueden ignorarlas)"));
         }
         int attachments = FPDFDoc_GetAttachmentCount(_document);
@@ -385,7 +386,7 @@ internal sealed partial class PdfEngine : IDisposable
         return new DocumentProperties(entries.ToArray());
     }
 
-    private static string Allowed(uint permissions, int bit) => (permissions & (uint)bit) != 0 ? "permitido" : "no";
+    private static string Allowed(bool allowed) => allowed ? "permitido" : "no";
 
     public unsafe SearchHits Search(SearchPageRequest request)
     {
@@ -474,7 +475,7 @@ internal sealed partial class PdfEngine : IDisposable
 
     /// <summary>
     /// Selección por arrastre: toma el carácter más cercano a cada punto y devuelve el texto
-    /// entre ambos en orden de lectura, con sus rectángulos.
+    /// entre ambos en orden de lectura, con sus rectángulos. Si el autor no permite copiar, van solo los rectángulos: alcanzan para resaltar y para ocultar.
     /// </summary>
     public unsafe TextSelection SelectText(SelectTextRequest request)
     {
@@ -506,7 +507,7 @@ internal sealed partial class PdfEngine : IDisposable
                 if (cp is >= 0xD800 and <= 0xDFFF) sb.Append((char)cp);          // mitad de un par sustituto
                 else if (cp <= 0x10FFFF) sb.Append(char.ConvertFromUtf32((int)cp));
             }
-            string selected = sb.ToString();
+            string selected = request.Reading || CopyAllowed(_document) ? sb.ToString() : string.Empty;
 
             var rects = LineBoxes(text, start, count, tight: false).Select(x => Normalize(page, x.L, x.T, x.R, x.B, 0)).ToArray();
             return new TextSelection(selected, rects);
@@ -895,7 +896,7 @@ internal sealed partial class PdfEngine : IDisposable
         _sources.Add((buffer, document, count));
         try
         {
-            RequireAssemblyAllowed(document);
+            RequireNewDocumentAllowed(document);
         }
         catch
         {
@@ -929,7 +930,7 @@ internal sealed partial class PdfEngine : IDisposable
         // (por ejemplo, al guardar) permite reintentar sin volver a cargarlos.
         {
             RequireDocument();
-            RequireAssemblyAllowed(_document);
+            RequireNewDocumentAllowed();
             PurgeAnnotations();
             OwnObjects();
             RequirePicks(request.Pages);
@@ -1102,48 +1103,6 @@ internal sealed partial class PdfEngine : IDisposable
         finally
         {
             Marshal.FreeHGlobal(buffer);
-        }
-    }
-
-    /// <summary>Respeta la restricción del autor: un PDF cifrado sin permiso de modificar ni de ensamblar no se reorganiza.</summary>
-    private static bool AssemblyAllowed(IntPtr document)
-    {
-        if (FPDF_GetSecurityHandlerRevision(document) == -1) return true; // sin cifrar
-        const uint Modify = 1 << 3, Assemble = 1 << 10;
-        return (FPDF_GetDocPermissions(document) & (Modify | Assemble)) != 0;
-    }
-
-    /// <summary>Con la contraseña de permisos, PDFium los concede todos.</summary>
-    private static bool CopyAllowed(IntPtr document)
-    {
-        if (FPDF_GetSecurityHandlerRevision(document) == -1) return true;
-        const uint Copy = 1 << 4;
-        return (FPDF_GetDocPermissions(document) & Copy) != 0;
-    }
-
-    private static (bool Print, bool Sharp) PrintAllowed(IntPtr document)
-    {
-        int revision = FPDF_GetSecurityHandlerRevision(document);
-        if (revision == -1) return (true, true);
-        const uint Print = 1 << 2, Sharp = 1 << 11;
-        uint allowed = FPDF_GetDocPermissions(document);
-        bool print = (allowed & Print) != 0;
-        return (print, print && (revision < 3 || (allowed & Sharp) != 0)); // la primera versión del cifrado no distinguía la calidad
-    }
-
-    private static bool AnnotationsAllowed(IntPtr document)
-    {
-        if (FPDF_GetSecurityHandlerRevision(document) == -1) return true;
-        const uint Annotate = 1 << 5;
-        return (FPDF_GetDocPermissions(document) & Annotate) != 0;
-    }
-
-    private static void RequireAssemblyAllowed(IntPtr document)
-    {
-        if (!AssemblyAllowed(document))
-        {
-            throw new EngineException(WorkerErrorCode.AssemblyNotAllowed,
-                "El autor de este PDF no permite modificarlo ni reorganizar sus páginas.");
         }
     }
 

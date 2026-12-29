@@ -62,6 +62,12 @@ public class ReplyTests
             saved = e.SaveWithChanges(new SaveDocumentRequest());
             if (info.IsSigned) Assert.True(saved.AsSpan().StartsWith(pdf), "Lo firmado cambió.");
             Assert.Equal(pending, List(e)); // guardar no cambia lo que está abierto
+            // Su autor no permite reorganizar: rehacerlo sin protección exige la contraseña de permisos.
+            if (password is not null)
+            {
+                Assert.Equal(WorkerErrorCode.AssemblyNotAllowed, Assert.Throws<EngineException>(() => e.BuildDocument(new BuildDocumentRequest([new PagePick(0, 0, 0)]))).Code);
+                e.UnlockOwner("dueno");
+            }
             rewritten = password is null ? e.Protect(new ProtectRequest("clave", "", true, true, true, true, true, true)) : e.BuildDocument(new BuildDocumentRequest([new PagePick(0, 0, 0)]));
         }
         foreach (var (result, key) in new[] { (saved, password), (rewritten, password is null ? "clave" : null) })

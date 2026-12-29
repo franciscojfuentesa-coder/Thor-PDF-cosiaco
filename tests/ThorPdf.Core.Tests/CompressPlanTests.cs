@@ -33,6 +33,16 @@ public class CompressPlanTests
         Assert.All(ladder, r => Assert.True(r.MaxDpi >= dpi && r.Quality >= quality && !r.Again && r.MaxBytes == 0));
     }
 
+    /// <summary>El sitio se pide por lo que medirá el resultado: contar las fotos viejas y las nuevas no cabía con cientos de MB.</summary>
+    [Fact]
+    public void TheRoomForTheResult_DoesNotCountWhatIsReplaced()
+    {
+        (byte[], byte[])[] changes = [(new byte[100], new byte[5_000]), (new byte[50], new byte[2_000])];
+        long all = ThorPdf.Core.Pdf.ImageStreams.Room(1_000_000, 0, changes), real = ThorPdf.Core.Pdf.ImageStreams.Room(1_000_000, 900_000, changes);
+        Assert.Equal(900_000, all - real);
+        Assert.InRange(real, 100_000 + 7_150, 100_000 + 7_150 + 1_000);
+    }
+
     [Fact]
     public void Steps_GoFromBestToWorst()
     {

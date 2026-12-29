@@ -120,9 +120,9 @@ public sealed class RenderClient : IAsyncDisposable
     }
 
     /// <summary>Lo que se ve en una página, con sus estilos, líneas e imágenes, para convertirla.</summary>
-    public async Task<PageContent> GetPageContentAsync(int pageIndex, CancellationToken ct)
+    public async Task<PageContent> GetPageContentAsync(int pageIndex, CancellationToken ct, bool reading = false)
     {
-        var (type, payload) = await RequestAsync(MessageType.GetPageContent, MessageCodec.Encode(new ExtractTextRequest(pageIndex)), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        var (type, payload) = await RequestAsync(MessageType.GetPageContent, MessageCodec.Encode(new ExtractTextRequest(pageIndex, reading)), Limits.RequestTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.PageContent);
         return MessageCodec.DecodePageContent(payload);
     }
@@ -530,10 +530,11 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodePageLayout(payload);
     }
 
-    public async Task<string> ExtractTextAsync(int pageIndex, CancellationToken ct)
+    /// <param name="reading">Solo para mostrarlo en pantalla: el motor lo entrega aunque el autor no permita copiar.</param>
+    public async Task<string> ExtractTextAsync(int pageIndex, CancellationToken ct, bool reading = false)
     {
         var (type, payload) = await RequestAsync(MessageType.ExtractText,
-            MessageCodec.Encode(new ExtractTextRequest(pageIndex)), Limits.RequestTimeout, ct).ConfigureAwait(false);
+            MessageCodec.Encode(new ExtractTextRequest(pageIndex, reading)), Limits.RequestTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.PageText);
         return MessageCodec.DecodePageText(payload).Text;
     }

@@ -78,6 +78,7 @@ internal sealed class LivePage : IDisposable
         });
         Doc = Open("Ficticio.pdf", pdf);
         Settle();
+        RealInput.BringToFront(Window);
     }
 
     public DocumentViewModel Open(string name, byte[] pdf)

@@ -38,6 +38,8 @@ y escribir en el registro. Cada intento debe quedar bloqueado (`PASA`).
 - Las contraseñas **no** se escriben en registros, archivos temporales, argumentos de procesos, variables de entorno,
   configuración ni mensajes de error. Viajan al motor por una tubería anónima y los búferes se borran tras usarlos.
   Detalle y límites (cadenas de .NET, archivo de paginación, volcados de memoria): `docs/contrasenas.md`.
+- THOR cumple las seis restricciones (imprimir, copiar, rellenar, comentar, modificar y reorganizar) en el motor y en la ventana, y no crea desde un PDF restringido una copia
+  sin ellas si no se da la contraseña de permisos: `docs/restricciones.md`. Hasta la 1.3.9, copiar y reorganizar se podían eludir.
 - Las restricciones de imprimir, copiar o modificar dependen de que el otro programa las respete; la contraseña para
   abrir sí impide ver el contenido en cualquier programa. Si se olvida la contraseña para abrir, el documento no se
   puede recuperar.

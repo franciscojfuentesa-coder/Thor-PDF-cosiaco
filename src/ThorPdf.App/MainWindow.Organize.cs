@@ -101,7 +101,7 @@ public partial class MainWindow
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
             Mouse.OverrideCursor = null;
-            ShowAssemblyRestricted(owner, L.T("Ese documento"));
+            ShowNewDocumentRestricted(owner, L.T("Ese documento"));
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
         {
@@ -130,9 +130,9 @@ public partial class MainWindow
         }
         if ((ChooseTabPages is { } choose ? choose(tabs) : TabPagesDialog.Ask(owner, tabs)) is not { } chosen) return null;
         var (tab, pages) = chosen;
-        if (!tab.CanAssemble)
+        if (!tab.HasFullAccess)
         {
-            ShowAssemblyRestricted(owner, tab.Title);
+            ShowNewDocumentRestricted(owner, tab.Title);
             return null;
         }
         // Puede estar en reposo o con un texto a medio escribir.
