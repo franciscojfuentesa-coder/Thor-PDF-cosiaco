@@ -211,6 +211,85 @@ public sealed class ReadingAreaTests : IDisposable
         Assert.EndsWith("Libro", info.Text, StringComparison.Ordinal);
     });
 
+    /// <summary>Se escribe el porcentaje y Enter; lo que no vale se explica y no cambia nada. Esc deja el que había.</summary>
+    [Fact]
+    public void Zoom_IsWritten_OrChosenFromAList() => WithWindow((w, documents) =>
+    {
+        Open(w, "Ejemplo.pdf", 60);
+        var doc = documents[0];
+        var box = Named<TextBox>(w, "ZoomBox");
+        var status = Named<TextBlock>(w, "StatusText");
+        void Write(string text, Key key)
+        {
+            box.Text = text;
+            box.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(w)!, 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
+            WpfThread.Pump();
+        }
+        foreach (var (text, zoom) in new[] { ("137", 1.37), ("90%", 0.9), ("137,5", 1.375), ("10", 0.1), ("800", 8.0), ("100", 1.0) })
+        {
+            Write(text, Key.Enter);
+            Assert.Equal(zoom, doc.Zoom, 9);
+            Assert.False(doc.FitsWidth);
+            Assert.Equal(doc.ZoomText, box.Text);
+        }
+        foreach (string wrong in new[] { "9", "801", "cien", "" })
+        {
+            Write(wrong, Key.Enter);
+            Assert.Equal(1.0, doc.Zoom, 9);
+            Assert.Contains("de 10 a 800 %", status.Text, StringComparison.Ordinal);
+        }
+        Write("250", Key.Escape);
+        Assert.Equal(1.0, doc.Zoom, 9);
+        Assert.Equal("100 %", box.Text);
+        Assert.Equal("Nivel de zoom", System.Windows.Automation.AutomationProperties.GetName(box));
+
+        Named<Button>(w, "ZoomList").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        var menu = (ContextMenu)typeof(MainWindow).GetField("_zoomMenu", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+        Assert.Equal("100 %", Assert.Single(menu.Items.OfType<MenuItem>(), i => i.IsChecked).Header);
+        menu.Items.OfType<MenuItem>().Single(i => (string)i.Header == "150 %").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.IsOpen = false;
+        WpfThread.Pump();
+        Assert.Equal(1.5, doc.Zoom, 9);
+    });
+
+    /// <summary>Al cambiar el zoom, lo que estaba en el centro de la vista sigue ahí, también lejos del comienzo.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(31)]
+    [InlineData(58)]
+    public void Zoom_KeepsTheCenterInPlace(int page) => WithWindow((w, documents) =>
+    {
+        Open(w, "Ejemplo.pdf", 60);
+        var doc = documents[0];
+        var scroller = Scroller(w);
+        var written = Named<TextBox>(w, "ZoomBox");
+        doc.SetZoom(1);
+        w.GoToPage(page, 0.6);
+        WpfThread.Pump();
+        var before = Center();
+        foreach (string zoom in new[] { "137", "250", "100", "80" })
+        {
+            written.Text = zoom;
+            written.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(w)!, 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+            WpfThread.Pump();
+            var now = Center();
+            if (page is 1 or 58 && zoom == "80") continue; // cerca de un extremo, con menos zoom no hay de dónde correr la vista
+            Assert.True(before.Page == now.Page && Math.Abs(before.Part - now.Part) < 0.02, $"Con {zoom} %: {before} → {now}");
+        }
+
+        (int Page, double Part) Center()
+        {
+            var host = All<ItemsControl>(Named<TabControl>(w, "Tabs")).Single(i => i.Name == "PagesHost");
+            for (int row = 0; row < doc.Rows.Count; row++)
+            {
+                if (host.ItemContainerGenerator.ContainerFromIndex(row) is not FrameworkElement { ActualHeight: > 0 } shown || !scroller.IsAncestorOf(shown)) continue;
+                double top = shown.TransformToAncestor(scroller).Transform(default).Y, middle = scroller.ViewportHeight / 2;
+                if (top <= middle && top + shown.ActualHeight > middle && top < scroller.ViewportHeight) return (row + 1, (middle - top) / shown.ActualHeight);
+            }
+            throw new InvalidOperationException("No hay ninguna página en el centro.");
+        }
+    });
+
     /// <summary>
     /// El número de página se sabe en el acto, pero el casillero se escribe una sola vez, después de dibujar: hacerlo en cada paso obligaba a
     /// distribuir la ventana de nuevo y alargaba las pausas al arrastrar la barra.

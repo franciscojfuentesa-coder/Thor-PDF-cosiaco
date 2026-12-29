@@ -2428,5 +2428,11 @@
  "THOR no anotará ningún PDF hasta que lo cierre, pero su elección no se pudo guardar en el disco.\n\nRevise que tenga espacio y elija «No recordar» otra vez.": "THOR will not record any PDF until you close it, but your choice could not be saved to the disk.\n\nCheck that it has free space and choose “Don’t remember” again.",
  "Firmas guardadas que no se pudieron leer: {0}. No se borraron.": "Saved signatures that could not be read: {0}. They were not deleted.",
  "Recordar": "Remember",
- "No recordar": "Don’t remember"
+ "No recordar": "Don’t remember",
+ "Escriba un zoom de {0} a {1} %.": "Type a zoom from {0} to {1} %.",
+ "Zoom, de 10 a 800 %; escriba el número y pulse Enter": "Zoom, from 10 to 800%; type the number and press Enter",
+ "Elegir el zoom de una lista": "Choose the zoom from a list",
+ "Este documento es muy grande y el motor ya no tiene memoria para esta operación. No se empezó y no cambió nada: guarde los cambios, ciérrelo, ábralo de nuevo y vuelva a intentarlo.": "This document is very large and the engine has no memory left for this operation. It was not started and nothing changed: save your changes, close it, open it again and try once more.",
+ "No se guardó: a la página {0} de la copia le faltaría contenido. El original no cambió.": "Not saved: page {0} of the copy would be missing content. The original did not change.",
+ "No se guardó: la copia no quedó completa. El original no cambió.": "Not saved: the copy was incomplete. The original did not change."
 }

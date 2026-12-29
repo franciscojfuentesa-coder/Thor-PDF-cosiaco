@@ -844,7 +844,7 @@ public partial class MainWindow : Window
     private void SetZoom(Func<DocumentViewModel, double> zoom)
     {
         if (Current is not { IsLoaded: true } doc) return;
-        ApplyZoom(doc, zoom(doc));
+        ZoomAroundTheCenter(doc, zoom(doc));
         doc.AutoFitView = false; // zoom manual o «ajustar al ancho»: no se reencaja solo
         UpdateToolbar();
     }
@@ -3715,12 +3715,12 @@ public partial class MainWindow : Window
 
     private void UpdateToolbar()
     {
-        if (ZoomText is null || PageCountText is null || PageBox is null || ViewModeBox is null) return;
+        if (ZoomBox is null || PageCountText is null || PageBox is null || ViewModeBox is null) return;
         var doc = Current;
         _syncingMode = true;
         ViewModeBox.SelectedIndex = (int)(doc?.Mode ?? ViewMode.Continuous);
         _syncingMode = false;
-        ZoomText.Text = doc?.ZoomText ?? "";
+        UpdateZoomBox();
         PageCountText.Text = doc is { IsLoaded: true } ? L.F($"de {doc.PageCount}") : "";
         Title = doc is null ? "THOR PDF" : $"{doc.Title} — THOR PDF";
         UpdatePageBox();

@@ -1623,7 +1623,11 @@
                     <Border Style="{StaticResource Thor.Separator}" Height="22" Margin="4,0" />
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE71F;" Command="NavigationCommands.DecreaseZoom"
                             ToolTip="{local:T 'Reducir (Ctrl+−)'}" AutomationProperties.Name="{local:T 'Reducir zoom'}" />
-                    <TextBlock x:Name="ZoomText" VerticalAlignment="Center" Width="52" TextAlignment="Center" AutomationProperties.Name="{local:T 'Nivel de zoom'}" />
+                    <TextBox x:Name="ZoomBox" Width="64" Height="28" IsUndoEnabled="False" MaxLength="8" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                             KeyDown="ZoomBox_KeyDown" GotKeyboardFocus="ZoomBox_GotKeyboardFocus" LostKeyboardFocus="ZoomBox_LostKeyboardFocus"
+                             ToolTip="{local:T 'Zoom, de 10 a 800 %; escriba el número y pulse Enter'}" AutomationProperties.Name="{local:T 'Nivel de zoom'}" />
+                    <Button x:Name="ZoomList" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE70E;" Width="24" MinWidth="24" Click="ZoomList_Click"
+                            ToolTip="{local:T 'Elegir el zoom de una lista'}" AutomationProperties.Name="{local:T 'Elegir el zoom de una lista'}" />
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE8A3;" Command="NavigationCommands.IncreaseZoom"
                             ToolTip="{local:T 'Ampliar (Ctrl++)'}" AutomationProperties.Name="{local:T 'Ampliar zoom'}" />
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE9A6;" Command="local:AppCommands.FitWidth"

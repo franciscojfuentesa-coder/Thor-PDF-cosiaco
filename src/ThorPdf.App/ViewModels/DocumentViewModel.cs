@@ -323,7 +323,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         }
     }
 
-    public string ZoomText => $"{Math.Round(_zoom * 100)} %";
+    public string ZoomText => ThorPdf.Core.Reading.ZoomInput.Show(_zoom);
 
     /// <summary>Rotación de la vista en cuartos de vuelta horarios. No modifica el documento.</summary>
     public int Rotation => _rotation;

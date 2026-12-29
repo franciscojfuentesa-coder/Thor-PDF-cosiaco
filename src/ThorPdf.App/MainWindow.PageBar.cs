@@ -45,7 +45,7 @@ public partial class MainWindow
         ApplyPageBarPin();
     }
 
-    private bool PageBarInUse => PagePill.IsMouseOver || PageBox.IsKeyboardFocused || (PagePill.IsKeyboardFocusWithin && !_focusFromMouse);
+    private bool PageBarInUse => PagePill.IsMouseOver || PageBox.IsKeyboardFocused || ZoomInUse || (PagePill.IsKeyboardFocusWithin && !_focusFromMouse);
 
     internal void ShowPageBar()
     {
@@ -119,7 +119,7 @@ public partial class MainWindow
         if (GetPagesHost() is not { } host || !ViewerArea.IsAncestorOf(host) || host.ActualWidth <= 0) return;
         double total = ViewerArea.ActualWidth;
         int extra = new[] { PageBarBack, PageBarForward, PageBarComments }.Count(b => b.Visibility == Visibility.Visible);
-        PageBarFirst.Visibility = PageBarLast.Visibility = total < 820 + 36 * extra ? Visibility.Collapsed : Visibility.Visible;
+        PageBarFirst.Visibility = PageBarLast.Visibility = total < 860 + 36 * extra ? Visibility.Collapsed : Visibility.Visible;
         // Lo que piden sus botones y no su ancho actual: al aparecer «Atrás», el margen de antes la recorta y no se notaría que ya no cabe ahí.
         double bar = PagePill.Padding.Left + PagePill.Padding.Right + 2;
         foreach (UIElement child in ((Panel)PagePill.Child).Children)
