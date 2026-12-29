@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15 # tarda unos dos
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Descargar la SBOM de la última compilación de main
@@ -42,14 +42,14 @@ jobs:
       - name: Grype
         id: grype
         if: steps.sbom.outputs.path != ''
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           sbom: ${{ steps.sbom.outputs.path }}
           fail-build: false
           output-format: table
           output-file: grype.txt
       - name: Avisos de Chrome sobre PDFium
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         continue-on-error: true
         with:
           sbom: chrome.cdx.json

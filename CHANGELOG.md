@@ -4,7 +4,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [1.3.10-beta.1] — en preparación
 
-Mantenimiento, sin funciones nuevas. Todavía no termina una compilación completa en Windows.
+Mantenimiento, sin funciones nuevas. Compilación completa en Windows el 2026-12-29: 1.474 de 1.474 pruebas. No se publica por separado: entra en la 1.4.0.
 
 - **Corregido: las restricciones de un PDF protegido.** Se podía copiar con Ctrl+C, con «Copiar texto» y desde la traducción aunque el autor no lo permitiera; restringir solo
   «Reorganizar páginas» no tenía efecto; y extraer, combinar, comprimir o limpiar entregaba una copia sin ninguna restricción. Ahora se cumplen también en el motor. Cada herramienta
@@ -21,6 +21,7 @@ Mantenimiento, sin funciones nuevas. Todavía no termina una compilación comple
 - **Licencias de terceros:** avisos completos y, dentro de cada paquete, el texto de cada licencia. La compilación se detiene si una biblioteca nueva no trae la suya.
 - **Enlaces:** «Acerca de», manuales, privacidad y seguridad llevan al sitio oficial.
 - **Política de privacidad en inglés:** faltaba el párrafo sobre los cambios sin guardar, que ya estaba en español.
+- **Herramientas de compilación:** acciones de GitHub y `Microsoft.NET.Test.Sdk` al día. No cambian el programa. `xunit.runner.visualstudio` sigue en 2.8.2: la 4.0.2 ejecuta las pruebas en otro orden, y nueve de la ventana todavía dependen de él.
 
 ## [1.3.9] — 2026-12-26
 

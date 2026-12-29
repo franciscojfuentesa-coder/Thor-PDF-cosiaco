@@ -8,7 +8,7 @@ Toda dependencia nueva se registra aquí antes de añadirse, con licencia, orige
 | PDFium (pdfium-binaries) | chromium/8218 (PDFium 161.0.8218.0), sin V8 ni XFA; fijada en `native/pdfium/pdfium.lock.json` | Nativa | BSD-3 / Apache-2.0 | Sí | SHA-256 fijado |
 | xunit | 2.9.3 | Pruebas | Apache-2.0 | No | Archivo de bloqueo NuGet |
 | xunit.runner.visualstudio | 2.8.2 | Pruebas | Apache-2.0 | No | Archivo de bloqueo NuGet |
-| Microsoft.NET.Test.Sdk | 17.12.0 | Pruebas | MIT | No | Archivo de bloqueo NuGet |
+| Microsoft.NET.Test.Sdk | 18.13.0 | Pruebas | MIT | No | Archivo de bloqueo NuGet |
 
 El programa no usa paquetes NuGet: los de la tabla son solo de las pruebas. qpdf, Tesseract y Bergamot se detallan abajo.
 
