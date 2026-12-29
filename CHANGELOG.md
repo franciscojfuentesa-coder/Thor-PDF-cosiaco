@@ -4,7 +4,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [1.3.10-beta.1] — en preparación
 
-Mantenimiento, sin funciones nuevas. Todavía no termina una compilación completa en Windows.
+Mantenimiento, sin funciones nuevas. Compilación completa en Windows el 2026-12-29: 1.474 de 1.474 pruebas. No se publica por separado: entra en la 1.4.0.
 
 - **Corregido: las restricciones de un PDF protegido.** Se podía copiar con Ctrl+C, con «Copiar texto» y desde la traducción aunque el autor no lo permitiera; restringir solo
   «Reorganizar páginas» no tenía efecto; y extraer, combinar, comprimir o limpiar entregaba una copia sin ninguna restricción. Ahora se cumplen también en el motor. Cada herramienta
