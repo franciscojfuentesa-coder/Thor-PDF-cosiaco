@@ -72,7 +72,7 @@ public sealed class PageMenuTests : ConversionWindow
         Choose(Item(items, "Girar la página 1"));
         WpfThread.PumpUntil(() => doc is { HasUnsavedChanges: true, IsChanging: false }, "No giró.");
         Assert.Equal((height, width), (doc.Pages[0].WidthPt, doc.Pages[0].HeightPt));
-    });
+    }, leavesChanges: true);
 
     [Fact]
     public void SelectedText_OffersCopyingMarkingAndFinding() => With(Sample(), (w, doc) =>
