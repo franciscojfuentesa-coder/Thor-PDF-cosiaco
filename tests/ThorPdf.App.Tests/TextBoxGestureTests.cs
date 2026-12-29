@@ -176,6 +176,7 @@ public sealed class TextBoxGestureTests : ConversionWindow
         RealInput.Release();
         page.AssertClean($"El párrafo interrumpido con «{how}»");
         Assert.False(page.Ui(() => page.Doc.CanUndo));
+        page.Ui(() => { page.Doc.IsSearchOpen = false; }); // la barra de búsqueda baja la página entera, y lo que se mira es si el párrafo se movió en ella
         page.Settle();
         var back = Grip();
         if (how != "zoom") Assert.True((back - from).Length < 3, $"Quedó corrido: {from} → {back}");

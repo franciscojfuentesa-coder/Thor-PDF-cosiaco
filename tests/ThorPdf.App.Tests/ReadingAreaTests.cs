@@ -231,6 +231,7 @@ public sealed class ReadingAreaTests : IDisposable
             Assert.Equal(zoom, doc.Zoom, 9);
             Assert.False(doc.FitsWidth);
             Assert.Equal(doc.ZoomText, box.Text);
+            Assert.True(box.LineCount == 1 && box.ExtentWidth <= box.ViewportWidth + 0.5, $"«{box.Text}» no cabe en su campo.");
         }
         foreach (string wrong in new[] { "9", "801", "cien", "" })
         {
