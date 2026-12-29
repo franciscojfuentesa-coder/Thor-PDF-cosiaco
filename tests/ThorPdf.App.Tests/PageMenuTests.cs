@@ -68,10 +68,10 @@ public sealed class PageMenuTests : ConversionWindow
         Assert.Equal(["Poner una nota aquí…", "Escribir texto aquí…", "Copiar el texto de la página 1", "Buscar…", "Girar la página 1", "Propiedades del documento…"], Names(items));
         Assert.All(items, i => Assert.True(i.IsEnabled));
 
+        var (width, height) = (doc.Pages[0].WidthPt, doc.Pages[0].HeightPt);
         Choose(Item(items, "Girar la página 1"));
         WpfThread.PumpUntil(() => doc is { HasUnsavedChanges: true, IsChanging: false }, "No giró.");
-        w.GetType().GetMethod("UndoAnnotation_Executed", Any)!.Invoke(w, [w, null]);
-        WpfThread.PumpUntil(() => doc is { HasUnsavedChanges: false, IsChanging: false }, "No se deshizo.");
+        Assert.Equal((height, width), (doc.Pages[0].WidthPt, doc.Pages[0].HeightPt));
     });
 
     [Fact]
