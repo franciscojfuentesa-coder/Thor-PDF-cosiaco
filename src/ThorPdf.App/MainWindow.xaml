@@ -641,6 +641,8 @@
                 <Border Style="{StaticResource Thor.Separator}" />
                 <Button local:Tool.Needs="Document" local:Tool.Id="sin-comentarios" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xED1A;" Content="{local:T 'Ocultar comentarios'}" Click="HideComments_Click"
                         ToolTip="{local:T 'Deja de verlos en la página, y al pulsar otra vez se vuelven a ver. No se eliminan: siguen en el PDF, al imprimir y al compartirlo. Para quitarlos use Proteger → Limpiar datos ocultos.'}" />
+                <Button local:Tool.Needs="Copy" local:Tool.Id="exportar-comentarios" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEDE1;" Content="{local:T 'Exportar comentarios'}" Click="ExportComments_Click"
+                        ToolTip="{local:T 'Guarda todos los comentarios, con sus respuestas y su estado, en Excel, CSV o un PDF aparte'}" />
             </local:ToolRow>
 
             <!-- Organizar -->
@@ -1228,6 +1230,8 @@
                                             <DockPanel DockPanel.Dock="Top" Margin="6,6,4,4">
                                                 <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE72C;" Click="CommentsRefresh_Click"
                                                         ToolTip="{local:T 'Actualizar lista'}" AutomationProperties.Name="{local:T 'Actualizar lista'}" />
+                                                <Button x:Name="CommentsExport" DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xEDE1;" Click="ExportComments_Click" IsEnabled="{Binding CanCopy}"
+                                                        ToolTip="{local:T 'Exportar comentarios a Excel, CSV o PDF'}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{local:T 'Exportar comentarios'}" />
                                                 <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE70D;" Click="NextPending_Click" IsEnabled="{Binding HasPendingComments}"
                                                         ToolTip="{local:T 'Siguiente comentario pendiente'}" AutomationProperties.Name="{local:T 'Siguiente comentario pendiente'}" />
                                                 <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE70E;" Click="PreviousPending_Click" IsEnabled="{Binding HasPendingComments}"

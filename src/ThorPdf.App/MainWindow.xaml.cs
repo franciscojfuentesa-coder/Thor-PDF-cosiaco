@@ -3468,7 +3468,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>La hoja de la impresora predeterminada, para la vista previa. Sin impresora, carta.</summary>
-    private static Size PaperOf(PrintDialog dialog)
+    internal static Size PaperOf(PrintDialog dialog)
     {
         try
         {

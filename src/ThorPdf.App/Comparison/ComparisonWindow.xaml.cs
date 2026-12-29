@@ -239,11 +239,13 @@ public sealed partial class ComparisonWindow : Window
         var (entries, oldName, newName) = (_entries, Path.GetFileName(_old.Path), Path.GetFileName(_new.Path));
         try
         {
-            byte[] book = await Task.Run(() => ComparisonReport.Write(result, entries, oldName, newName));
+            bool pdf = string.Equals(Path.GetExtension(target), ".pdf", StringComparison.OrdinalIgnoreCase);
+            var paper = pdf ? MainWindow.PaperOf(new PrintDialog()) : default;
+            byte[] book = await Task.Run(() => pdf ? ComparisonReport.WritePdf(result, entries, oldName, newName, paper) : ComparisonReport.Write(result, entries, oldName, newName));
             await SafeFile.WriteAsync(target, file => file.WriteAsync(book).AsTask());
             Tell(L.F($"Informe guardado: {target}"), MessageBoxImage.Information);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OutOfMemoryException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OutOfMemoryException or NotSupportedException)
         {
             Tell(L.F($"No se guardó el informe: {L.M(ex.Message)}"), MessageBoxImage.Warning);
         }
@@ -259,7 +261,7 @@ public sealed partial class ComparisonWindow : Window
     {
         var save = new Microsoft.Win32.SaveFileDialog
         {
-            Title = L.T("Guardar informe"), Filter = L.T("Libro de Excel (*.xlsx)|*.xlsx"), FileName = name, InitialDirectory = Path.GetDirectoryName(_new.Path),
+            Title = L.T("Guardar informe"), Filter = L.T("Libro de Excel (*.xlsx)|*.xlsx") + "|" + L.T("Documento PDF (*.pdf)|*.pdf"), FileName = name, InitialDirectory = Path.GetDirectoryName(_new.Path),
         };
         return save.ShowDialog(this) == true ? save.FileName : null;
     }

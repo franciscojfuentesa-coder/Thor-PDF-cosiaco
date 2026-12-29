@@ -27,6 +27,9 @@ public enum ToolNeed
     /// <summary>Poder llevar el contenido a otro formato.</summary>
     Convert,
 
+    /// <summary>Poder copiar lo que dice el documento.</summary>
+    Copy,
+
     /// <summary>Texto seleccionado.</summary>
     Selection,
 

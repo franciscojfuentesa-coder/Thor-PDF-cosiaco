@@ -7,6 +7,9 @@ using ThorPdf.Core.Pdf;
 
 namespace ThorPdf.App.ViewModels;
 
+/// <summary>El documento tiene más comentarios de los que THOR lee.</summary>
+internal sealed class TooManyCommentsException : Exception;
+
 /// <summary>
 /// Los comentarios del documento: el panel (búsqueda, filtro, conversaciones), y cambiar, eliminar, responder o resolver uno. La lista
 /// solo existe mientras el panel Comentarios está a la vista.
@@ -437,19 +440,44 @@ public sealed partial class DocumentViewModel
         if (_client is not { IsFaulted: false } client) return all;
         try
         {
-            var list = await client.ListAnnotationsAsync(_lifetime.Token);
-            foreach (var page in list.Items.GroupBy(i => i.PageIndex).OrderBy(g => g.Key))
-            {
-                // De los muy largos la lista trae solo el principio.
-                var items = page.Any(i => i.Incomplete) ? (await client.ListPageAnnotationsAsync(page.Key, _lifetime.Token)).Items : [.. page];
-                all.AddRange(CommentThread.Build(items));
-            }
+            await ReadCommentsAsync(client, all, _lifetime.Token);
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException or TimeoutException)
         {
             // Se puede imprimir igual, sin las opciones de comentarios; si el motor falló, lo dirá la impresión.
         }
         return all;
+    }
+
+    /// <summary>Lo mismo para guardarlos en otro archivo: o están todos, o falla.</summary>
+    internal async Task<List<CommentThread>> ListAllCommentsAsync(CancellationToken ct)
+    {
+        if (_client is not { } client) throw new EngineFaultedException(L.T("El motor de este documento se detuvo."));
+        var all = new List<CommentThread>();
+        if (await ReadCommentsAsync(client, all, ct)) throw new TooManyCommentsException();
+        return all;
+    }
+
+    /// <summary>El pedido en curso siempre se termina: cancelarlo a mitad detendría el motor del documento. Se mira entre uno y otro.</summary>
+    /// <returns>Si el documento tiene más de los que se leyeron.</returns>
+    private async Task<bool> ReadCommentsAsync(RenderClient client, List<CommentThread> all, CancellationToken ct)
+    {
+        var list = await client.ListAnnotationsAsync(_lifetime.Token);
+        bool truncated = list.Truncated;
+        foreach (var page in list.Items.GroupBy(i => i.PageIndex).OrderBy(g => g.Key))
+        {
+            ct.ThrowIfCancellationRequested();
+            AnnotationInfo[] items = [.. page];
+            if (items.Any(i => i.Incomplete))
+            {
+                // De los muy largos la lista trae solo el principio.
+                var whole = await client.ListPageAnnotationsAsync(page.Key, _lifetime.Token);
+                items = whole.Items;
+                truncated |= whole.Truncated;
+            }
+            all.AddRange(CommentThread.Build(items));
+        }
+        return truncated;
     }
 
     /// <summary>La lista está cargada (o cargándose).</summary>

@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Text;
+using System.Windows;
+using ThorPdf.App.Printing;
 using ThorPdf.Core.Comparison;
 using ThorPdf.Core.Conversion;
 
 namespace ThorPdf.App;
 
 /// <summary>
-/// La lista de cambios, tal como se ve en pantalla, en un libro de Excel. Lleva el texto completo de cada cambio y los nombres de los archivos, sin su carpeta, que puede decir quién es
+/// La lista de cambios, tal como se ve en pantalla, en un libro de Excel o en un PDF. Lleva el texto completo de cada cambio y los nombres de los archivos, sin su carpeta, que puede decir quién es
 /// la persona. Todo se escribe como texto: un párrafo que empiece con «=» no se ejecuta.
 /// </summary>
 internal static class ComparisonReport
@@ -18,6 +20,31 @@ internal static class ComparisonReport
         Number = new("Calibri", 11, Wrap: true, Align: TextAlign.Center);
 
     public static byte[] Write(ComparisonResult result, IReadOnlyList<ChangeEntry> entries, string oldName, string newName) => SheetWriter.Write([Build(result, entries, oldName, newName)]);
+
+    /// <summary>Lo mismo para leerlo o imprimirlo: un cambio debajo del otro, en hojas de ese tamaño.</summary>
+    public static byte[] WritePdf(ComparisonResult result, IReadOnlyList<ChangeEntry> entries, string oldName, string newName, Size paper)
+    {
+        const double Indent = 18;
+        var sheets = new TextSheets(paper, (i, total) => L.F($"Comparación de documentos · {i} de {total}"));
+        sheets.Write(L.T("Comparación de documentos"), 18, strong: true);
+        sheets.Write(L.F($"Documento anterior: {oldName}"), 12);
+        sheets.Write(L.F($"Documento nuevo: {newName}"), 12);
+        sheets.Space(6);
+        sheets.Write(ComparisonWords.Summary(result), 12, strong: true);
+        sheets.Write(ComparisonWords.Notes(result), 11);
+        foreach (var entry in entries)
+        {
+            sheets.Space(12);
+            string where = string.Join(" · ", new[] { (Name: L.T("Página en el anterior"), Pages: Pages(entry, old: true)), (Name: L.T("Página en el nuevo"), Pages: Pages(entry, old: false)) }
+                .Where(p => p.Pages.Length > 0).Select(p => $"{p.Name}: {p.Pages}"));
+            sheets.Write($"{entry.Number}. {entry.Kind}", 12.5, strong: true, keepBelow: 48);
+            if (where.Length > 0) sheets.Write(where, 11, indent: Indent, keepBelow: 24);
+            var (before, after) = Texts(result, entry.Change);
+            if (before.Length > 0) sheets.Write($"{L.T("Decía")}: {before}", 12, indent: Indent);
+            if (after.Length > 0) sheets.Write($"{L.T("Dice")}: {after}", 12, indent: Indent);
+        }
+        return PdfSheets.Write(sheets.Finish(), paper, L.T("Comparación de documentos"));
+    }
 
     internal static Sheet Build(ComparisonResult result, IReadOnlyList<ChangeEntry> entries, string oldName, string newName)
     {
