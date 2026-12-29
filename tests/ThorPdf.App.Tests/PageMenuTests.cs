@@ -33,7 +33,7 @@ public sealed class PageMenuTests : ConversionWindow
     private static MenuItem[] Menu(MainWindow w, DocumentViewModel doc, double u, double v, object? under = null)
     {
         var border = PageOf(w, doc);
-        Assert.True(w.ShowPageMenu(border, new Point(u * border.ActualWidth, v * border.ActualHeight), under, keyboard: false), "No se abrió ningún menú.");
+        Assert.True(WpfThread.Wait(w.OpenPageMenuAsync(border, new Point(u * border.ActualWidth, v * border.ActualHeight), under, keyboard: false)), "No se abrió ningún menú.");
         var menu = w.PageMenu!;
         var items = menu.Items.OfType<MenuItem>().ToArray();
         Assert.InRange(items.Length, 1, 8);
@@ -132,7 +132,7 @@ public sealed class PageMenuTests : ConversionWindow
         });
         With(MiniPdf.FormDocument(), (w, doc) =>
         {
-            WpfThread.PumpUntil(() => doc.FormFields.Count > 0, "No se leyeron los campos.");
+            // Sin esperar a que se lean: eso le toca al menú. La prueba dependía de dónde estuviera el cursor, que al pasar sobre la página los hacía leer.
             Assert.Equal("Escribir en el campo", Names(Menu(w, doc, 186 / 595.0, 1 - 710 / 842.0))[0]);
         });
     }
