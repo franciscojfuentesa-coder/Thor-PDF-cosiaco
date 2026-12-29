@@ -1625,7 +1625,7 @@
                     <Border Style="{StaticResource Thor.Separator}" Height="22" Margin="4,0" />
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE71F;" Command="NavigationCommands.DecreaseZoom"
                             ToolTip="{local:T 'Reducir (Ctrl+−)'}" AutomationProperties.Name="{local:T 'Reducir zoom'}" />
-                    <TextBox x:Name="ZoomBox" Width="64" Height="28" IsUndoEnabled="False" MaxLength="8" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                    <TextBox x:Name="ZoomBox" Width="76" Height="28" IsUndoEnabled="False" TextWrapping="WrapWithOverflow" MaxLength="8" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                              KeyDown="ZoomBox_KeyDown" GotKeyboardFocus="ZoomBox_GotKeyboardFocus" LostKeyboardFocus="ZoomBox_LostKeyboardFocus"
                              ToolTip="{local:T 'Zoom, de 10 a 800 %; escriba el número y pulse Enter'}" AutomationProperties.Name="{local:T 'Nivel de zoom'}" />
                     <Button x:Name="ZoomList" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE70E;" Width="24" MinWidth="24" Click="ZoomList_Click"
