@@ -19,6 +19,7 @@
   <ItemGroup>
     <None Include="Lectores\*.pdf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Restringidos\*.pdf" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Pares\*.pdf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\ThorPdf.Worker\ThorPdf.Worker.csproj" />

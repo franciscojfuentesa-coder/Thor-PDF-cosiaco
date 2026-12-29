@@ -44,18 +44,112 @@ public sealed class ComparisonTests(ITestOutputHelper output)
         return new PageContent(595, Math.Max(842, y + 40), [new ContentStyle("Prueba", false, false, 0)], [.. words], [], []);
     }
 
-    internal static ComparedText Text(IEnumerable<IEnumerable<string>> pages, int columns = 80)
+    private static ComparedText Open(IEnumerable<IEnumerable<string>> pages, int columns = 80)
     {
         var text = new ComparedText();
         foreach (var page in pages) text.Add(Sheet(page, columns));
         return text;
     }
 
+    internal static ComparedText Text(IEnumerable<IEnumerable<string>> pages, int columns = 80) => Open(pages, columns).Finish();
+
+    /// <summary>Texto que sigue de una hoja a otra, en renglones iguales, con su encabezado y su pie («#» es el número de página y «##» el total).</summary>
+    private static ComparedText Flowing(IEnumerable<string> paragraphs, string header, string footer, int columns = 90, int linesPerPage = 45)
+    {
+        var lines = new List<string>();
+        foreach (string paragraph in paragraphs)
+        {
+            string line = "";
+            foreach (string word in paragraph.Split(' '))
+            {
+                if (line.Length + word.Length + 1 > columns) { lines.Add(line); line = ""; }
+                line += (line.Length > 0 ? " " : "") + word;
+            }
+            lines.Add(line);
+        }
+        var pages = lines.Chunk(linesPerPage).ToList();
+        var text = new ComparedText();
+        for (int p = 0; p < pages.Count; p++)
+        {
+            var words = new List<ContentWord>();
+            Put(header, 40);
+            for (int i = 0; i < pages[p].Length; i++) Put(pages[p][i], 90 + i * 14);
+            Put(footer, 810);
+            text.Add(new PageContent(595, 842, [new ContentStyle("Prueba", false, false, 0)], [.. words], [], []));
+
+            void Put(string line, float y)
+            {
+                float x = 60;
+                foreach (string word in line.Replace("##", $"{pages.Count}", StringComparison.Ordinal).Replace("#", $"{p + 1}", StringComparison.Ordinal).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    words.Add(new ContentWord(word, x, y - 8, x + word.Length * 5, y + 2, y, 10, 0));
+                    x += (word.Length + 1) * 5;
+                }
+            }
+        }
+        return text.Finish();
+    }
+
+    private static List<string> Story(int seed = 11, int paragraphs = 60)
+    {
+        var r = new Random(seed);
+        return [.. Enumerable.Range(0, paragraphs).Select(_ => Paragraph(r, r.Next(20, 90)))];
+    }
+
+    /// <summary>Un párrafo nuevo corre todo el texto y suma una página: el pie cambia de lugar entre las frases y de «de 6» a «de 7». El único cambio es el párrafo.</summary>
+    [Fact]
+    public void HeadersAndFooters_DoNotGetInTheWay()
+    {
+        var story = Story();
+        var longer = story.ToList();
+        var r = new Random(77);
+        string added = string.Join(' ', Enumerable.Range(0, 14).Select(_ => Paragraph(r, 40)));
+        longer.Insert(1, added);
+        ComparedText old = Flowing(story, "Contrato 2026 Ejemplo S.A.", "Página # de ##"), other = Flowing(longer, "Contrato 2026 Ejemplo S.A.", "Página # de ##");
+        Assert.NotEqual(old.PageCount, other.PageCount);
+        Assert.Equal(2, old.Running.Count);
+        Assert.Equal([$"Added:→{added}"], Told(Compare(old, other)));
+        // Y con renglones de otro largo, nada.
+        Assert.Empty(Compare(old, Flowing(story, "Contrato 2026 Ejemplo S.A.", "Página # de ##", columns: 61, linesPerPage: 38)).Changes);
+    }
+
+    [Theory]
+    [InlineData("Contrato 2026", "Página # de ##", "Contrato 2027", "Página # de ##", "Running:Contrato 2026→Contrato 2027")]
+    [InlineData("Contrato 2026", "Total 1.500 · #", "Contrato 2026", "Total 1.800 · #", "Running:Total 1.500 · 1→Total 1.800 · 1")]
+    [InlineData("Contrato 2026", "", "Contrato 2026", "Confidencial", "Running:→Confidencial")]
+    [InlineData("Borrador", "Página #", "", "Página #", "Running:Borrador→")]
+    public void AHeaderOrFooterThatChanges_IsOneChangeForAllPages(string header, string footer, string newHeader, string newFooter, string expected)
+    {
+        var story = Story();
+        var result = Compare(Flowing(story, header, footer), Flowing(story, newHeader, newFooter));
+        Assert.Equal([expected], Told(result));
+        var line = result.Changes[0].NewRunning ?? result.Changes[0].OldRunning!;
+        Assert.Equal(result.New.PageCount, line.Places.Count);
+    }
+
+    [Fact]
+    public void AFooterMissingOnOnePage_IsSeen()
+    {
+        ComparedText Pages(int without) => Text(Enumerable.Range(0, 6).Select(p => Enumerable.Range(0, 14).Select(i => Paragraph(new Random(p * 50 + i), 30)).Append(p == without ? "" : "Documento reservado")));
+        var change = Assert.Single(Compare(Pages(-1), Pages(3)).Changes);
+        Assert.Equal((ChangeKind.Running, "Documento reservado", null), (change.Kind, change.OldRunning!.Text, change.NewRunning));
+        Assert.Equal([3], change.Missing);
+        Assert.Equal([3], Assert.Single(Compare(Pages(3), Pages(-1)).Changes).Missing);
+    }
+
+    /// <summary>Un importe al pie que es distinto en cada página no se repite: es texto, y si cambia se ve.</summary>
+    [Fact]
+    public void AnAmountAtTheFootOfOnePage_IsStillSeen()
+    {
+        ComparedText Pages(int changed) => Text(Enumerable.Range(0, 6).Select(p => Enumerable.Range(0, 14).Select(i => Paragraph(new Random(p * 50 + i), 30)).Append($"Subtotal {1000 + p * 137 + (p == changed ? 1 : 0)}")));
+        Assert.Equal(["Modified:1411→1412"], Told(Compare(Pages(-1), Pages(3))));
+    }
+
     private static ComparedText One(params string[] paragraphs) => Text([paragraphs]);
 
     private static string Read(ComparedText text, WordSpan span) => string.Join(' ', text.Words.Skip(span.Start).Take(span.Length).Select(w => w.Text));
 
-    private static string[] Told(ComparisonResult r) => [.. r.Changes.Select(c => $"{c.Kind}:{Read(r.Old, c.Old)}→{Read(r.New, c.New)}")];
+    private static string[] Told(ComparisonResult r) => [.. r.Changes.Select(c => c.Kind == ChangeKind.Running ? $"Running:{c.OldRunning?.Text}→{c.NewRunning?.Text}" : $"{c.Kind}:{Read(r.Old, c.Old)}→{Read(r.New, c.New)}")];
 
     /// <summary>Lo que siempre debe cumplirse: sin lo señalado, los dos textos se leen igual. Si algo distinto quedara sin señalar, aquí aparece.</summary>
     private static void NothingIsMissing(ComparisonResult r)
@@ -88,8 +182,8 @@ public sealed class ComparisonTests(ITestOutputHelper output)
     {
         var text = One("Primera línea del contrato.", "Segundo párrafo, con número 1.234,56.");
         Assert.Equal("Primera línea del contrato. Segundo párrafo, con número 1.234,56.", string.Join(' ', text.Words.Select(w => w.Text)));
-        Assert.Equal(ComparedWordFlags.Page | ComparedWordFlags.Paragraph, text.Words[0].Flags);
-        Assert.Equal(ComparedWordFlags.Paragraph, text.Words[4].Flags);
+        Assert.Equal(ComparedWordFlags.Page | ComparedWordFlags.Paragraph | ComparedWordFlags.Line, text.Words[0].Flags);
+        Assert.Equal(ComparedWordFlags.Paragraph | ComparedWordFlags.Line, text.Words[4].Flags);
         Assert.All(text.Words, w => Assert.InRange(w.X + w.W, 0, 1));
         Assert.True(text.Words[4].Y > text.Words[0].Y);
     }
@@ -214,7 +308,10 @@ public sealed class ComparisonTests(ITestOutputHelper output)
     public void AlmostEqualPages_ShowOnlyWhatChanged()
     {
         List<List<string>> Forms(int changed) => [.. Enumerable.Range(1, 40).Select(i => new List<string> { "Ficha de inspección", $"Equipo número {i}", $"Resultado {(i == changed ? "rechazado" : "aprobado")} por el técnico de turno.", "Firma y fecha del responsable de la revisión mensual del equipo." })];
-        Assert.Equal(["Modified:aprobado→rechazado"], Told(Compare(Text(Forms(0)), Text(Forms(23)))));
+        var result = Compare(Text(Forms(0)), Text(Forms(23)));
+        var change = Assert.Single(result.Changes);
+        Assert.Equal(("Resultado aprobado por el técnico de turno.", "Resultado rechazado por el técnico de turno."), (change.OldRunning!.Text, change.NewRunning!.Text));
+        Assert.Equal(22, Assert.Single(change.NewRunning.Places).Page);
     }
 
     [Fact]
@@ -260,7 +357,7 @@ public sealed class ComparisonTests(ITestOutputHelper output)
     public void AScannedPage_IsNeverCalledEqual()
     {
         var scan = new PageContent(595, 842, [], [], [new ContentShape(ContentShapeKind.Image, 0, 0, 595, 842, 0, 150)], []);
-        ComparedText old = Text(Book(2)), other = Text(Book(2));
+        ComparedText old = Open(Book(2)), other = Open(Book(2));
         old.Add(scan);
         other.Add(scan);
         var result = Compare(old, other);
@@ -269,7 +366,7 @@ public sealed class ComparisonTests(ITestOutputHelper output)
         Assert.Equal([2], result.Old.PagesWithoutText);
 
         // Una hoja en blanco no oculta nada.
-        ComparedText blank = Text(Book(2)), same = Text(Book(2));
+        ComparedText blank = Open(Book(2)), same = Open(Book(2));
         blank.Add(new PageContent(595, 842, [], [], [], []));
         same.Add(new PageContent(595, 842, [], [], [], []));
         Assert.True(Compare(blank, same).Complete);

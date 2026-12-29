@@ -16,6 +16,9 @@ public enum ComparedWordFlags : byte
 
     /// <summary>Es la primera de su página.</summary>
     Page = 4,
+
+    /// <summary>Empieza un renglón.</summary>
+    Line = 8,
 }
 
 /// <summary>Una palabra y su lugar: <paramref name="X"/>, <paramref name="Y"/>, <paramref name="W"/> y <paramref name="H"/> van de 0 a 1 dentro de la página.</summary>
@@ -33,6 +36,15 @@ public sealed class ComparedText
     private readonly List<int> _starts = [];
     private readonly List<int> _silent = [];
     private readonly Dictionary<string, string> _known = new(StringComparer.Ordinal);
+    private readonly List<RunningText.Candidate> _edges = [];
+    private readonly List<(int Index, string Text, float X, float Y, float Size)> _edgeWords = [];
+    private readonly List<ComparedWord> _runningWords = [];
+    private readonly List<RunningLine> _running = [];
+    private bool _finished;
+
+    /// <summary>Los encabezados y pies, aparte del texto.</summary>
+    public IReadOnlyList<RunningLine> Running => _running;
+    public IReadOnlyList<ComparedWord> RunningWords => _runningWords;
 
     public IReadOnlyList<ComparedWord> Words => _words;
 
@@ -53,10 +65,65 @@ public sealed class ComparedText
     /// <summary>Primera palabra de una página, y la que sigue a su última.</summary>
     public (int Start, int End) PageRange(int page) => (_starts[page], page + 1 < _starts.Count ? _starts[page + 1] : _words.Count);
 
+    /// <summary>Después de la última página: separa los encabezados y pies. Hace falta para comparar.</summary>
+    public ComparedText Finish()
+    {
+        if (_finished) return this;
+        _finished = true;
+        var repeated = RunningText.Repeated(_edges, _starts.Count);
+        if (repeated.Count > 0) TakeOut(repeated);
+        for (int i = 0; i < _words.Count; i++)
+        {
+            // El corte de una palabra puede quedar entre dos columnas o dos páginas: se sabe recién ahora qué palabra sigue.
+            bool broken = _words[i].Text is [_, .., '-'] && i + 1 < _words.Count && (_words[i + 1].Flags & ComparedWordFlags.Line) != 0;
+            bool first = i == 0 || _words[i - 1].Page != _words[i].Page;
+            if (!broken && !first) continue;
+            _words[i] = _words[i] with { Flags = _words[i].Flags | (broken ? ComparedWordFlags.Broken : 0) | (first ? ComparedWordFlags.Page | ComparedWordFlags.Paragraph : 0) };
+        }
+        _edges.Clear();
+        _known.Clear();
+        return this;
+    }
+
+    private void TakeOut(List<(string Pattern, List<RunningText.Candidate> Lines)> repeated)
+    {
+        bool[] taken = new bool[_words.Count];
+        foreach (var (pattern, lines) in repeated.OrderBy(r => r.Lines[0].Page).ThenBy(r => r.Lines[0].Y))
+        {
+            var places = new List<(int, WordSpan)>();
+            foreach (var line in lines)
+            {
+                places.Add((line.Page, new WordSpan(_runningWords.Count, line.Words.Length)));
+                foreach (int i in line.Words)
+                {
+                    _runningWords.Add(_words[i]);
+                    taken[i] = true;
+                }
+            }
+            _running.Add(new RunningLine(lines[0].Text, pattern, lines[0].Top, lines[0].Y, places));
+        }
+        int kept = 0, page = 0;
+        var carried = ComparedWordFlags.None;
+        for (int i = 0; i < taken.Length; i++)
+        {
+            while (page < _starts.Count && _starts[page] <= i) _starts[page++] = kept;
+            if (taken[i])
+            {
+                carried |= _words[i].Flags;
+                continue;
+            }
+            _words[kept++] = carried == 0 ? _words[i] : _words[i] with { Flags = _words[i].Flags | carried };
+            carried = ComparedWordFlags.None;
+        }
+        while (page < _starts.Count) _starts[page++] = kept;
+        _words.RemoveRange(kept, _words.Count - kept);
+    }
+
     /// <summary>Agrega la página que sigue.</summary>
     public void Add(PageContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
+        if (_finished) throw new InvalidOperationException("El texto ya se terminó de leer.");
         int page = _starts.Count;
         _starts.Add(_words.Count);
         Truncated |= content.Truncated;
@@ -71,6 +138,8 @@ public sealed class ComparedText
         bool any = false;
         foreach (var group in Order(content, model)) any |= AddGroup(content, page, group);
         if (!any && model.Kind != PageKind.Blank) _silent.Add(page);
+        _edges.AddRange(RunningText.Edges(page, _edgeWords));
+        _edgeWords.Clear();
     }
 
     private bool AddGroup(PageContent content, int page, List<ContentWord> group)
@@ -92,10 +161,10 @@ public sealed class ComparedText
             text = Plain(text);
             if (text.Length == 0) continue;
             var flags = ComparedWordFlags.None;
-            if (_words.Count == _starts[page]) flags |= ComparedWordFlags.Page;
             if (first) flags |= ComparedWordFlags.Paragraph;
-            // El corte puede quedar entre dos columnas o dos páginas: se mira la palabra anterior, esté donde esté.
-            if (_words.Count > 0 && (first || !SameLine(last!, word)) && _words[^1] is { Text: [_, .., '-'] } cut) _words[^1] = cut with { Flags = cut.Flags | ComparedWordFlags.Broken };
+            if (first || !SameLine(last!, word)) flags |= ComparedWordFlags.Line;
+            // Encabezados y pies: solo texto derecho, cerca de los bordes.
+            if (word.Angle == 0 && word.Baseline / content.Height is < RunningText.Margin or > 1 - RunningText.Margin) _edgeWords.Add((_words.Count, text, x0, word.Baseline / content.Height, word.Size / content.Height));
             last = group[i];
             _words.Add(new ComparedWord(Once(text), page, x0 / content.Width, y0 / content.Height, (x1 - x0) / content.Width, (y1 - y0) / content.Height, flags));
             (first, added) = (false, true);
@@ -106,7 +175,7 @@ public sealed class ComparedText
     /// <summary>Las palabras de cada párrafo, en el orden en que se leen. Lo que quedó fuera de los párrafos, como el texto girado, va al final.</summary>
     private static List<List<ContentWord>> Order(PageContent content, PageModel model)
     {
-        var blocks = PageModel.Walk(model.Blocks).OfType<ParagraphBlock>().ToList();
+        var blocks = Whole(model.Blocks).ToList();
         var groups = new List<ContentWord>[blocks.Count];
         var rest = new List<ContentWord>();
         bool recognized = model.Kind == PageKind.Recognized;
@@ -130,7 +199,32 @@ public sealed class ComparedText
         return result;
     }
 
-    private static int Find(List<ParagraphBlock> blocks, float x, float y, int near)
+    /// <summary>
+    /// Los párrafos, en orden. Un renglón justificado con un hueco grande puede parecer dos columnas: si lo «puesto lado a lado» no pasa de unos pocos renglones y no tiene líneas
+    /// dibujadas, se lee renglón por renglón, que es lo que da igual en los dos documentos.
+    /// </summary>
+    private static IEnumerable<PageBlock> Whole(IEnumerable<PageBlock> blocks)
+    {
+        foreach (var block in blocks)
+        {
+            switch (block)
+            {
+                case ParagraphBlock:
+                    yield return block;
+                    break;
+                case TableBlock table:
+                    float size = PageModel.Walk([table]).OfType<ParagraphBlock>().Select(p => p.Size).DefaultIfEmpty(0).Max();
+                    if (table.Kind is TableKind.Layout or TableKind.Open && table.Box.Height < 4 * size) yield return table;
+                    else foreach (var inside in table.Cells.SelectMany(c => Whole(c.Blocks))) yield return inside;
+                    break;
+                case ColumnsBlock columns:
+                    foreach (var inside in columns.Columns.SelectMany(Whole)) yield return inside;
+                    break;
+            }
+        }
+    }
+
+    private static int Find(List<PageBlock> blocks, float x, float y, int near)
     {
         int best = -1;
         float smallest = float.MaxValue;
@@ -142,6 +236,16 @@ public sealed class ComparedText
             float area = i == near ? box.Area * 0.99f : box.Area;
             if (area >= smallest) continue;
             (best, smallest) = (i, area);
+        }
+        if (best >= 0) return best;
+        // Quedó apenas fuera de todos, como el final de un renglón más largo que los demás: es del que está al lado, a su altura.
+        float closest = 40;
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            var box = blocks[i].Box;
+            if (y < box.Y0 || y > box.Y1) continue;
+            float distance = Math.Max(box.X0 - x, x - box.X1);
+            if (distance < closest) (best, closest) = (i, distance);
         }
         return best;
     }

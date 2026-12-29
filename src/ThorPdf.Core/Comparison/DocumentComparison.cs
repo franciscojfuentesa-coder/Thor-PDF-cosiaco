@@ -13,6 +13,9 @@ public enum ChangeKind
     PageAdded,
     PageRemoved,
     PageMoved,
+
+    /// <summary>Un encabezado o un pie que se repite: un solo cambio, aunque esté en todas las páginas.</summary>
+    Running,
 }
 
 /// <summary>Palabras seguidas de un documento. Vacío, solo dice el lugar: ante cuál va lo que el otro tiene de más.</summary>
@@ -27,6 +30,13 @@ public sealed record DocumentChange(ChangeKind Kind, WordSpan Old, WordSpan New)
     /// <summary>La página que se agregó, se quitó o se movió, en cada documento; −1 si el cambio no es de una página entera.</summary>
     public int OldPage { get; init; } = -1;
     public int NewPage { get; init; } = -1;
+
+    /// <summary>En <see cref="ChangeKind.Running"/>, el renglón en cada documento; null si no está.</summary>
+    public RunningLine? OldRunning { get; init; }
+    public RunningLine? NewRunning { get; init; }
+
+    /// <summary>El renglón sigue igual, pero falta en estas páginas del documento en que es null.</summary>
+    public IReadOnlyList<int> Missing { get; init; } = [];
 }
 
 /// <summary>El resultado: los cambios en el orden del documento nuevo, y lo que no se pudo comparar.</summary>
@@ -66,7 +76,7 @@ public static class DocumentComparison
     {
         ArgumentNullException.ThrowIfNull(old);
         ArgumentNullException.ThrowIfNull(@new);
-        var work = new Work(old, @new, ct);
+        var work = new Work(old.Finish(), @new.Finish(), ct);
         return work.Run();
     }
 
@@ -96,8 +106,48 @@ public static class DocumentComparison
             foreach (var edit in edits) Describe(edit, changes);
             FindMovedPages(changes);
             FindMovedText(changes);
+            var running = CompareRunning(changes);
             changes.Sort(static (x, y) => x.New.Start != y.New.Start ? x.New.Start.CompareTo(y.New.Start) : x.Old.Start.CompareTo(y.Old.Start));
-            return new ComparisonResult { Old = old, New = @new, Changes = changes, Unrelated = unrelated };
+            return new ComparisonResult { Old = old, New = @new, Changes = [.. running, .. changes], Unrelated = unrelated };
+        }
+
+        /// <summary>
+        /// Los encabezados y pies que cambiaron. Que la numeración se corra porque hay otra cantidad de páginas no es un cambio: es la consecuencia de los que ya se muestran.
+        /// </summary>
+        private List<DocumentChange> CompareRunning(List<DocumentChange> pages)
+        {
+            var changes = new List<DocumentChange>();
+            List<RunningLine> before = [.. old.Running], after = [.. @new.Running];
+            foreach (var line in old.Running)
+            {
+                var same = after.Find(n => n.Top == line.Top && RunningText.Same(line.Pattern, old.PageCount, n.Pattern, @new.PageCount));
+                if (same is null) continue;
+                before.Remove(line);
+                after.Remove(same);
+                // Está en los dos, pero en uno falta en más páginas. Las que se agregaron o se quitaron ya se dicen.
+                var absentOld = Absent(old, line, pages.Select(c => c.Kind == ChangeKind.PageRemoved ? c.OldPage : -1));
+                var absentNew = Absent(@new, same, pages.Select(c => c.Kind == ChangeKind.PageAdded ? c.NewPage : -1));
+                if (absentNew.Count > absentOld.Count) changes.Add(new DocumentChange(ChangeKind.Running, default, default) { OldRunning = line, Missing = absentNew });
+                else if (absentOld.Count > absentNew.Count) changes.Add(new DocumentChange(ChangeKind.Running, default, default) { NewRunning = same, Missing = absentOld });
+            }
+            foreach (var line in before)
+            {
+                // El que ocupa su lugar: el del mismo borde y casi la misma altura.
+                var instead = after.Where(n => n.Top == line.Top && Math.Abs(n.Y - line.Y) < 0.03f).OrderBy(n => Math.Abs(n.Places[0].Page - line.Places[0].Page)).ThenBy(n => Math.Abs(n.Y - line.Y)).FirstOrDefault();
+                if (instead is not null) after.Remove(instead);
+                changes.Add(new DocumentChange(ChangeKind.Running, default, default) { OldRunning = line, NewRunning = instead ?? Usual(@new, line) });
+            }
+            changes.AddRange(after.Select(line => new DocumentChange(ChangeKind.Running, default, default) { OldRunning = Usual(old, line), NewRunning = line }));
+            return changes;
+
+            static List<int> Absent(ComparedText text, RunningLine line, IEnumerable<int> told)
+            {
+                var there = text.Running.Where(n => n.Top == line.Top && Math.Abs(n.Y - line.Y) < RunningText.SamePlace).SelectMany(n => n.Places.Select(p => p.Page)).Concat(told).ToHashSet();
+                return [.. Enumerable.Range(0, text.PageCount).Where(p => !there.Contains(p))];
+            }
+
+            // El renglón que ocupa ese lugar en las demás páginas.
+            static RunningLine? Usual(ComparedText text, RunningLine line) => text.Running.FirstOrDefault(n => n.Top == line.Top && Math.Abs(n.Y - line.Y) < RunningText.SamePlace);
         }
 
         private static int[] Ids(ComparedWord[] words, Dictionary<string, int> ids)
