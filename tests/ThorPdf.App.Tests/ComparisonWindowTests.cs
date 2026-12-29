@@ -242,14 +242,17 @@ public sealed class ComparisonWindowTests(ITestOutputHelper output) : IDisposabl
         Assert.Equal(7, w.Entries.Count);
         Assert.Equal("7 cambios: 7 imágenes cambiadas", w.Told.Summary);
         Assert.Contains("Una imagen se ve igual, pero no lo es punto por punto", w.Told.Notes, StringComparison.Ordinal);
-        foreach (var entry in w.Entries)
+        for (int i = 0; i < 7; i++)
         {
+            // Solo tienen marcas las páginas a la vista: se recorre como lo haría una persona.
+            var entry = w.Selected!;
+            Assert.Equal(i + 1, entry.Number);
+            Settle();
             Assert.Contains(w.Sides.Old.Document!.Pages[entry.OldPage].Marks, m => m.H > 0);
             Assert.Contains(w.Sides.New.Document!.Pages[entry.NewPage].Marks, m => m.H > 0);
+            if (i == 1) SaveProblemDialogTests.Picture(w, "comparador-imagenes");
+            w.Step(1);
         }
-        w.Step(2);
-        Settle();
-        SaveProblemDialogTests.Picture(w, "comparador-imagenes");
         Assert.False(Enabled(w, "PicturesButton"));
         Assert.False(Enabled(w, "IgnoreRunning"));
         Assert.True(Enabled(w, "ReportButton"));
