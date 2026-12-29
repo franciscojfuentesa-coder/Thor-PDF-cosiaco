@@ -1,0 +1,350 @@
+using System.Diagnostics;
+using System.Text;
+using ThorPdf.Core.Comparison;
+using ThorPdf.Core.Ipc;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace ThorPdf.Core.Tests;
+
+/// <summary>Pares de documentos inventados con respuesta conocida: todo lo sembrado se encuentra, y entre dos copias iguales no aparece nada.</summary>
+public sealed class ComparisonTests(ITestOutputHelper output)
+{
+    private static readonly string[] Vocabulary = [.. "contrato servicio cliente proveedor plazo monto pago factura entrega garantía responsabilidad cláusula anexo obra equipo informe fecha parte acuerdo norma multa seguro oficina técnico revisión calidad proyecto etapa resultado mensual anual total parcial de la el en con por para según cada este dicha todo sobre entre"
+        .Split(' '), .. Enumerable.Range(1, 400).Select(i => $"término{i}")];
+
+    private static string Paragraph(Random r, int words)
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < words; i++) sb.Append(i == 0 ? "" : " ").Append(Vocabulary[r.Next(Vocabulary.Length)]);
+        return sb.Append('.').ToString();
+    }
+
+    /// <summary>Una hoja con sus párrafos en renglones de <paramref name="columns"/> letras. Con «|» se obliga a cortar el renglón.</summary>
+    internal static PageContent Sheet(IEnumerable<string> paragraphs, int columns = 80, float size = 10)
+    {
+        var words = new List<ContentWord>();
+        float y = 60, wide = size * 0.5f;
+        foreach (string paragraph in paragraphs)
+        {
+            float x = 60;
+            foreach (string piece in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] parts = piece.Split('|');
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    if (i > 0 || (x > 60 && x + parts[i].Length * wide > 60 + columns * wide)) (x, y) = (60, y + size * 1.2f);
+                    if (parts[i].Length == 0) continue;
+                    words.Add(new ContentWord(parts[i], x, y - size * 0.8f, x + parts[i].Length * wide, y + size * 0.2f, y, size, 0));
+                    x += (parts[i].Length + 1) * wide;
+                }
+            }
+            y += size * 2.4f;
+        }
+        return new PageContent(595, Math.Max(842, y + 40), [new ContentStyle("Prueba", false, false, 0)], [.. words], [], []);
+    }
+
+    internal static ComparedText Text(IEnumerable<IEnumerable<string>> pages, int columns = 80)
+    {
+        var text = new ComparedText();
+        foreach (var page in pages) text.Add(Sheet(page, columns));
+        return text;
+    }
+
+    private static ComparedText One(params string[] paragraphs) => Text([paragraphs]);
+
+    private static string Read(ComparedText text, WordSpan span) => string.Join(' ', text.Words.Skip(span.Start).Take(span.Length).Select(w => w.Text));
+
+    private static string[] Told(ComparisonResult r) => [.. r.Changes.Select(c => $"{c.Kind}:{Read(r.Old, c.Old)}→{Read(r.New, c.New)}")];
+
+    /// <summary>Lo que siempre debe cumplirse: sin lo señalado, los dos textos se leen igual. Si algo distinto quedara sin señalar, aquí aparece.</summary>
+    private static void NothingIsMissing(ComparisonResult r)
+    {
+        static string Rest(ComparedText text, IEnumerable<WordSpan> spans)
+        {
+            bool[] told = new bool[text.Words.Count];
+            foreach (var s in spans) Array.Fill(told, true, s.Start, s.Length);
+            var sb = new StringBuilder();
+            for (int i = 0; i < told.Length; i++)
+            {
+                if (told[i]) continue;
+                string word = text.Words[i].Text;
+                sb.Append((text.Words[i].Flags & ComparedWordFlags.Broken) != 0 ? word[..^1] : word.Replace("-", "", StringComparison.Ordinal));
+            }
+            return sb.ToString();
+        }
+        Assert.Equal(Rest(r.Old, r.Changes.Select(c => c.Old)), Rest(r.New, r.Changes.Select(c => c.New)));
+    }
+
+    private static ComparisonResult Compare(ComparedText old, ComparedText @new)
+    {
+        var result = DocumentComparison.Compare(old, @new);
+        NothingIsMissing(result);
+        return result;
+    }
+
+    [Fact]
+    public void TheWordsKeepTheirReadingOrderAndPlace()
+    {
+        var text = One("Primera línea del contrato.", "Segundo párrafo, con número 1.234,56.");
+        Assert.Equal("Primera línea del contrato. Segundo párrafo, con número 1.234,56.", string.Join(' ', text.Words.Select(w => w.Text)));
+        Assert.Equal(ComparedWordFlags.Page | ComparedWordFlags.Paragraph, text.Words[0].Flags);
+        Assert.Equal(ComparedWordFlags.Paragraph, text.Words[4].Flags);
+        Assert.All(text.Words, w => Assert.InRange(w.X + w.W, 0, 1));
+        Assert.True(text.Words[4].Y > text.Words[0].Y);
+    }
+
+    [Theory]
+    [InlineData("El plazo es de treinta días.", "El plazo es de sesenta días.", "Modified:treinta→sesenta")]
+    [InlineData("El plazo es de treinta días.", "El plazo es de treinta días corridos.", "Modified:días.→días corridos.")]
+    [InlineData("El monto total es fijo.", "El monto es fijo.", "Removed:total→")]
+    [InlineData("El monto es fijo.", "El monto total es fijo.", "Added:→total")]
+    [InlineData("Paga 1.234,56 pesos.", "Paga 1.284,56 pesos.", "Modified:1.234,56→1.284,56")]
+    [InlineData("Superficie de 40 m² útiles.", "Superficie de 40 m2 útiles.", "Modified:m²→m2")]
+    [InlineData("Sin Garantía alguna.", "Sin garantía alguna.", "Modified:Garantía→garantía")]
+    public void OneChangeIsOneChange(string before, string after, string expected)
+    {
+        var result = Compare(One("Primer párrafo que no cambia.", before, "Último párrafo que tampoco cambia."), One("Primer párrafo que no cambia.", after, "Último párrafo que tampoco cambia."));
+        Assert.Equal([expected], Told(result));
+        Assert.True(result.Complete);
+        Assert.False(result.Unrelated);
+    }
+
+    /// <summary>Lo mismo escrito por otro programa: renglones de otro largo, palabras cortadas, letras ligadas, tildes en dos piezas, espacios de más o de menos.</summary>
+    [Theory]
+    [InlineData("La documentación final queda así.", "La documen-|tación final queda así.")]
+    [InlineData("El bien-estar general importa.", "El bien-|estar general importa.")]
+    [InlineData("La o\uFB01cina de \uFB02ujo.", "La oficina de flujo.")]
+    [InlineData("Una revisión técnica.", "Una revisio\u0301n te\u0301cnica.")]
+    [InlineData("Total: 500 pesos.", "Total:500 pesos.")]
+    [InlineData("Palabra con guion\u00ADinvisible.", "Palabra con guioninvisible.")]
+    [InlineData("Número 5 - 10 de la lista.", "Número 5-10 de la lista.")]
+    public void AnotherWayOfWritingTheSameIsNotAChange(string before, string after)
+    {
+        Assert.Empty(Told(Compare(One("Uno.", before, "Tres."), One("Uno.", after, "Tres."))));
+        Assert.Empty(Told(Compare(One("Uno.", after, "Tres."), One("Uno.", before, "Tres."))));
+    }
+
+    [Fact]
+    public void AChangeNextToAnotherWayOfWriting_ShowsOnlyTheChange()
+    {
+        var result = Compare(One("La documen-|tación vieja queda archivada."), One("La documentación nueva queda archivada."));
+        Assert.Equal(["Modified:vieja→nueva"], Told(result));
+    }
+
+    private static List<List<string>> Book(int pages, int seed = 7, int paragraphs = 4, int words = 45)
+    {
+        var r = new Random(seed);
+        return [.. Enumerable.Range(0, pages).Select(p => Enumerable.Range(0, paragraphs).Select(_ => Paragraph(r, words)).Prepend("Contrato de servicios Ejemplo S.A.").ToList())];
+    }
+
+    [Fact]
+    public void TheSameTextInLinesOfAnotherWidth_IsEqual()
+    {
+        var book = Book(12);
+        var result = Compare(Text(book, 80), Text(book, 57));
+        Assert.Empty(result.Changes);
+        Assert.True(result.Complete);
+    }
+
+    /// <summary>El caso que hace inútil comparar página contra página: todo lo que sigue cambia de página.</summary>
+    [Fact]
+    public void AParagraphNearTheStart_DoesNotMarkWhatFollows()
+    {
+        var r = new Random(3);
+        var all = Enumerable.Range(0, 80).Select(_ => Paragraph(r, 40)).ToList();
+        string added = Paragraph(r, 30);
+        var longer = all.ToList();
+        longer.Insert(2, added);
+        var result = Compare(Text(all.Chunk(6)), Text(longer.Chunk(6)));
+        Assert.Equal([$"Added:→{added}"], Told(result));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(6)]
+    [InlineData(20)]
+    public void InsertingRemovingOrMovingAPage_IsOneChange(int at)
+    {
+        var book = Book(20);
+        var longer = book.ToList();
+        longer.Insert(at, Book(1, seed: 99)[0]);
+        var added = Assert.Single(Compare(Text(book), Text(longer)).Changes);
+        Assert.Equal((ChangeKind.PageAdded, at, -1), (added.Kind, added.NewPage, added.OldPage));
+
+        var removed = Assert.Single(Compare(Text(longer), Text(book)).Changes);
+        Assert.Equal((ChangeKind.PageRemoved, at), (removed.Kind, removed.OldPage));
+
+        if (at == 20) return;
+        var moved = book.ToList();
+        var page = moved[at];
+        moved.RemoveAt(at);
+        moved.Insert(15, page);
+        var change = Assert.Single(Compare(Text(book), Text(moved)).Changes);
+        Assert.Equal((ChangeKind.PageMoved, at, 15), (change.Kind, change.OldPage, change.NewPage));
+    }
+
+    [Fact]
+    public void AMovedPageWithAWordChanged_SaysBoth()
+    {
+        var book = Book(10);
+        var moved = book.ToList();
+        var page = moved[2].ToList();
+        page[2] = "CAMBIADO " + page[2];
+        moved.RemoveAt(2);
+        moved.Insert(7, page);
+        var result = Compare(Text(book), Text(moved));
+        Assert.Equal([ChangeKind.PageMoved, ChangeKind.Added], result.Changes.Select(c => c.Kind));
+        Assert.Equal("CAMBIADO", Read(result.New, result.Changes[1].New));
+    }
+
+    [Fact]
+    public void ADuplicatedPage_IsOneAddedPage()
+    {
+        var book = Book(8);
+        var twice = book.ToList();
+        twice.Insert(4, book[3]);
+        var change = Assert.Single(Compare(Text(book), Text(twice)).Changes);
+        Assert.Equal(ChangeKind.PageAdded, change.Kind);
+        Assert.InRange(change.NewPage, 3, 4);
+    }
+
+    /// <summary>Formularios casi iguales, uno por hoja: el cambio es el dato, no la hoja.</summary>
+    [Fact]
+    public void AlmostEqualPages_ShowOnlyWhatChanged()
+    {
+        List<List<string>> Forms(int changed) => [.. Enumerable.Range(1, 40).Select(i => new List<string> { "Ficha de inspección", $"Equipo número {i}", $"Resultado {(i == changed ? "rechazado" : "aprobado")} por el técnico de turno.", "Firma y fecha del responsable de la revisión mensual del equipo." })];
+        Assert.Equal(["Modified:aprobado→rechazado"], Told(Compare(Text(Forms(0)), Text(Forms(23)))));
+    }
+
+    [Fact]
+    public void AParagraphInAnotherPlace_IsMoved()
+    {
+        var r = new Random(5);
+        var paragraphs = Enumerable.Range(0, 9).Select(_ => Paragraph(r, 25)).ToList();
+        var other = paragraphs.ToList();
+        other.RemoveAt(1);
+        other.Insert(6, paragraphs[1]);
+        var result = Compare(Text([paragraphs]), Text([other]));
+        Assert.Equal([$"Moved:{paragraphs[1]}→{paragraphs[1]}"], Told(result));
+    }
+
+    [Fact]
+    public void SixtyScatteredWords_AreSixtyChanges()
+    {
+        var book = Book(120);
+        var other = book.Select(p => p.ToList()).ToList();
+        for (int i = 0; i < 60; i++)
+        {
+            var words = other[i * 2][2].Split(' ');
+            words[10 + i % 20] = $"NUEVO{i}";
+            other[i * 2][2] = string.Join(' ', words);
+        }
+        var result = Compare(Text(book), Text(other));
+        Assert.Equal(60, result.Changes.Count);
+        Assert.All(result.Changes, c => Assert.Equal((ChangeKind.Modified, 1, 1), (c.Kind, c.Old.Length, c.New.Length)));
+    }
+
+    [Fact]
+    public void DocumentsWithoutRelation_AreToldSo()
+    {
+        var r = new Random(1);
+        string Strange(int n) => string.Join(' ', Enumerable.Range(0, n).Select(_ => $"otro{r.Next(5000)}"));
+        var result = Compare(Text(Book(10)), Text(Enumerable.Range(0, 10).Select(_ => Enumerable.Range(0, 4).Select(_ => Strange(40)))));
+        Assert.True(result.Unrelated);
+        Assert.False(Compare(Text(Book(10)), Text(Book(10))).Unrelated);
+    }
+
+    /// <summary>Sin texto no hay nada que comparar, y eso no es «sin diferencias».</summary>
+    [Fact]
+    public void AScannedPage_IsNeverCalledEqual()
+    {
+        var scan = new PageContent(595, 842, [], [], [new ContentShape(ContentShapeKind.Image, 0, 0, 595, 842, 0, 150)], []);
+        ComparedText old = Text(Book(2)), other = Text(Book(2));
+        old.Add(scan);
+        other.Add(scan);
+        var result = Compare(old, other);
+        Assert.Empty(result.Changes);
+        Assert.False(result.Complete);
+        Assert.Equal([2], result.Old.PagesWithoutText);
+
+        // Una hoja en blanco no oculta nada.
+        ComparedText blank = Text(Book(2)), same = Text(Book(2));
+        blank.Add(new PageContent(595, 842, [], [], [], []));
+        same.Add(new PageContent(595, 842, [], [], [], []));
+        Assert.True(Compare(blank, same).Complete);
+    }
+
+    [Fact]
+    public void EmptyDocuments_Work()
+    {
+        Assert.Empty(Compare(new ComparedText(), new ComparedText()).Changes);
+        Assert.Equal(["Added:→Hola."], Told(Compare(new ComparedText(), One("Hola."))));
+        Assert.Equal(["Removed:Hola.→"], Told(Compare(One("Hola."), new ComparedText())));
+    }
+
+    /// <summary>Cambios al azar, muchos y mezclados: nada queda sin señalar, y no se señala de más de lo razonable.</summary>
+    [Fact]
+    public void RandomEdits_AreAllFound()
+    {
+        for (int seed = 0; seed < 150; seed++)
+        {
+            var r = new Random(seed);
+            // Pocas palabras distintas: es lo que más confunde, porque todo se repite.
+            int variety = seed % 3 == 0 ? 6 : 200;
+            var before = Enumerable.Range(0, r.Next(0, 400)).Select(_ => $"p{r.Next(variety)}").ToList();
+            var after = before.ToList();
+            int touched = 0;
+            for (int i = r.Next(0, 14); i > 0; i--)
+            {
+                int at = r.Next(after.Count + 1), length = Math.Min(r.Next(1, 25), after.Count - at);
+                switch (r.Next(3))
+                {
+                    case 0: after.RemoveRange(at, length); break;
+                    case 1: after.InsertRange(at, Enumerable.Range(0, length = r.Next(1, 25)).Select(_ => $"n{r.Next(variety)}")); break;
+                    default:
+                        var piece = after.GetRange(at, length);
+                        after.RemoveRange(at, length);
+                        after.InsertRange(r.Next(after.Count + 1), piece);
+                        length *= 2;
+                        break;
+                }
+                touched += length;
+            }
+            var result = Compare(One(string.Join(' ', before)), One(string.Join(' ', after)));
+            if (touched == 0) Assert.Empty(result.Changes);
+            Assert.True(result.Changes.Sum(c => c.Old.Length + c.New.Length) <= 3 * touched, $"Semilla {seed}: se tocaron {touched} palabras y se marcaron {result.Changes.Sum(c => c.Old.Length + c.New.Length)}.");
+        }
+    }
+
+    [Fact]
+    public void TwoThousandPages_TakeLittle()
+    {
+        var book = Book(2000, paragraphs: 8, words: 50);
+        var other = book.Select(p => p.ToList()).ToList();
+        other.Insert(100, Book(1, seed: 5)[0]);
+        other[900][3] = "Texto nuevo. " + other[900][3];
+        other.RemoveAt(1500);
+        ComparedText a = Text(book), b = Text(other);
+        var clock = Stopwatch.StartNew();
+        var result = Compare(a, b);
+        output.WriteLine($"[MEDICION] Comparar dos veces 2.000 páginas ({a.Words.Count:N0} palabras cada uno): {clock.ElapsedMilliseconds} ms");
+        Assert.Equal([ChangeKind.PageAdded, ChangeKind.Added, ChangeKind.PageRemoved], result.Changes.Select(c => c.Kind));
+        Assert.True(clock.Elapsed.TotalSeconds < 20);
+    }
+
+    /// <summary>El peor caso: dos textos enormes sin nada en común, o de una sola palabra repetida. Termina, y se puede cancelar.</summary>
+    [Fact]
+    public void HostileTexts_EndInTime()
+    {
+        var r = new Random(4);
+        int[] Noise(int n, int variety) => [.. Enumerable.Range(0, n).Select(_ => r.Next(variety))];
+        var clock = Stopwatch.StartNew();
+        foreach (int variety in new[] { 1, 2, 3, 50 }) SequenceMatch.Find(Noise(300_000, variety), Noise(280_000, variety), CancellationToken.None);
+        output.WriteLine($"[MEDICION] Cuatro pares de 300.000 palabras repetidas al azar: {clock.ElapsedMilliseconds} ms");
+        Assert.True(clock.Elapsed.TotalSeconds < 60);
+
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        Assert.ThrowsAny<OperationCanceledException>(() => SequenceMatch.Find(Noise(2_000_000, 40), Noise(2_000_000, 40), stop.Token));
+    }
+}
