@@ -21,6 +21,7 @@ Mantenimiento, sin funciones nuevas. Compilación completa en Windows el 2026-12
 - **Licencias de terceros:** avisos completos y, dentro de cada paquete, el texto de cada licencia. La compilación se detiene si una biblioteca nueva no trae la suya.
 - **Enlaces:** «Acerca de», manuales, privacidad y seguridad llevan al sitio oficial.
 - **Política de privacidad en inglés:** faltaba el párrafo sobre los cambios sin guardar, que ya estaba en español.
+- **Herramientas de compilación:** acciones de GitHub y `Microsoft.NET.Test.Sdk` al día. No cambian el programa. `xunit.runner.visualstudio` sigue en 2.8.2: la 4.0.2 ejecuta las pruebas en otro orden, y nueve de la ventana todavía dependen de él.
 
 ## [1.3.9] — 2026-12-26
 
