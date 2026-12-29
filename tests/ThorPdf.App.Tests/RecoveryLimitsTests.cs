@@ -461,6 +461,8 @@ public sealed class RecoveryLimitsTests : IDisposable
         {
             WpfThread.Pump();
             Assert.False(doc.EngineStopped, $"El motor se cerró al {after}.");
+            // Sin cambios pendientes, THOR reinicia el motor para devolver a Windows lo que ocupó: se espera al nuevo.
+            Assert.True(WpfThread.Wait(doc.WakeAsync(), Patience), $"El motor no volvió después de {after}.");
             Assert.Contains(Result(doc.Client!.ListAnnotationsAsync(CancellationToken.None)).Items, i => i.ToString().Contains(Note, StringComparison.Ordinal));
         }
     });
