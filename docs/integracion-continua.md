@@ -61,7 +61,7 @@ Los paquetes **se generan y se comprueban siempre**; lo que se elige es cuáles 
 - **Pull request ajeno:** no puede dejar paquetes, aunque lleve la marca.
 - **Dependabot:** sus propuestas no se compilan solas, porque las rehace todas cada vez que cambia `main`. Se compilan a pedido, eligiendo su rama, y ninguna se incorpora sin eso.
 - **Al pedir un paquete**, primero se sube uno de pocos bytes: si GitHub lo rechaza, la compilación se detiene en el primer minuto.
-- **Artefacto nuevo:** debe llevar `retention-days`, de 3 días o menos si es un paquete, y 30 si son registros. Sin eso, la compilación se detiene.
+- **Artefacto nuevo:** debe llevar `retention-days`, de 3 días o menos si es un paquete (7 el portable, que se prueba a mano), y 30 si son registros. Sin eso, la compilación se detiene.
 - **Los registros y los artefactos son públicos:** cualquiera con cuenta en GitHub puede verlos mientras existan. No escribir en ellos nada que no deba verse.
 
 ## Qué inicia una compilación

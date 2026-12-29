@@ -98,7 +98,7 @@ Para seguir: [guía de desarrollo](docs/desarrollo.md) y [compilación y pruebas
 
 ## Paquetes de prueba
 
-Los genera GitHub cuando se piden y se borran a los 3 días: un ZIP portable y un MSIX de prueba. **No están firmados por una entidad reconocida**: Windows 11 puede bloquearlos, y conviene abrirlos en Windows Sandbox. Cada uno trae su SHA-256, su SBOM y sus licencias.
+Los genera GitHub cuando se piden y se borran solos: un ZIP portable, a los 7 días, y un MSIX de prueba, a los 3. **No están firmados por una entidad reconocida**: Windows 11 puede bloquearlos, y conviene abrirlos en Windows Sandbox. Cada uno trae su SHA-256, su SBOM y sus licencias.
 
 **Cambios que hace en el sistema:** al abrir el primer documento, THOR PDF crea un perfil de aislamiento de Windows (AppContainer) llamado `ThorPdf.Worker.Render` y concede a ese perfil permiso de solo lectura sobre su propia carpeta. No instala servicios, no se inicia con Windows y no modifica la configuración de seguridad.
 
