@@ -122,6 +122,7 @@ internal sealed partial class PdfEngine
             {
                 // qpdf tuvo que reparar algo: la copia entera de PDFium queda con una estructura nueva.
                 plain.Wipe();
+                NoteWholeCopy("limpiar", "qpdf tuvo que reparar algo");
                 plain = SaveDecrypted();
                 before = InspectStructure(plain, ScanLimit);
             }
@@ -140,7 +141,11 @@ internal sealed partial class PdfEngine
             // Pasos con PDFium antes de qpdf: convertir en imagen las páginas con capas y fijar el formulario.
             if (rasterized.Length > 0 || request.Form == FormCleanup.Flatten)
             {
-                (prepared, bool hadFields) = PrepareWithPdfium(plain, rasterized, request.Form == FormCleanup.Flatten, request.RemoveComments);
+                // Una página con capas puede tener campos, y entonces se fijan los de todas.
+                plain = WithOwnAttributes(plain, Enumerable.Range(0, _pageCount).Except(rasterized));
+                bool hadFields = false;
+                if (rasterized.Length > 0) (prepared, hadFields) = PrepareWithPdfium(plain, rasterized, request.Form == FormCleanup.Flatten, request.RemoveComments);
+                else plain = Flattened(plain, AnnotatedPages(plain, repaired: true)!, request.RemoveComments ? RemoveCommentsFrom : null); // por partes: entero no cabía con 420 MB
                 removeForm = request.Form == FormCleanup.Flatten || hadFields;
                 if (hadFields && request.Form != FormCleanup.Flatten)
                 {
@@ -274,17 +279,7 @@ internal sealed partial class PdfEngine
                     if (page == IntPtr.Zero) continue;
                     try
                     {
-                        if (removeComments)
-                        {
-                            for (int k = FPDFPage_GetAnnotCount(page) - 1; k >= 0; k--)
-                            {
-                                IntPtr annot = FPDFPage_GetAnnot(page, k);
-                                if (annot == IntPtr.Zero) continue;
-                                int subtype = FPDFAnnot_GetSubtype(annot);
-                                FPDFPage_CloseAnnot(annot);
-                                if (subtype is not (FPDF_ANNOT_WIDGET or 2)) _ = FPDFPage_RemoveAnnot(page, k); // 2 = enlace
-                            }
-                        }
+                        if (removeComments) RemoveCommentsFrom(page);
                         _ = FPDFPage_Flatten(page, FLAT_NORMALDISPLAY);
                     }
                     finally
@@ -298,6 +293,19 @@ internal sealed partial class PdfEngine
         finally
         {
             if (temp != IntPtr.Zero) FPDF_CloseDocument(temp);
+        }
+    }
+
+    /// <summary>Quita los comentarios de una página de la copia, menos los campos y los enlaces.</summary>
+    private static void RemoveCommentsFrom(IntPtr page)
+    {
+        for (int k = FPDFPage_GetAnnotCount(page) - 1; k >= 0; k--)
+        {
+            IntPtr annot = FPDFPage_GetAnnot(page, k);
+            if (annot == IntPtr.Zero) continue;
+            int subtype = FPDFAnnot_GetSubtype(annot);
+            FPDFPage_CloseAnnot(annot);
+            if (subtype is not (FPDF_ANNOT_WIDGET or 2)) _ = FPDFPage_RemoveAnnot(page, k); // 2 = enlace
         }
     }
 

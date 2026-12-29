@@ -157,20 +157,37 @@ internal sealed partial class PdfEngine
     }
 
     /// <summary>
+    /// Las veces que no se pudo agregar al final y hubo que hacer otra copia entera, con su motivo: con cientos de MB son las que agotan la memoria. Solo en memoria y sin nada del
+    /// documento; lo miran las pruebas y las mediciones.
+    /// </summary>
+    internal static List<string> WholeCopies { get; } = [];
+    private static string s_whyNot = "";
+
+    private static void NoteWholeCopy(string what, string? why = null)
+    {
+        if (WholeCopies.Count < 32) WholeCopies.Add($"{what}: {why ?? s_whyNot}");
+    }
+
+    /// <summary>
     /// Lo mismo, pero a continuación de la copia de la que se abrió <paramref name="document"/> y en su propio búfer, sin otra igual de grande. Falso si no cupo o no quedó sano:
     /// entonces <paramref name="pdf"/> sigue como estaba.
     /// </summary>
-    private static unsafe bool AppendInPlace(IntPtr document, NativeBuffer pdf, long limit = Limits.MaxDocumentBytes)
+    private static unsafe bool AppendInPlace(IntPtr document, NativeBuffer pdf)
     {
         (s_nativeTarget, s_nativeLength, s_nativeKept, s_nativeCapacity, s_nativeInPlace) = (pdf.Pointer, 0, (long)pdf.Length, (long)pdf.Capacity, pdf);
-        s_saveLimit = limit;
+        s_saveLimit = (long)pdf.Capacity; // no el de un documento: lo que se repite se quita después, y esto lo reescribe qpdf
         s_nativeFailed = s_saveOverflow = false;
         try
         {
             var writer = new FPDF_FILEWRITE { Version = 1, WriteBlock = &NativeWriteBlock };
-            if (FPDF_SaveAsCopy(document, &writer, FPDF_INCREMENTAL) == 0 || s_nativeFailed || s_nativeLength < s_nativeKept) return false;
+            if (FPDF_SaveAsCopy(document, &writer, FPDF_INCREMENTAL) == 0 || s_nativeFailed || s_nativeLength < s_nativeKept)
+            {
+                s_whyNot = s_saveOverflow ? "no cabía" : s_nativeFailed ? "lo escrito no calzaba o faltó memoria" : "PDFium no lo escribió";
+                return false;
+            }
             WriteLinks(new Span<byte>((byte*)pdf.Pointer + s_nativeKept, checked((int)(s_nativeLength - s_nativeKept))));
             var (buffer, length, capacity) = (pdf.Pointer, (nuint)s_nativeLength, (long)pdf.Capacity);
+            s_whyNot = "el resultado no quedaba sano";
             if (!PdfAppendix.RootLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length))) || !WriteXrefProperly(ref buffer, ref length, ref capacity, pdf) ||
                 !XrefStreams.ChainLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length)))) return false;
             pdf.Extend((nuint)IncrementalTrim.Trim(new Span<byte>((void*)buffer, checked((int)length)), s_nativeKept));
@@ -211,12 +228,16 @@ internal sealed partial class PdfEngine
         try
         {
             // Si ya se leyó entero, PDFium escribe otra vez todas sus fotos y después se quitan: por eso el sitio es para más que el documento.
-            done = AppendInPlace(_document, open, (long)open.Capacity);
+            done = AppendInPlace(_document, open);
             return done ? open : null;
         }
         finally
         {
-            if (!done) open.Wipe();
+            if (!done)
+            {
+                open.Wipe();
+                NoteWholeCopy("leer los cambios");
+            }
         }
     }
 

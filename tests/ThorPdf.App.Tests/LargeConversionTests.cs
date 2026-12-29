@@ -69,8 +69,15 @@ public sealed class LargeConversionTests : ConversionWindow
 
         private static long Private(Process process)
         {
-            process.Refresh();
-            return process.HasExited ? 0 : process.PrivateMemorySize64;
+            try
+            {
+                process.Refresh();
+                return process.HasExited ? 0 : process.PrivateMemorySize64;
+            }
+            catch (InvalidOperationException)
+            {
+                return 0; // terminó entre una cosa y la otra: lo que importa es el error de quien lo usaba
+            }
         }
 
         public (double Window, double Engine) Stop()
@@ -78,6 +85,20 @@ public sealed class LargeConversionTests : ConversionWindow
             _stop.Cancel();
             _watch.Wait();
             return ((_windowMost - _windowBefore) / Mb, (_engineMost - _engineBefore) / Mb);
+        }
+
+        /// <summary>Lo que el motor tiene ahora y lo más que ha tenido comprometido desde que empezó, que es lo que cuenta para su máximo. En MB; nulo si ya terminó.</summary>
+        public static (double Now, double Most)? Committed(int engine)
+        {
+            try
+            {
+                using var process = Process.GetProcessById(engine);
+                return process.HasExited ? null : (process.PrivateMemorySize64 / Mb, process.PeakPagedMemorySize64 / Mb);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                return null;
+            }
         }
 
         public double Settled()

@@ -90,6 +90,7 @@ public static partial class IncrementalTrim
         var unused = entries.Count <= FewObjects ? Unused(pdf, original, old, added, entries, start) : [];
         var moves = new List<(int From, int To, int Length)>();
         int target = entries[0].Entry.Offset;
+        byte[] room = []; // uno para todos los objetos, no una copia de cada foto
         if (pdf[original..target].TrimStart(" \t\r\n"u8).Length > 0) return null; // hay algo más que objetos
         for (int i = 0; i < entries.Count; i++)
         {
@@ -97,19 +98,26 @@ public static partial class IncrementalTrim
             int from = entry.Offset, length = Length(i);
             if (length <= 0) return null;
             if (unused.Contains(number)) continue;
-            if ((entries.Count <= FewObjects || length >= Heavy) && Unchanged(pdf, original, old, added, number, entry, length)) continue;
+            if ((entries.Count <= FewObjects || length >= Heavy) && Unchanged(pdf, original, old, added, number, entry, length, ref room)) continue;
             moves.Add((from, target, length));
             kept.Add((number, entry with { Offset = target }));
             target += length;
         }
-        if (moves.Count == entries.Count || moves.Count == 0) return null;
+        if (moves.Count == entries.Count) return null;
+        if (kept.Count == 0)
+        {
+            // Todo lo agregado ya estaba, igual: no hubo cambios. Sin esto quedaba el documento dos veces, y con uno de 420 MB eso agotaba la memoria del motor.
+            return Same(added, old[0], "Root") && Same(added, old[0], "Info") ? new TrimPlan([], original, []) : null;
+        }
         kept.Sort((a, b) => a.Number.CompareTo(b.Number));
         byte[] tail = added.IsStream ? StreamTail(pdf, start, added, kept, target) : ClassicTail(pdf, start, kept, target, Math.Max(Number(old[0].Dictionary, "Size") ?? 0, kept[^1].Number + 1));
         return target + (long)tail.Length < pdf.Length ? new TrimPlan(moves, target, tail) : null;
     }
 
+    private static bool Same(Table a, Table b, string key) => Value(a.Dictionary, key) == Value(b.Dictionary, key);
+
     /// <summary>El objeto agregado ya está, igual, en el original, y es el que vale allí.</summary>
-    private static bool Unchanged(ReadOnlySpan<byte> pdf, int original, List<Table> old, Table added, int number, Entry entry, int length)
+    private static bool Unchanged(ReadOnlySpan<byte> pdf, int original, List<Table> old, Table added, int number, Entry entry, int length, ref byte[] room)
     {
         if (Latest(pdf[..original], old, number) is not { Kind: EntryKind.InUse } before || before.Generation != entry.Generation) return false;
         try
@@ -120,7 +128,7 @@ public static partial class IncrementalTrim
             if (a.Value == b.Value) return pdf[a.Data].SequenceEqual(pdf[b.Data]);
             // Lo que venía sin comprimir, PDFium lo escribe comprimido.
             return !a.Value.Contains("/Filter ", StringComparison.Ordinal) && a.Value == b.Value.Replace("/Filter /FlateDecode", "", StringComparison.Ordinal) &&
-                   InflatesTo(pdf[b.Data], pdf[a.Data]);
+                   InflatesTo(pdf[b.Data], pdf[a.Data], ref room);
         }
         catch (Exception ex) when (IsUnreadable(ex))
         {
@@ -179,9 +187,11 @@ public static partial class IncrementalTrim
     [GeneratedRegex(@"(\d{1,9})\s+\d{1,5}\s+R", RegexOptions.CultureInvariant)]
     private static partial Regex Reference();
 
-    private static bool InflatesTo(ReadOnlySpan<byte> data, ReadOnlySpan<byte> expected)
+    private static bool InflatesTo(ReadOnlySpan<byte> data, ReadOnlySpan<byte> expected, ref byte[] room)
     {
-        using var zlib = new ZLibStream(new MemoryStream(data.ToArray()), CompressionMode.Decompress);
+        if (room.Length < data.Length) room = GC.AllocateUninitializedArray<byte>(data.Length + data.Length / 8);
+        data.CopyTo(room);
+        using var zlib = new ZLibStream(new MemoryStream(room, 0, data.Length, writable: false), CompressionMode.Decompress);
         byte[] block = new byte[64 * 1024];
         for (int n; (n = zlib.Read(block)) > 0; expected = expected[n..])
         {

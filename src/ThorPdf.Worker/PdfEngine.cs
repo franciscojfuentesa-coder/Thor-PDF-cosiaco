@@ -807,6 +807,7 @@ internal sealed partial class PdfEngine : IDisposable
             var access = (FPDF_FILEACCESS*)Marshal.AllocHGlobal(sizeof(FPDF_FILEACCESS));
             *access = new FPDF_FILEACCESS { FileLength = (uint)length, GetBlock = &ReadFileBlock, Param = null };
             s_file = file;
+            s_unreadable = false;
             _fileAccess = access;
             IntPtr document = LoadWithPassword(access, request.Password);
             if (document == IntPtr.Zero)
@@ -828,7 +829,25 @@ internal sealed partial class PdfEngine : IDisposable
     }
 
     [UnmanagedCallersOnly]
-    private static unsafe int ReadFileBlock(void* param, uint position, byte* buffer, uint size) => ReadBlock(s_file, position, buffer, size);
+    private static unsafe int ReadFileBlock(void* param, uint position, byte* buffer, uint size)
+    {
+        int read = ReadBlock(s_file, position, buffer, size);
+        if (read == 0) s_unreadable = true;
+        return read;
+    }
+
+    // PDFium no avisa: lo que no puede leer lo omite, y además lo recuerda. Por eso vale hasta abrir otra vez.
+    private static bool s_unreadable;
+
+    /// <summary>Antes de entregar una copia: si el disco dejó de responder a mitad de camino, a la copia le faltarían páginas o fotos sin que se note.</summary>
+    public void RequireWholeSource()
+    {
+        if (s_file is not null && s_unreadable)
+        {
+            throw new EngineException(WorkerErrorCode.FileCorrupt,
+                "No se pudo leer una parte del archivo original, y a la copia le faltaría contenido: no se guardó. Compruebe que el disco o la carpeta de red siga disponible, y abra el documento de nuevo.");
+        }
+    }
 
     private static unsafe int ReadBlock(Microsoft.Win32.SafeHandles.SafeFileHandle? file, uint position, byte* buffer, uint size) =>
         file is { IsClosed: false } && size <= int.MaxValue && ReadAt(file, new Span<byte>(buffer, (int)size), position) ? 1 : 0;

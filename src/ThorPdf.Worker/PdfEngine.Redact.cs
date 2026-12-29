@@ -44,13 +44,19 @@ internal sealed partial class PdfEngine
             {
                 // qpdf tuvo que reparar algo: la copia entera de PDFium queda con una estructura nueva.
                 plain.Wipe();
+                NoteWholeCopy("ocultar", "qpdf tuvo que reparar algo");
                 plain = SaveDecrypted();
                 annotated = AnnotatedPages(plain, repaired: true)!;
             }
             // Los campos de las páginas ocultadas siguen enlazados desde el formulario del documento (con sus valores).
             // Se quita el formulario completo y, para no perder lo que ya se ve, los demás campos se fijan en la página.
             bool hadFields = pages.Keys.Any(HasFields);
-            if (hadFields) plain = Flattened(plain, annotated.Where(i => !pages.ContainsKey(i)));
+            if (hadFields)
+            {
+                int[] others = [.. annotated.Where(i => !pages.ContainsKey(i))];
+                plain = WithOwnAttributes(plain, others);
+                plain = Flattened(plain, others);
+            }
             result = ReplacePages(plain, pages, hadFields);
             plain.Wipe(); // cada copia que ya no hace falta se suelta: con cientos de MB, juntas no caben en el motor
             RequireOnlyAnImage(result, pages.Keys);
@@ -119,7 +125,8 @@ internal sealed partial class PdfEngine
     /// La copia con el formulario y los comentarios de esas páginas fijos en ellas. Por partes: PDFium guarda las fotos de cada página que abre hasta cerrar el documento, y con
     /// todas a la vez había otra copia entera en memoria.
     /// </summary>
-    private static NativeBuffer Flattened(NativeBuffer pdf, IEnumerable<int> pages)
+    /// <param name="first">Lo que hay que hacer en cada página antes de fijarla.</param>
+    private static NativeBuffer Flattened(NativeBuffer pdf, IEnumerable<int> pages, Action<IntPtr>? first = null)
     {
         IntPtr temp = IntPtr.Zero;
         long loaded = 0;
@@ -132,6 +139,7 @@ internal sealed partial class PdfEngine
                 IntPtr page = FPDF_LoadPage(temp, index);
                 if (page == IntPtr.Zero) continue;
                 loaded += PictureBytes(page);
+                first?.Invoke(page);
                 _ = FPDFPage_Flatten(page, FLAT_NORMALDISPLAY);
                 FPDF_ClosePage(page);
                 if (loaded > Math.Min(MaxFlattenedBytes, (long)(pdf.Capacity - pdf.Length) / 2)) Save();
@@ -141,18 +149,21 @@ internal sealed partial class PdfEngine
         }
         catch
         {
+            // Primero el documento, que todavía lee de esa memoria.
+            if (temp != IntPtr.Zero) FPDF_CloseDocument(temp);
             pdf.Wipe();
             throw;
-        }
-        finally
-        {
-            if (temp != IntPtr.Zero) FPDF_CloseDocument(temp);
         }
 
         void Save()
         {
             // PDFium escribe también las fotos que leyó, y después se quitan: por eso va por partes y con sitio de sobra.
-            var whole = AppendInPlace(temp, pdf) ? null : SaveWhole(temp, pdf.Length);
+            NativeBuffer? whole = null;
+            if (!AppendInPlace(temp, pdf))
+            {
+                NoteWholeCopy("fijar los campos");
+                whole = SaveWhole(temp, pdf.Length);
+            }
             FPDF_CloseDocument(temp); // antes de soltar la memoria que está leyendo
             (temp, loaded) = (IntPtr.Zero, 0);
             if (whole is null) return;

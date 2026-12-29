@@ -23,7 +23,16 @@ internal sealed unsafe class NativeBuffer(IntPtr pointer, nuint length) : Memory
     public nuint Rewritten => Borrowed is { } open && (long)Length > open.Document + open.Document / 4 ? (nuint)(open.Document + open.Document / 20) : Length;
 
     /// <summary>Deja listo para escribir hasta ahí. Falso si no cabe.</summary>
-    public bool Ensure(long total) => Borrowed?.Ensure(total) ?? total <= (long)Capacity;
+    public bool Ensure(long total)
+    {
+        if (Borrowed is not null) return Borrowed.Ensure(total);
+        if (total > (long)Capacity) return false;
+        _touched = Math.Max(_touched, (nuint)total);
+        return true;
+    }
+
+    // Hasta dónde se escribió, aunque después se haya descartado: también se borra.
+    private nuint _touched;
 
     /// <summary>Lo agregado a continuación, dentro de lo reservado, pasa a ser parte del documento.</summary>
     public void Extend(nuint length) => Length = length >= Length && length <= Capacity ? length : throw new ArgumentOutOfRangeException(nameof(length));
@@ -31,7 +40,7 @@ internal sealed unsafe class NativeBuffer(IntPtr pointer, nuint length) : Memory
     /// <summary>Lo borra antes de soltarlo: para copias sin contraseña o con lo que se va a quitar. Se puede llamar más de una vez.</summary>
     public void Wipe()
     {
-        if (Pointer != IntPtr.Zero && Borrowed is null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(GetSpan());
+        if (Pointer != IntPtr.Zero && Borrowed is null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(new Span<byte>((void*)Pointer, checked((int)Math.Max(Length, _touched))));
         ((IDisposable)this).Dispose();
     }
 

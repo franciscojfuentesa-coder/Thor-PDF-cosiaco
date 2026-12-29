@@ -94,7 +94,12 @@ fallar la compilación, salvo los mensajes del motor, que se agregan a mano. Los
 **qpdf**
 - PDFium carga el documento **entero** en memoria al escribirlo completo (`FPDF_NO_INCREMENTAL`) y al rehacer una página (`FPDFPage_GenerateContent`), y guarda las fotos de cada página que abre hasta que se
   cierra el documento. Con 420 MB abiertos desde la memoria, ocultar no cabía en los 2 GiB. Ahora la página la reemplaza qpdf, los campos se fijan por partes en el mismo búfer (`AppendInPlace`) y la
-  comprobación reabre la copia cada cierto tiempo. En el peor caso medido (todo leído y un campo en cada página) usa cerca de 1,9 GB.
+  comprobación reabre la copia cada cierto tiempo. En el peor caso medido en Linux (todo leído y un campo en cada página) usa cerca de 1,7 GB.
+- Con un campo y todo leído, PDFium vuelve a escribir el documento entero **aunque nada haya cambiado**. Si `IncrementalTrim` no quita también ese caso, quedan 880 MB, no cabe lo siguiente y se hace otra
+  copia entera: era lo que agotaba la memoria. `PdfEngine.WholeCopies` anota cada copia entera y su motivo; las pruebas exigen que no haya ninguna.
+- `FPDFPage_Flatten` solo mira lo que la página tiene escrito: si hereda las fuentes, las fotos o el tamaño, queda vacía y en tamaño carta. Antes hay que pasar por `WithOwnAttributes`.
+- Si no puede leer una parte del archivo, PDFium la omite **sin avisar**. Toda copia que se entregue pasa por `RequireWholeSource`.
+- Un documento abierto sobre una memoria se cierra **antes** de soltarla o borrarla, también cuando algo falla.
 - `qpdf_write` arma el archivo entero en su memoria y lo duplica al crecer: con 300 MB superaba los 2 GiB del motor (`std::bad_alloc`). Se escribe con `WriteWithQpdf`, que lo recibe por partes. Las copias intermedias van en `NativeBuffer` y se sueltan apenas sobran.
 
 **WPF**
