@@ -55,7 +55,7 @@ jobs:
         shell: pwsh
         run: '"THOR_INICIO=$([datetime]::UtcNow.ToString("o"))" >> $env:GITHUB_ENV'
       # Cada acción está fijada por hash de commit (la etiqueta se anota al lado); Dependabot propone las actualizaciones.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0 # tools/ci mira qué cambió desde la versión anterior
@@ -89,7 +89,7 @@ jobs:
         run: "'Comprueba que GitHub acepta archivos.' | Set-Content cuota.txt"
       - name: La cuota de almacenamiento admite archivos
         if: steps.paquetes.outputs.portable == 'true' || steps.paquetes.outputs.prueba == 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: comprobacion-cuota
           retention-days: 1
@@ -99,18 +99,18 @@ jobs:
       # Al restaurarla, build-bergamot.ps1 verifica el SHA-256 del motor y de cada modelo; si algo no coincide, recompila.
       # Las cachés creadas desde pull requests no se usan en main (aislamiento de GitHub por rama).
       # Se guarda apenas termina la fase 1, no al final: si después falla una prueba, corregirla no vuelve a costar esos 20 minutos.
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: traductor
         with:
           path: native/bergamot/win-x64
           key: bergamot-${{ hashFiles('native/bergamot/*.cpp', 'native/bergamot/*.txt', 'native/bergamot/*.json', 'native/bergamot/*.ps1', 'native/build-bergamot.ps1') }}
       # Lo que se descarga de otros servidores. Cada archivo se compara con su SHA-256 fijado también cuando sale de aquí (native/Descargar.ps1).
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.THORPDF_DESCARGAS }}
           key: descargas-${{ hashFiles('native/pdfium/pdfium.lock.json', 'native/qpdf/qpdf.lock.json', 'native/tesseract/tesseract.lock.json') }}
       # Cómo le fue a cada prueba en las ejecuciones anteriores. Solo sirve para decidir el orden: sin historial, o con uno alterado, igual se ejecutan todas.
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: artifacts/historial
           key: historial-pruebas-${{ github.run_id }}-${{ github.run_attempt }}
@@ -131,7 +131,7 @@ jobs:
               Select-Object -Last 25 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
             throw
           }
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.traductor.outputs.cache-hit != 'true'
         with:
           path: native/bergamot/win-x64
@@ -157,7 +157,7 @@ jobs:
           ./tools/ci/Watch-Pdfium.ps1 -Prepare chrome.cdx.json
       - name: 'Fase 4: vulnerabilidades (informe completo)'
         id: informe
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           sbom: ${{ steps.sbom.outputs.path }}
           fail-build: false
@@ -165,7 +165,7 @@ jobs:
           output-file: grype.txt
       # PDFium no tiene avisos propios: van con los de Chrome. Solo informa, porque la mayoría no se puede comparar por número de versión.
       - name: 'Fase 4: avisos de Chrome sobre PDFium (informe)'
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         continue-on-error: true
         with:
           sbom: chrome.cdx.json
@@ -174,7 +174,7 @@ jobs:
           output-file: chrome.json
       - name: 'Fase 4: vulnerabilidades (bloquea si hay críticas con corrección)'
         id: grype
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           sbom: ${{ steps.sbom.outputs.path }}
           fail-build: true
@@ -207,7 +207,7 @@ jobs:
           Get-ChildItem -Recurse -Filter packages.lock.json | ForEach-Object { "===== $($_.FullName)"; Get-Content $_.FullName -Raw }
 
       # Los paquetes, solo si todo lo anterior terminó bien: nunca queda uno a medias para descargar.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.paquetes.outputs.portable == 'true'
         with:
           name: thor-pdf-portable
@@ -221,7 +221,7 @@ jobs:
             native/pdfium/pdfium.lock.json
           if-no-files-found: error
       # Copias firmadas con un certificado de prueba, solo para Windows Sandbox.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.paquetes.outputs.prueba == 'true'
         with:
           name: thor-pdf-msix-prueba
@@ -238,13 +238,13 @@ jobs:
         if: always()
         shell: pwsh
         run: ./tools/ci/Write-Report.ps1 -Start ([datetime]::Parse($env:THOR_INICIO))
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always() && steps.resumen.outcome == 'success'
         with:
           path: artifacts/historial
           key: historial-pruebas-${{ github.run_id }}-${{ github.run_attempt }}
       # Los registros van aparte de los paquetes. Incluyen las mediciones de memoria y tiempos, para comparar entre versiones.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: diagnostico
