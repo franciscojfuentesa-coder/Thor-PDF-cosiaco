@@ -83,6 +83,8 @@
 - **Pending by page:** the thumbnail shows how many conversations are still unresolved.
 - **Stop seeing comments:** “Hide comments” removes them from the screen only. They stay in the PDF, when printing and when sharing it: to remove them use Protect ›
   Clean hidden data.
+- **Export comments:** in Comment, or with the button in the panel. It saves **all** of them, including those the filter hides, with author, date, replies and status. In Excel or CSV you can sort them; the PDF is a list to
+  read or print. The document does not change. It is not available if the author of the PDF does not allow copying.
 - **Reply:** the Reply button, in the card or in the panel. Replies stay under the comment and can be collapsed, changed or deleted.
 - **Resolve and reopen:** in the card or in the panel. On the page the comment keeps its color and gets a green mark (on screen only: it is
   not printed). “History” shows who changed the state and when. Closing the card does not resolve it.
@@ -189,7 +191,7 @@ Tools → **Compare**. Choose the old document and the new one; if you already h
 - **Ignore headers and footers:** leaves out what changed at the top or bottom of the pages, such as the date or the numbering. The summary says how many changes were ignored.
 - **Compare images:** also looks for images, stamps and drawings that were added, removed, changed or moved. The same image saved by another program does not count as a change. If it looks the same but is not
   identical, THOR says so: a very small detail, such as one digit on a scanned page, may go unnoticed.
-- **Save report:** puts the list of changes in an Excel file, with the page and the text before and after. Both PDFs must allow copying their content.
+- **Save report:** puts the list of changes in Excel or a PDF, with the page and the text before and after. Both PDFs must allow copying their content.
 - At first **only the text** is compared, and formatting is never compared. A scanned page has no text: THOR tells you which ones were not compared. If you recognize their text (OCR) first, they can be compared, but
   recognition mistakes will look like changes too.
 - The files do not change and nothing leaves your computer. A long document takes a while: you can cancel.

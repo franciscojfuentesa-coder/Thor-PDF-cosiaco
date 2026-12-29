@@ -303,6 +303,15 @@ public sealed class ComparisonWindowTests(ITestOutputHelper output) : IDisposabl
             Assert.Contains("Se ignoró 1 cambio en encabezados o pies.", sheet, StringComparison.Ordinal);
             Assert.DoesNotContain("Contrato 2027", sheet, StringComparison.Ordinal);
 
+            // En PDF lleva lo mismo, y el texto se puede buscar.
+            string excel = target;
+            target = Path.Combine(_dir, "informe.pdf");
+            Click(w, "ReportButton");
+            string page = CommentPanelTests.TextOf(target);
+            foreach (string text in new[] { "Documento anterior: antes.pdf", "Se ignoró 1 cambio en encabezados o pies.", "=1+1 frase nueva", "Comparación de documentos · 1 de 1" }) Assert.Contains(text, page, StringComparison.Ordinal);
+            Assert.DoesNotContain("Contrato 2027", page, StringComparison.Ordinal);
+            target = excel;
+
             using var busy = File.Open(target, FileMode.Open, FileAccess.Read, FileShare.None); // como si estuviera abierto en Excel
             Click(w, "ReportButton");
             Assert.StartsWith("No se guardó el informe: ", said, StringComparison.Ordinal);

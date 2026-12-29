@@ -51,7 +51,7 @@
                         <Button x:Name="PicturesButton" Content="{local:T 'Comparar imágenes'}" Click="Pictures_Click" Margin="0,0,8,4" ToolTipService.ShowOnDisabled="True"
                                 ToolTip="{local:T 'Busca también imágenes, sellos y dibujos agregados, eliminados o cambiados. Puede demorar.'}" />
                         <Button x:Name="ReportButton" Content="{local:T 'Guardar informe…'}" Click="Report_Click" Margin="0,0,0,4" ToolTipService.ShowOnDisabled="True"
-                                ToolTip="{local:T 'Guarda esta lista de cambios en un archivo de Excel.'}" />
+                                ToolTip="{local:T 'Guarda esta lista de cambios en Excel o en un PDF.'}" />
                     </WrapPanel>
                 </StackPanel>
             </Border>

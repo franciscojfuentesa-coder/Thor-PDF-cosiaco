@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.1-beta.1] — en preparación
+
+- **Exportar comentarios** a Excel, CSV o PDF: todos, con página, autor, fecha, texto, estado y a cuál responden. Si no se pueden leer todos, no se guarda nada. Exige que el PDF permita copiar, y ningún texto se ejecuta
+  como fórmula.
+- El informe del comparador también se puede guardar en **PDF**. En los dos casos el texto se puede buscar y copiar.
+
 ## [1.4.0-beta.6] — en preparación
 
 - **El formulario ya no se pierde** al insertar, combinar, extraer, dividir, reorganizar o comprimir. Antes los recuadros quedaban a la vista, pero ningún programa los reconocía como campos. Ahora se conserva todo

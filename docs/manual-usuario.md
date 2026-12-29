@@ -83,6 +83,8 @@
 - **Pendientes por página:** la miniatura muestra cuántas conversaciones quedan sin resolver.
 - **Dejar de ver los comentarios:** «Ocultar comentarios» los saca solo de la pantalla. Siguen en el PDF, al imprimir y al compartirlo: para quitarlos use
   Proteger › Limpiar datos ocultos.
+- **Exportar comentarios:** en Comentar, o con el botón del panel. Guarda **todos**, también los que el filtro no muestra, con autor, fecha, respuestas y estado. En Excel o CSV puede ordenarlos; en PDF queda una lista para
+  leer o imprimir. El documento no cambia. No se puede si el autor del PDF no permite copiar.
 - **Responder:** botón Responder, en la tarjeta o en el panel. Las respuestas quedan debajo del comentario y se pueden contraer, cambiar o
   eliminar.
 - **Resolver y reabrir:** en la tarjeta o en el panel. En la página, el comentario conserva su color y lleva una marca verde (solo en
@@ -190,7 +192,7 @@ Herramientas → **Comparar**. Elija el documento anterior y el nuevo; si ya tie
 - **Ignorar encabezados y pies:** deja fuera lo que cambió arriba o abajo de las páginas, como la fecha o la numeración. El resumen dice cuántos cambios se ignoraron.
 - **Comparar imágenes:** busca también imágenes, sellos y dibujos agregados, eliminados, cambiados o en otro lugar. La misma imagen guardada por otro programa no cuenta como cambio. Si se ve igual pero no es
   idéntica, THOR lo dice: un detalle muy pequeño, como una cifra en una hoja escaneada, puede no notarse.
-- **Guardar informe:** deja la lista de cambios en un archivo de Excel, con la página y el texto de antes y de después. Los dos PDF deben permitir copiar su contenido.
+- **Guardar informe:** deja la lista de cambios en Excel o en un PDF, con la página y el texto de antes y de después. Los dos PDF deben permitir copiar su contenido.
 - Al comienzo se compara **solo el texto**, y el formato no se compara nunca. Una página escaneada no tiene texto: THOR dice cuáles quedaron sin comparar. Si les reconoce el texto (OCR) antes, puede compararlas, pero los
   errores del reconocimiento también parecerán cambios.
 - Los archivos no cambian y nada sale de su equipo. Un documento largo demora: se puede cancelar.
