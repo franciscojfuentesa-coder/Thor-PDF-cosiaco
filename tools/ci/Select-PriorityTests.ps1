@@ -72,6 +72,19 @@ foreach ($note in Read-JsonFile (Join-Path $ciRoot 'tests/prioridad.json') | For
 # --- Relacionadas: las clases de prueba que nombran lo que cambió. Un nombre que está en todas partes no dice nada; uno raro, mucho.
 $score = @{}
 if ($green) {
+    # Las que esperan un texto que ya no está: con un cambio de comportamiento, la expectativa antigua fallaba recién a mitad de la suite completa.
+    $gone = [Text.StringBuilder]::new(); $come = [Text.StringBuilder]::new()
+    foreach ($line in @(& git diff -U0 $green -- src) -match '^[+-][^+-]') { [void]$(if ($line[0] -eq '-') { $gone } else { $come }).AppendLine($line.Substring(1)) }
+    $gone = $gone.ToString(); $come = $come.ToString()
+    foreach ($name in $all.Keys) {
+        foreach ($m in [regex]::Matches($all[$name].Texto, '"([^"\\{}]{8,})"')) {
+            $expected = $m.Groups[1].Value
+            if (-not $gone.Contains($expected) -or $come.Contains($expected)) { continue }
+            $groups.relacionadas += $name; $always[$name] = $true
+            if (-not $why[$name]) { $why[$name] = "espera «$expected», que ya no está" }
+            break
+        }
+    }
     $words = @{}
     foreach ($path in @(& git diff --name-only $green -- src native) | Where-Object { $_ -match '\.(cs|xaml|ps1|json)$' -and $_ -notmatch 'Idiomas/|ThorPdf\.Android' }) {
         $stem = ([IO.Path]::GetFileNameWithoutExtension($path) -split '\.')[-1]

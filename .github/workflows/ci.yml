@@ -27,6 +27,11 @@ on:
         type: choice
         options: [ninguno, portable, prueba, todos]
         default: ninguno
+      orden:
+        description: Orden de las pruebas de la ventana (el inverso encuentra las que dependen de otra)
+        type: choice
+        options: [normal, inverso]
+        default: normal
 
 # Todo lee y nada escribe: aquí se compila y se prueba, pero no se publica (tools/ci/Test-Publication.ps1).
 permissions:
@@ -141,6 +146,8 @@ jobs:
         run: ./build.ps1 -Fase Prioritarias *>&1 | Tee-Object -FilePath prioritarias.log
       - name: 'Fase 3: regresión completa'
         shell: pwsh
+        env:
+          THOR_ORDEN: ${{ inputs.orden || 'normal' }}
         run: ./build.ps1 -Fase Regresion *>&1 | Tee-Object -FilePath regresion.log
       - name: 'Fase 4: carpeta portable y SBOM'
         shell: pwsh
