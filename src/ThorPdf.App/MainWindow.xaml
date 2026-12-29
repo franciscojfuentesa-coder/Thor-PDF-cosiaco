@@ -940,6 +940,13 @@
                             <Border Height="1" Background="{DynamicResource Thor.Border}" />
                             <TextBlock x:Name="RecentEmptyText" Margin="18,14" TextWrapping="Wrap" Foreground="{DynamicResource Thor.SubText}"
                                        Text="{local:T 'Los PDF que abra aparecerán aquí.'}" />
+                            <!-- Mientras no conteste, THOR no anota ningún PDF. Los dos botones pesan lo mismo a propósito -->
+                            <WrapPanel x:Name="RecentAskPanel" Margin="18,0,18,14" Visibility="Collapsed">
+                                <Button x:Name="RecentYesButton" MinWidth="120" Margin="0,0,8,0" Content="{local:T 'Recordar'}" Click="RecentYes_Click"
+                                        AutomationProperties.HelpText="{Binding Text, ElementName=RecentEmptyText}" />
+                                <Button x:Name="RecentNoButton" MinWidth="120" Content="{local:T 'No recordar'}" Click="RecentNo_Click"
+                                        AutomationProperties.HelpText="{Binding Text, ElementName=RecentEmptyText}" />
+                            </WrapPanel>
                             <ItemsControl x:Name="RecentList" Margin="6,4,6,6" Focusable="False" Tag="1">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>

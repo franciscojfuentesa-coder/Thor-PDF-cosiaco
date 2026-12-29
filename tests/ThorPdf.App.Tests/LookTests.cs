@@ -33,6 +33,7 @@ public sealed class LookTests
             RecentFiles.FilePath = Path.Combine(dir, "recientes.json");
             Preferences.Reset();
             RecentFiles.Reset();
+            RecentFiles.SetEnabled(true); // como quien ya eligió recordar
             RecentFiles.Add(@"C:\Ejemplos\Informe anual.pdf");
             RecentFiles.Add(@"C:\Ejemplos\Manual.pdf");
 

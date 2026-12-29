@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ThorPdf.Core.Conversion;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Storage;
 
 namespace ThorPdf.App;
 
@@ -16,8 +17,8 @@ public enum CommentSize { Normal, Large, Larger }
 
 /// <summary>
 /// Preferencias de THOR (idioma, tema, color de acento, modo de lectura y cuántos recientes se muestran). Se guardan solo en este equipo
-/// (%LOCALAPPDATA%\ThorPdf\preferencias.json). Un archivo dañado o con valores desconocidos no impide abrir THOR: se
-/// usan los valores normales.
+/// (%LOCALAPPDATA%\ThorPdf\preferencias.json). Un valor desconocido se cambia por el normal y los demás siguen; un archivo ilegible
+/// se aparta con otro nombre (<see cref="LocalFile"/>). Nada de eso impide abrir THOR.
 /// </summary>
 internal static class Preferences
 {
@@ -25,6 +26,9 @@ internal static class Preferences
 
     private static readonly object Gate = new();
     private static Data? _data;
+
+    /// <summary>El archivo está, pero no se pudo abrir: lo que se cambie vale esta sesión y no se escribe encima.</summary>
+    private static bool _blocked;
 
     public static string FilePath { get; set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ThorPdf", "preferencias.json");
@@ -79,6 +83,16 @@ internal static class Preferences
     /// <summary>La barra de página queda fija debajo del documento en vez de ocultarse sola.</summary>
     public static bool PageBarPinned { get => Read(d => d.PageBarPinned); set => Write(d => d.PageBarPinned = value); }
 
+    /// <summary>La segunda copia de «Recordar los PDF que abro» (la primera está en la lista de recientes).</summary>
+    public static IRememberChoice RememberChoice { get; } = new RememberCopy();
+
+    private sealed class RememberCopy : IRememberChoice
+    {
+        public bool? Remember => Read(d => d.RememberRecent);
+
+        public bool SetRemember(bool remember) => Write(d => d.RememberRecent = remember);
+    }
+
     /// <summary>La interfaz va en inglés: elegido así, o según Windows cuando su idioma no es el español.</summary>
     public static bool UseEnglish => Language switch
     {
@@ -118,7 +132,7 @@ internal static class Preferences
     /// <summary>Vuelve a leer el archivo (pruebas).</summary>
     internal static void Reset()
     {
-        lock (Gate) _data = null;
+        lock (Gate) (_data, _blocked) = (null, false);
     }
 
     private static T Read<T>(Func<Data, T> get)
@@ -126,32 +140,43 @@ internal static class Preferences
         lock (Gate) return get(_data ??= Load());
     }
 
-    private static void Write(Action<Data> set)
+    /// <summary>False si no quedó guardado en el disco.</summary>
+    private static bool Write(Action<Data> set)
     {
         lock (Gate)
         {
+            if (_blocked) _data = Load(); // quizá ya se puede leer
             var data = _data ??= Load();
             set(data);
             Clean(data);
-            Save(data);
+            return !_blocked && LocalFile.Write(FilePath, JsonSerializer.SerializeToUtf8Bytes(data, PreferencesJson.Default.Data));
         }
     }
 
     private static Data Load()
     {
+        var session = _blocked ? _data : null;
+        _blocked = false;
+        var state = LocalFile.Read(FilePath, 64 * 1024, out byte[] content);
+        if (state == LocalFileState.Read)
+        {
+            if ((Parse(content) ?? (LocalFile.KeepReadable(content, one => Parse(one) is not null) is { } kept ? Parse(kept) : null)) is { } loaded) return Clean(loaded);
+            state = LocalFileState.Damaged;
+        }
+        _blocked = state == LocalFileState.Unavailable || state == LocalFileState.Damaged && !LocalFile.SetAside(FilePath);
+        return _blocked && session is not null ? session : new Data();
+    }
+
+    private static Data? Parse(byte[] json)
+    {
         try
         {
-            if (File.Exists(FilePath) && new FileInfo(FilePath).Length <= 64 * 1024 &&
-                JsonSerializer.Deserialize(File.ReadAllText(FilePath), PreferencesJson.Default.Data) is { } loaded)
-            {
-                return Clean(loaded);
-            }
+            return JsonSerializer.Deserialize(json, PreferencesJson.Default.Data);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        catch (JsonException)
         {
-            // Valores normales.
+            return null;
         }
-        return new Data();
     }
 
     private static Data Clean(Data data)
@@ -169,27 +194,6 @@ internal static class Preferences
         data.NoteAuthor = author.Length <= 100 ? author : author[..100].Trim();
         data.SidePanelWidth = Math.Clamp(data.SidePanelWidth, MinPanelWidth, MaxPanelWidth);
         return data;
-    }
-
-    private static void Save(Data data)
-    {
-        // Con cambios muy seguidos, el antivirus o el indexador de Windows pueden tener tomado el archivo un instante.
-        for (int attempt = 1; attempt <= 4; attempt++)
-        {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-                string temp = FilePath + ".tmp";
-                File.WriteAllText(temp, JsonSerializer.Serialize(data, PreferencesJson.Default.Data));
-                File.Move(temp, FilePath, overwrite: true);
-                return;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Si de verdad no hay permiso para escribir, valen durante esta sesión.
-                if (attempt < 4) Thread.Sleep(10 * attempt);
-            }
-        }
     }
 
     internal sealed class Data
@@ -211,6 +215,9 @@ internal static class Preferences
         public bool PageBarPinned { get; set; }
         public bool ImageGuides { get; set; } = true;
         public string NoteAuthor { get; set; } = "";
+
+        /// <summary>Null: todavía no se sabe. No la cambia «Restablecer»: es una decisión de privacidad.</summary>
+        public bool? RememberRecent { get; set; }
     }
 }
 

@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using ThorPdf.Core.Storage;
 
 namespace ThorPdf.App;
 
@@ -31,9 +32,11 @@ public partial class MainWindow
     {
         int version = ++_recentVersion;
         var items = _recent = [.. RecentFiles.All];
-        bool enabled = RecentFiles.Enabled;
+        var state = RecentFiles.State;
+        bool enabled = state == RecentState.Remembering;
+        RecentAskPanel.Visibility = state is RecentState.Unasked or RecentState.Damaged ? Visibility.Visible : Visibility.Collapsed;
         RecentClearButton.Visibility = RecentSearchBox.Visibility = enabled && items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        RecentEnableButton.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+        RecentEnableButton.Visibility = state is RecentState.Off or RecentState.Unavailable ? Visibility.Visible : Visibility.Collapsed;
         if (items.Count == 0) RecentSearch.Clear();
         FilterRecent();
 
@@ -58,8 +61,14 @@ public partial class MainWindow
         RecentList.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         RecentEmptyText.Visibility = items.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
         RecentEmptyText.Text = query.Length > 0 ? L.F($"Ningún archivo reciente coincide con «{query}».")
-            : RecentFiles.Enabled ? L.T("Los PDF que abra aparecerán aquí.")
-            : L.T("THOR no está recordando los archivos que abre. Puede activarlo cuando quiera.");
+            : RecentFiles.State switch
+            {
+                RecentState.Remembering => L.T("Los PDF que abra aparecerán aquí."),
+                RecentState.Unasked => L.T("¿Quiere que THOR recuerde los PDF que abre? La lista queda solo en este equipo. Mientras no conteste, no se anota ninguno."),
+                RecentState.Damaged => L.T("No se pudo leer su lista de archivos recientes. Por privacidad, THOR no está anotando los PDF que abre. ¿Quiere que vuelva a recordarlos?"),
+                RecentState.Unavailable => L.T("No se pudo abrir su lista de archivos recientes: puede que otro programa la esté usando. Hasta que cierre THOR no se anotará ningún PDF, y la lista queda como estaba."),
+                _ => L.T("THOR no está recordando los archivos que abre. Puede activarlo cuando quiera."),
+            };
         RecentSearchHint.Visibility = RecentSearch.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -129,8 +138,8 @@ public partial class MainWindow
         {
             return;
         }
-        RecentFiles.Clear();
-        StatusText.Text = L.T("Lista de archivos recientes borrada.");
+        if (!RecentFiles.Clear()) TellRecentNotSaved(this, L.T("No se pudo borrar la lista del disco. Inténtelo otra vez en un momento."));
+        else StatusText.Text = L.T("Lista de archivos recientes borrada.");
     }
 
     private void RecentDisable_Click(object sender, RoutedEventArgs e)
@@ -140,15 +149,36 @@ public partial class MainWindow
         {
             return;
         }
-        RecentFiles.SetEnabled(false);
-        StatusText.Text = L.T("THOR ya no recuerda los archivos que abre.");
+        StopRemembering();
+    }
+
+    private void StopRemembering()
+    {
+        if (ChooseRecent(this, false)) StatusText.Text = L.T("THOR ya no recuerda los archivos que abre.");
     }
 
     private void RecentEnable_Click(object sender, RoutedEventArgs e)
     {
-        RecentFiles.SetEnabled(true);
-        StatusText.Text = L.T("Archivos recientes activados: solo se guardan en este equipo.");
+        if (ChooseRecent(this, true)) StatusText.Text = L.T("Archivos recientes activados: solo se guardan en este equipo.");
     }
+
+    private void RecentYes_Click(object sender, RoutedEventArgs e) => RecentEnable_Click(sender, e);
+
+    private void RecentNo_Click(object sender, RoutedEventArgs e) => StopRemembering();
+
+    /// <summary>Guarda la elección y avisa si no quedó escrita: callarlo haría creer que THOR la respetará al abrirse otra vez.</summary>
+    internal static bool ChooseRecent(Window owner, bool remember)
+    {
+        if (RecentFiles.SetEnabled(remember)) return true;
+        TellRecentNotSaved(owner, remember
+            ? L.T("No se pudo guardar su elección, así que THOR sigue sin anotar los PDF que abre.\n\nRevise que el disco tenga espacio e inténtelo otra vez.")
+            : L.T("THOR no anotará ningún PDF hasta que lo cierre, pero su elección no se pudo guardar en el disco.\n\nRevise que tenga espacio y elija «No recordar» otra vez."));
+        return false;
+    }
+
+    /// <summary>Las pruebas lo cambian para no esperar a que alguien cierre el aviso.</summary>
+    internal static Action<Window, string> TellRecentNotSaved { get; set; } = (owner, message) =>
+        MessageBox.Show(owner, message, L.T("Archivos recientes"), MessageBoxButton.OK, MessageBoxImage.Warning);
 
     /// <summary>
     /// Pantalla de inicio (recientes, abrir, accesos): sin documentos, o al pulsar «+» (Ctrl+T) aunque haya pestañas

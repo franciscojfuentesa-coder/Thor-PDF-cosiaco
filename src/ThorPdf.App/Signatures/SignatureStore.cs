@@ -18,12 +18,16 @@ public static class SignatureStore
     private const string Extension = ".firma";
     private static readonly byte[] Entropy = "THOR PDF · firmas manuscritas · v1"u8.ToArray();
 
-    public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ThorPdf", "Firmas");
+    public static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ThorPdf", "Firmas");
 
     private sealed record Stored(Guid Id, string Name, double Aspect, double[][] Strokes, DateTime Created);
 
-    public static List<SavedSignature> LoadAll()
+    public static List<SavedSignature> LoadAll() => LoadAll(out _);
+
+    /// <param name="unreadable">Cuántas hay que no se pudieron leer. No se borran: puede que otro programa las tenga abiertas.</param>
+    public static List<SavedSignature> LoadAll(out int unreadable)
     {
+        unreadable = 0;
         var result = new List<SavedSignature>();
         if (!Directory.Exists(Folder)) return result;
         foreach (string file in Directory.EnumerateFiles(Folder, "*" + Extension).Take(MaxSignatures * 2))
@@ -31,10 +35,18 @@ public static class SignatureStore
             try
             {
                 var info = new FileInfo(file);
-                if (info.Length > 4 * 1024 * 1024) continue;
+                if (info.Length > 4 * 1024 * 1024)
+                {
+                    unreadable++;
+                    continue;
+                }
                 byte[] json = Dpapi.Unprotect(File.ReadAllBytes(file), Entropy);
                 var stored = JsonSerializer.Deserialize<Stored>(json);
-                if (stored is null || stored.Strokes.Length == 0 || !double.IsFinite(stored.Aspect) || stored.Aspect <= 0) continue;
+                if (stored?.Strokes is not { Length: > 0 } || stored.Name is null || stored.Strokes.Contains(null!) || !double.IsFinite(stored.Aspect) || stored.Aspect <= 0)
+                {
+                    unreadable++;
+                    continue;
+                }
                 var strokes = stored.Strokes
                     .Select(s => Enumerable.Range(0, s.Length / 2)
                         .Select(i => new Point(Math.Clamp(s[2 * i], 0, 1), Math.Clamp(s[2 * i + 1], 0, 1))).ToList())
@@ -43,7 +55,7 @@ public static class SignatureStore
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or CryptographicFailure)
             {
-                // Una firma ilegible (de otro usuario o dañada) se ignora.
+                unreadable++; // de otro usuario de Windows, dañada o tomada por otro programa
             }
         }
         return [.. result.OrderBy(s => s.Created)];

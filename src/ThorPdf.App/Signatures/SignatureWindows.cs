@@ -167,6 +167,7 @@ public sealed class SignaturesWindow : Window
     private readonly RadioButton _black = new() { Content = L.T("Negro") };
     private readonly Slider _size = new() { Minimum = 2, Maximum = 12, Value = 5, Width = 200, TickFrequency = 0.5, IsSnapToTickEnabled = true };
     private readonly TextBlock _sizeText = new() { Width = 60, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _unreadable = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 420, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private List<SavedSignature> _signatures = [];
 
     public SignatureChoice? Choice { get; private set; }
@@ -201,6 +202,7 @@ public sealed class SignaturesWindow : Window
             {
                 new TextBlock { Text = L.T("Sus firmas guardadas:"), Margin = new Thickness(0, 0, 0, 6) },
                 _list,
+                _unreadable,
                 new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0), Children = { add, delete } },
                 new StackPanel
                 {
@@ -225,7 +227,7 @@ public sealed class SignaturesWindow : Window
             },
         };
         Reload();
-        if (_signatures.Count == 0) Loaded += (_, _) => AddNew();
+        if (_signatures.Count == 0 && _unreadable.Visibility != Visibility.Visible) Loaded += (_, _) => AddNew();
     }
 
     private uint Rgb => _black.IsChecked == true ? 0x000000u : 0x1F3A93u;
@@ -234,7 +236,9 @@ public sealed class SignaturesWindow : Window
     {
         if (_list is null) return;
         var selected = (_list.SelectedItem as FrameworkElement)?.Tag as SavedSignature;
-        _signatures = SignatureStore.LoadAll();
+        _signatures = SignatureStore.LoadAll(out int unreadable);
+        _unreadable.Text = L.F($"Firmas guardadas que no se pudieron leer: {unreadable}. No se borraron.");
+        _unreadable.Visibility = unreadable > 0 ? Visibility.Visible : Visibility.Collapsed;
         var brush = new SolidColorBrush(Color.FromRgb((byte)(Rgb >> 16), (byte)(Rgb >> 8), (byte)Rgb));
         _list.Items.Clear();
         foreach (var s in _signatures)

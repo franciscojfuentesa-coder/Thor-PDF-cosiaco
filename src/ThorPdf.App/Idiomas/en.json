@@ -2419,5 +2419,14 @@
  "Esas páginas se copiaron de un documento con restricciones y solo se pueden pegar en ese mismo documento. Si ya está en él, cópielas otra vez.": "Those pages were copied from a restricted document and can only be pasted into that same document. If you are already in it, copy them again.",
  "La contraseña y las restricciones que puso el autor.": "The password and the restrictions set by the author.",
  "No se pudo conservar la protección del original, así que no se creó la copia.": "The original’s protection could not be kept, so the copy was not created.",
- "No se pudo comprobar que lo ocultado haya desaparecido, así que no se guardó. El original no cambió.": "It could not be confirmed that the redacted content is gone, so nothing was saved. The original did not change."
+ "No se pudo comprobar que lo ocultado haya desaparecido, así que no se guardó. El original no cambió.": "It could not be confirmed that the redacted content is gone, so nothing was saved. The original did not change.",
+ "¿Quiere que THOR recuerde los PDF que abre? La lista queda solo en este equipo. Mientras no conteste, no se anota ninguno.": "Do you want THOR to remember the PDFs you open? The list stays on this computer only. Until you answer, none are recorded.",
+ "No se pudo leer su lista de archivos recientes. Por privacidad, THOR no está anotando los PDF que abre. ¿Quiere que vuelva a recordarlos?": "Your list of recent files could not be read. For your privacy, THOR is not recording the PDFs you open. Do you want it to remember them again?",
+ "No se pudo abrir su lista de archivos recientes: puede que otro programa la esté usando. Hasta que cierre THOR no se anotará ningún PDF, y la lista queda como estaba.": "Your list of recent files could not be opened: another program may be using it. No PDF will be recorded until you close THOR, and the list stays as it was.",
+ "No se pudo borrar la lista del disco. Inténtelo otra vez en un momento.": "The list could not be deleted from the disk. Try again in a moment.",
+ "No se pudo guardar su elección, así que THOR sigue sin anotar los PDF que abre.\n\nRevise que el disco tenga espacio e inténtelo otra vez.": "Your choice could not be saved, so THOR is still not recording the PDFs you open.\n\nCheck that the disk has free space and try again.",
+ "THOR no anotará ningún PDF hasta que lo cierre, pero su elección no se pudo guardar en el disco.\n\nRevise que tenga espacio y elija «No recordar» otra vez.": "THOR will not record any PDF until you close it, but your choice could not be saved to the disk.\n\nCheck that it has free space and choose “Don’t remember” again.",
+ "Firmas guardadas que no se pudieron leer: {0}. No se borraron.": "Saved signatures that could not be read: {0}. They were not deleted.",
+ "Recordar": "Remember",
+ "No recordar": "Don’t remember"
 }

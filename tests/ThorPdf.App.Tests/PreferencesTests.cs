@@ -23,6 +23,7 @@ public sealed class PreferencesTests : IDisposable
         Preferences.FilePath = _previous;
         Preferences.Reset();
         File.Delete(_path);
+        File.Delete(Path.ChangeExtension(_path, ".ilegible.json"));
     }
 
     [Fact]

@@ -32,6 +32,7 @@ public sealed class AccessibilityTests : IDisposable
         RecentFiles.FilePath = Path.Combine(_dir, "recientes.json");
         Preferences.Reset();
         RecentFiles.Reset();
+        RecentFiles.SetEnabled(true); // como quien ya eligió recordar
         Preferences.Language = AppLanguage.Spanish; // no el del Windows donde se prueba
     }
 

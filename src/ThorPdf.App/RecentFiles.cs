@@ -1,82 +1,64 @@
 using System.Globalization;
 using System.IO;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using ThorPdf.Core.Reading;
+using ThorPdf.Core.Storage;
 
 namespace ThorPdf.App;
 
 /// <summary>
 /// Lista de archivos abiertos recientemente. Se guarda solo en este equipo (%LOCALAPPDATA%\ThorPdf\recientes.json):
 /// la ruta, la fecha de apertura y por dónde iba la lectura de cada PDF, sin miniaturas ni contenido. Se muestran <see cref="Shown"/> (Preferencias) y se
-/// recuerdan <see cref="Remembered"/>: al quitar uno, sube el siguiente. «Quitar» lo borra del registro; «No recordar»
-/// borra la lista y deja de anotar.
+/// recuerdan <see cref="RecentStore.Capacity"/>: al quitar uno, sube el siguiente. «Quitar» lo borra del registro; «No recordar»
+/// borra la lista y deja de anotar. Cuándo se anota lo decide <see cref="RecentStore"/>.
 /// </summary>
 internal static class RecentFiles
 {
     public static int Shown => Preferences.RecentCount;
-    public const int Remembered = 20;
 
     private static readonly object Gate = new();
-    private static Data? _data;
+    private static RecentStore? _store;
+    private static string _path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ThorPdf", "recientes.json");
 
-    public static string FilePath { get; set; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ThorPdf", "recientes.json");
+    public static string FilePath
+    {
+        get => _path;
+        set
+        {
+            lock (Gate) (_path, _store) = (value, null);
+        }
+    }
 
     public static event Action? Changed;
 
     /// <summary>Cambió cuántos se muestran: la pantalla de inicio se actualiza.</summary>
     public static void NotifyChanged() => Changed?.Invoke();
 
-    public static bool Enabled
+    public static RecentState State
     {
-        get { lock (Gate) return Load().Enabled; }
+        get { lock (Gate) return Store.State; }
     }
 
+    public static bool Enabled => State == RecentState.Remembering;
+
     /// <summary>Los más recientes primero, como máximo <see cref="Shown"/>.</summary>
-    public static IReadOnlyList<RecentEntry> Items
-    {
-        get
-        {
-            lock (Gate)
-            {
-                var data = Load();
-                return data.Enabled ? data.Items.Take(Shown).Select(i => new RecentEntry(i.Path, i.Opened)).ToList() : [];
-            }
-        }
-    }
+    public static IReadOnlyList<RecentEntry> Items => [.. All.Take(Shown)];
 
     /// <summary>Todos los que se recuerdan, para buscar entre ellos (también los que no se muestran).</summary>
     public static IReadOnlyList<RecentEntry> All
     {
-        get
-        {
-            lock (Gate)
-            {
-                var data = Load();
-                return data.Enabled ? data.Items.Select(i => new RecentEntry(i.Path, i.Opened)).ToList() : [];
-            }
-        }
+        get { lock (Gate) return [.. Store.Items.Select(i => new RecentEntry(i.Path, i.Opened))]; }
     }
+
+    private static RecentStore Store => _store ??= new RecentStore(_path, Preferences.RememberChoice).Load();
 
     public static void Add(string path)
     {
         lock (Gate)
         {
-            var data = Load();
-            if (!data.Enabled) return;
-            var item = Find(data, path) ?? new Item(); // conserva por dónde iba la lectura
-            data.Items.Remove(item);
-            item.Path = path;
-            item.Opened = DateTime.Now;
-            data.Items.Insert(0, item);
-            if (data.Items.Count > Remembered) data.Items.RemoveRange(Remembered, data.Items.Count - Remembered);
-            Save(data);
+            if (!Store.Add(path, DateTime.Now)) return;
         }
         Changed?.Invoke();
     }
-
-    private static Item? Find(Data data, string path) => data.Items.Find(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Por dónde iba la lectura de ese archivo. Null si no se sabe o si el archivo cambió desde entonces: en otro contenido, la misma
@@ -86,8 +68,7 @@ internal static class RecentFiles
     {
         lock (Gate)
         {
-            var data = Load();
-            return data.Enabled && Find(data, path) is { Place: { } place } item && item.Length == now.Length && item.Written == now.Written ? place : null;
+            return Enabled && Store.Find(path) is { Place: { } place } item && item.Length == now.Length && item.Written == now.Written ? place : null;
         }
     }
 
@@ -96,16 +77,15 @@ internal static class RecentFiles
     {
         lock (Gate)
         {
-            var data = Load();
-            if (!data.Enabled) return;
+            if (!Enabled) return;
             bool changed = false;
             foreach (var (path, place, stamp) in places)
             {
-                if (Find(data, path) is not { } item) continue;
+                if (Store.Find(path) is not { } item) continue;
                 (item.Place, item.Length, item.Written) = (place, stamp.Length, stamp.Written);
                 changed = true;
             }
-            if (changed) Save(data);
+            if (changed) Store.Save();
         }
     }
 
@@ -113,109 +93,35 @@ internal static class RecentFiles
     {
         lock (Gate)
         {
-            var data = Load();
-            if (data.Items.RemoveAll(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase)) == 0) return;
-            Save(data);
+            if (!Store.Remove(path)) return;
         }
         Changed?.Invoke();
     }
 
-    public static void Clear()
+    /// <summary>False si la lista no se pudo borrar del disco.</summary>
+    public static bool Clear()
     {
-        lock (Gate)
-        {
-            var data = Load();
-            data.Items.Clear();
-            Save(data);
-        }
+        bool cleared;
+        lock (Gate) cleared = Store.Clear();
         Changed?.Invoke();
+        return cleared;
     }
 
-    /// <summary>Desactivar borra también lo anotado: no queda rastro de los archivos abiertos.</summary>
-    public static void SetEnabled(bool enabled)
+    /// <summary>Desactivar borra también lo anotado: no queda rastro de los archivos abiertos. False si la elección no se pudo guardar.</summary>
+    public static bool SetEnabled(bool enabled)
     {
-        lock (Gate)
-        {
-            var data = Load();
-            data.Enabled = enabled;
-            if (!enabled) data.Items.Clear();
-            Save(data);
-        }
+        bool saved;
+        lock (Gate) saved = Store.SetEnabled(enabled);
         Changed?.Invoke();
+        return saved;
     }
 
     /// <summary>Vuelve a leer el archivo (pruebas o cambios desde otra ventana).</summary>
     internal static void Reset()
     {
-        lock (Gate) _data = null;
-    }
-
-    private static Data Load()
-    {
-        if (_data is not null) return _data;
-        try
-        {
-            if (File.Exists(FilePath))
-            {
-                var info = new FileInfo(FilePath);
-                if (info.Length <= 256 * 1024)
-                {
-                    var loaded = JsonSerializer.Deserialize(File.ReadAllText(FilePath), RecentJson.Default.Data);
-                    if (loaded is not null)
-                    {
-                        // Solo rutas absolutas y bien formadas; lo demás se descarta.
-                        loaded.Items = loaded.Items
-                            .Where(i => !string.IsNullOrWhiteSpace(i.Path) && i.Path.Length < 32_767 && Path.IsPathFullyQualified(i.Path))
-                            .DistinctBy(i => i.Path, StringComparer.OrdinalIgnoreCase)
-                            .Take(Remembered).ToList();
-                        return _data = loaded;
-                    }
-                }
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
-        {
-            // Un archivo dañado no impide usar THOR: se empieza con la lista vacía.
-        }
-        return _data = new Data();
-    }
-
-    private static void Save(Data data)
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            string temp = FilePath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(data, RecentJson.Default.Data));
-            File.Move(temp, FilePath, overwrite: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Sin permiso para escribir: la lista sigue en memoria durante esta sesión.
-        }
-    }
-
-    internal sealed class Data
-    {
-        public bool Enabled { get; set; } = true;
-        public List<Item> Items { get; set; } = [];
-    }
-
-    internal sealed class Item
-    {
-        public string Path { get; set; } = "";
-        public DateTime Opened { get; set; }
-
-        /// <summary>Por dónde iba la lectura, y cómo era el archivo entonces.</summary>
-        public ReadingPlace? Place { get; set; }
-        public long Length { get; set; }
-        public DateTime Written { get; set; }
+        lock (Gate) _store = null;
     }
 }
-
-[JsonSerializable(typeof(RecentFiles.Data))]
-[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-internal sealed partial class RecentJson : JsonSerializerContext;
 
 /// <summary>Un archivo reciente tal como se muestra en la pantalla de inicio.</summary>
 internal sealed class RecentEntry(string path, DateTime opened) : System.ComponentModel.INotifyPropertyChanged
