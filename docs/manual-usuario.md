@@ -273,8 +273,9 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
 - **Firma digital:** los comentarios se agregan detrás de lo firmado, sin tocarlo; quien verifique la firma verá que hubo cambios después. Si
   guardar fuera a invalidarla, THOR pregunta antes. Limpiar, ocultar, proteger o editar texto sí la invalidan.
 - **PDF con restricciones:** si su autor no permite imprimir, copiar, rellenar, comentar, modificar o reorganizar, THOR lo respeta y avisa. Leer, buscar y traducir en pantalla se puede siempre.
-  Con cualquiera de ellas tampoco se puede extraer, combinar, organizar, comprimir ni limpiar, porque la copia saldría sin restricciones. Si tiene la contraseña de permisos, use antes
-  Proteger › Quitar contraseña y trabaje con esa copia. En Propiedades se ve qué está permitido.
+  Cada herramienta depende solo de su permiso: extraer, organizar, dividir y combinar, del de reorganizar; comprimir y limpiar, del de modificar. La copia conserva la misma contraseña y las mismas
+  restricciones. Agregar sus páginas a otro documento, u ocultar información, necesita la contraseña de permisos: use antes Proteger › Quitar contraseña y trabaje con esa copia. En Propiedades se ve qué está
+  permitido.
 - **Guardar una copia** conserva contraseña, permisos, formulario y adjuntos. Extraer, dividir o combinar páginas crea un documento nuevo, y THOR
   avisa antes lo que ese documento perdería: adjuntos, formulario, capas ocultas, enlaces internos o marcadores. También en Procesar varios archivos.
 

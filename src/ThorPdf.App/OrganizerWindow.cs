@@ -25,6 +25,9 @@ internal sealed record OrganizerActions(
     /// <summary>Preguntas de esta ventana (las pruebas las reemplazan).</summary>
     public Func<Window, OrganizerItem, bool, BlankPageChoice?> AskBlank { get; init; } = BlankPageDialog.Ask;
     public Func<Window, IReadOnlyList<OrganizerItem>, PageShape?[]?> AskShape { get; init; } = PageShapeDialog.Ask;
+
+    /// <summary>Si el autor deja recortar o cambiar el tamaño de las páginas; si no, ya lo explicó.</summary>
+    public Func<Window, bool> MayShape { get; init; } = _ => true;
 }
 
 /// <summary>
@@ -448,7 +451,7 @@ public sealed class OrganizerWindow : Window
             _status.Text = L.T("Elija primero las páginas que quiere recortar o cambiar de tamaño.");
             return;
         }
-        if (_actions.AskShape(this, sel) is not { } shapes) return;
+        if (!_actions.MayShape(this) || _actions.AskShape(this, sel) is not { } shapes) return;
         Snapshot();
         for (int i = 0; i < sel.Count; i++) sel[i].Shape = shapes[i];
         UpdateStatus();

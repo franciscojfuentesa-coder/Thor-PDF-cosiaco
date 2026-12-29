@@ -1266,7 +1266,8 @@ public partial class MainWindow : Window
 
     private bool _organizing;
 
-    private DocumentViewModel? OrganizableDocument()
+    /// <param name="modify">La operación cambia el contenido (comprimir, limpiar) y no el orden de las páginas: cada una depende de su propio permiso.</param>
+    private DocumentViewModel? OrganizableDocument(bool modify = false)
     {
         if (_organizing)
         {
@@ -1278,9 +1279,10 @@ public partial class MainWindow : Window
             MessageBox.Show(this, L.T("Abra primero un documento PDF."), L.T("Organizar páginas"), MessageBoxButton.OK, MessageBoxImage.Information);
             return null;
         }
-        if (!doc.HasFullAccess)
+        if (modify ? !doc.CanModify : !doc.CanAssemble)
         {
-            ShowNewDocumentRestricted(this, doc.Title);
+            if (modify) ShowModifyRestricted(this, doc.Title);
+            else ShowAssemblyRestricted(this, doc.Title);
             return null;
         }
         return doc;
@@ -2001,15 +2003,17 @@ public partial class MainWindow : Window
     /// <summary>Recibe el nombre del documento restringido en vez de mostrar el aviso (solo en las pruebas).</summary>
     internal static Action<string>? Restricted { get; set; }
 
-    /// <summary>Girar o reordenar dentro del mismo documento, que conserva su protección.</summary>
+    /// <summary>Girar, organizar, extraer, dividir o combinar.</summary>
     private static void ShowAssemblyRestricted(Window owner, string name) =>
         TellRestricted(owner, name, L.F($"El autor de «{name}» no permite girar ni reorganizar sus páginas.\n\nSi tiene la contraseña de permisos, guarde una copia sin protección (Proteger → Quitar contraseña) y trabaje con esa copia."));
 
-    /// <summary>
-    /// Organizar, extraer, dividir, combinar, comprimir o limpiar entrega un documento nuevo, sin contraseña: con cualquier restricción puesta, sería una forma de quitarla.
-    /// </summary>
-    private static void ShowNewDocumentRestricted(Window owner, string name) =>
-        TellRestricted(owner, name, L.F($"«{name}» tiene restricciones que puso su autor. Un documento nuevo hecho a partir de él (organizar, extraer, dividir, combinar, comprimir o limpiar) saldría sin ellas, por eso no se puede crear.\n\nSi tiene la contraseña de permisos, guarde una copia sin protección (Proteger → Quitar contraseña) y trabaje con esa copia."));
+    /// <summary>Comprimir, limpiar, recortar o cambiar el tamaño de la hoja.</summary>
+    private static void ShowModifyRestricted(Window owner, string name) =>
+        TellRestricted(owner, name, L.F($"El autor de «{name}» no permite modificarlo: no se puede comprimir, limpiar ni recortar.\n\nSi tiene la contraseña de permisos, guarde una copia sin protección (Proteger → Quitar contraseña) y trabaje con esa copia."));
+
+    /// <summary>Un PDF admite una sola protección: las páginas de uno restringido perderían las suyas dentro de otro.</summary>
+    private static void ShowSourceRestricted(Window owner, string name) =>
+        TellRestricted(owner, name, L.F($"«{name}» tiene restricciones que puso su autor, y un PDF admite una sola protección: dentro de otro documento, sus páginas quedarían sin ellas. Por eso no se pueden agregar.\n\nSi tiene la contraseña de permisos, guarde una copia sin protección (Proteger → Quitar contraseña) y use esa copia."));
 
     private static void TellRestricted(Window owner, string name, string why)
     {
@@ -2097,8 +2101,8 @@ public partial class MainWindow : Window
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
-            StatusText.Text = L.T("Uno de los documentos tiene restricciones de su autor: no se guardó nada.");
-            ShowNewDocumentRestricted(owner, doc.Title);
+            StatusText.Text = L.T("El autor del documento no permite ese cambio: no se guardó nada.");
+            TellRestricted(owner, doc.Title, ex.Message); // el motor dice qué permiso falta
             return false;
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
@@ -2200,7 +2204,7 @@ public partial class MainWindow : Window
                 }
                 catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
                 {
-                    ShowNewDocumentRestricted(owner, info.Name);
+                    ShowSourceRestricted(owner, info.Name);
                     return null;
                 }
             }
@@ -3266,13 +3270,13 @@ public partial class MainWindow : Window
 
     private async void Sanitize_Click(object sender, RoutedEventArgs e)
     {
-        if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
+        if (OrganizableDocument(modify: true) is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         _organizing = true;
         try
         {
             var report = await WorkAsync(L.T("Limpiar"), L.T("buscando datos ocultos…"), (_, _) => client.InspectHiddenAsync(CancellationToken.None), canCancel: false);
             StatusText.Text = L.T("Listo.");
-            if (SanitizeDialog.Ask(this, doc.Title, report) is not { } options) return;
+            if (SanitizeDialog.Ask(this, doc.Title, report, doc.CanAnnotate, doc.CanFillForms) is not { } options) return;
             if (AskTarget(doc, L.T(" - limpio"), L.T("Guardar el documento limpio como")) is not { } target) return;
             var result = await WorkAsync(L.T("Limpiar"), L.T("limpiando y verificando el resultado…"), async (_, _) =>
             {
@@ -3286,7 +3290,7 @@ public partial class MainWindow : Window
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
-            ShowNewDocumentRestricted(this, doc.Title);
+            TellRestricted(this, doc.Title, ex.Message);
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {

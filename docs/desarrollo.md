@@ -41,7 +41,8 @@ temporal (`App/SafeFile`), el motor lo relee y lo compara (`PdfEngine.Verify`), 
 Lo que PDFium agrega sin que haya cambiado se quita (`Core/Pdf/IncrementalTrim`); ante la duda, queda. Un cambio nuevo del motor debe anotar su página en `_changedPages`, o solo lo cubrirá la huella SHA-256 (`Seal`). Todo PDF que el motor entregue sale por `SendPdfAsync`, que la anota. Pasos posteriores a PDFium, en `Core/Pdf`: `XrefStreams`, `PdfAppendix`, `ReplyLinks`.
 
 **Permisos.** Los de un PDF protegido se comprueban en `PdfEngine.Permissions`, en cada operación; la ventana solo avisa antes. Una operación nueva del motor lleva su `Require…Allowed` y su línea
-en `PermissionTests.Operations`. Lo que entregue un documento sin protección exige `RequireNewDocumentAllowed` ([detalle](restricciones.md)).
+en `PermissionTests.Operations`. Lo que entregue un documento nuevo lo pasa por `WithSameProtection` y lo anuncia con `ExpectSameProtection`; va también en `PermissionTests.Copies`
+([detalle](restricciones.md)).
 
 **Memoria.** `EngineMemoryPolicy` decide qué motores descansan o se reinician; `RenderCache` es una caché única con tope según la RAM. Una pestaña sin
 cambios pierde su motor y lo recupera al volver.
@@ -91,6 +92,9 @@ fallar la compilación, salvo los mensajes del motor, que se agregan a mano. Los
 - Un MSIX lleva su propio número, que no es la versión visible: sale de `packaging/msix/versiones-store.json`. Versión nueva sin su línea ahí: la compilación se detiene al comienzo.
 
 **qpdf**
+- PDFium carga el documento **entero** en memoria al escribirlo completo (`FPDF_NO_INCREMENTAL`) y al rehacer una página (`FPDFPage_GenerateContent`), y guarda las fotos de cada página que abre hasta que se
+  cierra el documento. Con 420 MB abiertos desde la memoria, ocultar no cabía en los 2 GiB. Ahora la página la reemplaza qpdf, los campos se fijan por partes en el mismo búfer (`AppendInPlace`) y la
+  comprobación reabre la copia cada cierto tiempo. En el peor caso medido (todo leído y un campo en cada página) usa cerca de 1,9 GB.
 - `qpdf_write` arma el archivo entero en su memoria y lo duplica al crecer: con 300 MB superaba los 2 GiB del motor (`std::bad_alloc`). Se escribe con `WriteWithQpdf`, que lo recibe por partes. Las copias intermedias van en `NativeBuffer` y se sueltan apenas sobran.
 
 **WPF**

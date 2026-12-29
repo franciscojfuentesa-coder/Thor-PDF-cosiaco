@@ -432,7 +432,10 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     /// <summary>El autor permite girar y reorganizar las páginas dentro del mismo documento.</summary>
     public bool CanAssemble { get; private set; } = true;
 
-    /// <summary>Sin ninguna restricción: solo así se puede crear con sus páginas un documento nuevo, que saldría sin protección.</summary>
+    /// <summary>El autor permite cambiar el contenido: comprimir y limpiar.</summary>
+    public bool CanModify { get; private set; } = true;
+
+    /// <summary>Sin ninguna restricción: hace falta para usar sus páginas dentro de otro documento, donde se perderían las que puso el autor.</summary>
     public bool HasFullAccess { get; private set; } = true;
 
     /// <summary>El autor permite añadir comentarios.</summary>
@@ -917,6 +920,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private void ApplyInfo(DocumentInfo info)
     {
         CanAssemble = info.CanAssemble;
+        CanModify = info.CanModify;
         HasFullAccess = info.HasFullAccess;
         CanAnnotate = info.CanAnnotate;
         CanCopy = info.CanCopy;

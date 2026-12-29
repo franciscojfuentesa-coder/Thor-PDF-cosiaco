@@ -27,7 +27,7 @@ public partial class MainWindow
 
     internal async Task CompressAsync()
     {
-        if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
+        if (OrganizableDocument(modify: true) is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         if (!await AcceptPlainResultAsync(doc, this, AllPages(doc))) return;
         CompressChoice? choice = null;
         do
@@ -99,7 +99,7 @@ public partial class MainWindow
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
-            ShowNewDocumentRestricted(this, doc.Title);
+            ShowModifyRestricted(this, doc.Title);
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {

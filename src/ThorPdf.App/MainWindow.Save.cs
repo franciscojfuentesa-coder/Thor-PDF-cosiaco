@@ -264,8 +264,8 @@ public partial class MainWindow
                 _organizing = organizing;
             }
         }
-        string text = PlainResultText(doc.IsEncrypted || _sources.Any(s => s.IsEncrypted), doc.IsSigned || _sources.Any(s => s.IsSigned),
-            doc.FormKind != FormKind.None || _sources.Any(s => s.HasForm), _sources.Count > 0, WithPastedLosses(losses, pages));
+        string text = PlainResultText((doc is { IsEncrypted: true, HasFullAccess: true }) || _sources.Any(s => s.IsEncrypted), doc.IsSigned || _sources.Any(s => s.IsSigned),
+            doc.FormKind != FormKind.None || _sources.Any(s => s.HasForm), _sources.Count > 0, WithPastedLosses(losses, pages), restricted: !doc.HasFullAccess);
         return text.Length == 0 || (AskPlainResult?.Invoke(text) ?? MessageBox.Show(owner, text, L.T("Crear un documento nuevo"),
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
     }
@@ -275,11 +275,13 @@ public partial class MainWindow
 
     /// <summary>Qué no conservará un documento armado con páginas de otros. Vacío si no se pierde nada.</summary>
     /// <param name="counted">Dice cuántos adjuntos y enlaces. Al procesar varios archivos no, para preguntar una sola vez por lo mismo.</param>
-    internal static string PlainResultText(bool encrypted, bool signed, bool form, bool several, DocumentLosses? losses = null, bool counted = true)
+    /// <param name="restricted">El documento tiene restricciones: el nuevo lleva su misma protección, y lo que se pierde es la contraseña de los otros.</param>
+    internal static string PlainResultText(bool encrypted, bool signed, bool form, bool several, DocumentLosses? losses = null, bool counted = true, bool restricted = false)
     {
         losses ??= new DocumentLosses();
         var lost = new List<string>();
-        if (encrypted) lost.Add(L.T("• La contraseña y las restricciones de permisos: el documento nuevo se abrirá sin ellas."));
+        if (encrypted && restricted) lost.Add(L.T("• La contraseña de los archivos agregados: el documento nuevo tendrá la protección de este."));
+        else if (encrypted) lost.Add(L.T("• La contraseña y las restricciones de permisos: el documento nuevo se abrirá sin ellas."));
         if (signed) lost.Add(L.T("• La firma digital."));
         if (form) lost.Add(L.T("• El formulario: sus datos se verán, pero no se podrán rellenar."));
         if (losses.HiddenLayers) lost.Add(L.T("• Las capas ocultas: lo que hoy no se ve en ellas quedará a la vista de todos."));

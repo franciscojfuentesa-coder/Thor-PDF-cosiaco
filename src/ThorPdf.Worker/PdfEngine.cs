@@ -24,7 +24,7 @@ internal sealed partial class PdfEngine : IDisposable
     private IntPtr _document;
     private int _pageCount;
 
-    /// <summary>Hizo falta una contraseña para abrirlo (la contraseña no se conserva).</summary>
+    /// <summary>Hizo falta una contraseña para abrirlo. Solo se conserva si está restringido: ver <see cref="_password"/>.</summary>
     private bool _openedWithPassword;
 
     public PdfEngine() => FPDF_InitLibrary();
@@ -37,12 +37,13 @@ internal sealed partial class PdfEngine : IDisposable
         (_buffer, _document) = Load(request);
         _bufferLength = (nuint)request.Data.Length;
         _openedWithPassword = request.Password is not null;
-        return AfterOpen();
+        return AfterOpen(request.Password);
     }
 
-    private DocumentInfo AfterOpen()
+    private DocumentInfo AfterOpen(string? password)
     {
         _ownerUnlocked = false;
+        RememberPassword(password);
 
         int count = FPDF_GetPageCount(_document);
         if (count <= 0 || count > Limits.MaxPages)
@@ -822,7 +823,7 @@ internal sealed partial class PdfEngine : IDisposable
             if (s_file != file) file.Dispose();
             throw;
         }
-        return AfterOpen();
+        return AfterOpen(request.Password);
     }
 
     [UnmanagedCallersOnly]
@@ -861,11 +862,13 @@ internal sealed partial class PdfEngine : IDisposable
         s_file = null;
     }
 
-    private static (IntPtr Buffer, IntPtr Document) Load(OpenDocumentRequest request)
+    private static (IntPtr Buffer, IntPtr Document) Load(OpenDocumentRequest request, byte[]? password = null)
     {
         IntPtr buffer = Marshal.AllocHGlobal(request.Data.Length);
         Marshal.Copy(request.Data, 0, buffer, request.Data.Length);
-        IntPtr document = LoadWithPassword(buffer, (nuint)request.Data.Length, request.Password);
+        IntPtr document = password is null
+            ? LoadWithPassword(buffer, (nuint)request.Data.Length, request.Password)
+            : FPDF_LoadMemDocument64(buffer, (nuint)request.Data.Length, password);
         if (document != IntPtr.Zero) return (buffer, document);
 
         var error = LoadError();
@@ -885,7 +888,8 @@ internal sealed partial class PdfEngine : IDisposable
         {
             throw new EngineException(WorkerErrorCode.InvalidRequest, $"No se pueden combinar más de {Limits.MaxSources} documentos a la vez.");
         }
-        var (buffer, document) = Load(request);
+        bool own = IsOwnProtectedCopy(request.Data);
+        var (buffer, document) = Load(request, own ? _password : null);
         int count = FPDF_GetPageCount(document);
         if (count <= 0 || count > Limits.MaxPages)
         {
@@ -896,7 +900,7 @@ internal sealed partial class PdfEngine : IDisposable
         _sources.Add((buffer, document, count));
         try
         {
-            RequireNewDocumentAllowed(document);
+            if (!own) RequireSourceAllowed(document);
         }
         catch
         {
@@ -930,7 +934,9 @@ internal sealed partial class PdfEngine : IDisposable
         // (por ejemplo, al guardar) permite reintentar sin volver a cargarlos.
         {
             RequireDocument();
-            RequireNewDocumentAllowed();
+            RequireAssemblyAllowed();
+            if (request.Pages.Any(p => !p.IsBlank && p.Shape is { } s && (s.Crops || s.Resizes))) RequireModifyAllowed(); // recortar o agrandar cambia la página
+            PrepareProtection();
             PurgeAnnotations();
             OwnObjects();
             RequirePicks(request.Pages);
@@ -961,9 +967,9 @@ internal sealed partial class PdfEngine : IDisposable
                 FPDF_CloseDocument(dest); // antes de agregar el índice: lo importado ya no hace falta en memoria
                 dest = IntPtr.Zero;
                 if (scaled.Count > 0) (buffer, length) = ScaleAnnotationPoints(buffer, length, scaled);
-                var result = WithOutlineAndInfoNative(buffer, length, pages);
+                var result = WithSameProtection(WithOutlineAndInfoNative(buffer, length, pages), pages.Length);
                 if (!request.KeepSources) ReleaseSources();
-                ExpectCopy(pages.Length);
+                ExpectSameProtection(pages.Length);
                 return result;
             }
             finally
@@ -1119,6 +1125,9 @@ internal sealed partial class PdfEngine : IDisposable
     private static long s_nativeCapacity;
     private static bool s_nativeFailed;
 
+    // Al agregar en el mismo búfer del que PDFium está leyendo: lo que ya está en él no se vuelve a escribir, y no se puede agrandar.
+    private static long s_nativeKept;
+
     /// <summary>Espacio que se pide de una vez para una copia: agrandarlo después exige tener el viejo y el nuevo a la vez.</summary>
     private static long RoomFor(nuint length) => (long)length + Math.Max(8L * 1024 * 1024, (long)length / 10);
 
@@ -1127,7 +1136,7 @@ internal sealed partial class PdfEngine : IDisposable
         s_saveLimit = limit;
         long capacity = Math.Clamp(capacityHint, 1024 * 1024, Limits.MaxDocumentBytes);
         s_nativeTarget = Marshal.AllocHGlobal((nint)capacity);
-        s_nativeLength = 0;
+        s_nativeLength = s_nativeKept = 0;
         s_nativeCapacity = capacity;
         s_nativeFailed = s_saveOverflow = false;
     }
@@ -1170,6 +1179,7 @@ internal sealed partial class PdfEngine : IDisposable
         if (needed > s_saveLimit) { s_nativeFailed = s_saveOverflow = true; return false; }
         if (needed > s_nativeCapacity)
         {
+            if (s_nativeKept > 0) { s_nativeFailed = true; return false; }
             long grown = Math.Min(Limits.MaxDocumentBytes, Math.Max(needed, s_nativeCapacity + s_nativeCapacity / 8));
             try
             {
@@ -1182,7 +1192,8 @@ internal sealed partial class PdfEngine : IDisposable
             }
             s_nativeCapacity = grown;
         }
-        Buffer.MemoryCopy(data, (byte*)s_nativeTarget + s_nativeLength, s_nativeCapacity - s_nativeLength, size);
+        long skip = Math.Clamp(s_nativeKept - s_nativeLength, 0, size), at = s_nativeLength + skip;
+        Buffer.MemoryCopy((byte*)data + skip, (byte*)s_nativeTarget + at, s_nativeCapacity - at, size - skip);
         s_nativeLength = needed;
         return true;
     }
@@ -1259,6 +1270,7 @@ internal sealed partial class PdfEngine : IDisposable
             Marshal.FreeHGlobal(_buffer);
             _buffer = IntPtr.Zero;
         }
+        ForgetPassword();
         CloseFileSource(); // después de cerrar el documento: PDFium lee del archivo hasta el final
         _bufferLength = 0;
         _ownerUnlocked = false;

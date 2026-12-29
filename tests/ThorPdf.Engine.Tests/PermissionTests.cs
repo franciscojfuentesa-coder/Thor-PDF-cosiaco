@@ -1,4 +1,5 @@
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Pages;
 using ThorPdf.Worker;
 using Xunit;
 
@@ -16,7 +17,7 @@ public class PermissionTests
     public enum Right
     {
         None = 0, Print = 1, Copy = 2, Fill = 4, Annotate = 8, Modify = 16, Assemble = 32,
-        /// <summary>Lo que entrega un documento sin las restricciones del original: hace falta poder todo.</summary>
+        /// <summary>Lo que cambia o quita la protección, u oculta información: hace falta poder todo.</summary>
         All = 63,
         /// <summary>THOR no edita el contenido de ningún PDF protegido, tampoco con todo permitido: hay que quitar antes la protección.</summary>
         Unprotected = 64,
@@ -36,6 +37,11 @@ public class PermissionTests
         MiniPdf.Stream("", "BT /F1 18 Tf 72 700 Td (Segunda hoja) Tj ET"),
     ]);
 
+    private static byte[] Another() => MiniPdf.Build(
+    [
+        MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"), MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"), MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] >>"),
+    ]);
+
     private static byte[] Pixel()
     {
         using var packed = new MemoryStream();
@@ -45,9 +51,29 @@ public class PermissionTests
 
     private static void Some(string text) => Assert.NotEmpty(text); // sin permiso puede fallar o entregar vacío: ninguna de las dos es copiar
 
+    /// <summary>Las operaciones que entregan un documento nuevo. Cada una depende de su permiso, y la copia lleva la protección del original.</summary>
+    internal static readonly (string Name, Right Needs, Func<PdfEngine, byte[]> Make)[] Copies =
+    [
+        ("extraer páginas a un documento nuevo", Right.Assemble, e => e.BuildDocument(new BuildDocumentRequest([new(0, 0, 0)]))),
+        ("reordenar en un documento nuevo", Right.Assemble, e => e.BuildDocument(new BuildDocumentRequest([new(0, 1, 0), new(0, 0, 0)]))),
+        ("combinar con otro documento", Right.Assemble, e =>
+        {
+            var other = e.LoadSource(new OpenDocumentRequest(Another(), null));
+            return e.BuildDocument(new BuildDocumentRequest([new(0, 0, 0), new(other.SourceId, 0, 0), PagePick.Blank(300, 400)]));
+        }),
+        ("recortar páginas", Right.Assemble | Right.Modify, e => e.BuildDocument(new BuildDocumentRequest([new(0, 0, 0, new PageShape(0.1f, 0.1f, 0.1f, 0.1f))]))),
+        ("comprimir", Right.Modify, e => e.Compress(new CompressRequest(150, 75)).Pdf),
+        ("limpiar datos ocultos", Right.Modify, e => e.Sanitize(new SanitizeRequest(false, true)).Pdf.ToArray()),
+        ("limpiar y quitar los comentarios", Right.Modify | Right.Annotate, e => e.Sanitize(new SanitizeRequest(true, true)).Pdf.ToArray()),
+        ("limpiar y fijar el formulario", Right.Modify | Right.Annotate, e => e.Sanitize(new SanitizeRequest(false, true, FormCleanup.Flatten)).Pdf.ToArray()),
+        ("limpiar y quitar las capas ocultas", Right.Modify | Right.Annotate, e => e.Sanitize(new SanitizeRequest(false, true, RasterizeLayerPages: true)).Pdf.ToArray()),
+        ("limpiar y vaciar el formulario", Right.Modify | Right.Fill, e => e.Sanitize(new SanitizeRequest(false, true, FormCleanup.ClearValues)).Pdf.ToArray()),
+    ];
+
     /// <summary>Todo lo que el motor hace y que alguna restricción debe impedir.</summary>
     internal static readonly (string Name, Right Needs, Action<PdfEngine> Run)[] Operations =
     [
+        .. Copies.Select(c => (c.Name, c.Needs, (Action<PdfEngine>)(e => c.Make(e)))),
         ("copiar el texto de la página", Right.Copy, e => Some(e.ExtractText(new ExtractTextRequest(0)).Text)),
         ("copiar el texto seleccionado", Right.Copy, e => Some(e.SelectText(new SelectTextRequest(0, 0.01f, 0.01f, 0.99f, 0.99f)).Text)),
         ("leer la página para convertirla", Right.Copy, e => e.GetPageContent(new ExtractTextRequest(0))),
@@ -56,10 +82,6 @@ public class PermissionTests
         ("copiar una imagen", Right.Copy, e => e.GetImageContent(0, e.GetImages(0)[0])),
         ("guardar un documento sin protección", Right.All, e => e.RemoveProtection()),
         ("cambiar la protección", Right.All, e => e.Protect(new ProtectRequest("", "otra", true, true, true, true, true, true))),
-        ("extraer páginas a un documento nuevo", Right.All, e => e.BuildDocument(new BuildDocumentRequest([new(0, 0, 0)]))),
-        ("reordenar en un documento nuevo", Right.All, e => e.BuildDocument(new BuildDocumentRequest([new(0, 1, 0), new(0, 0, 0)]))),
-        ("comprimir", Right.All, e => e.Compress(new CompressRequest(150, 75))),
-        ("limpiar datos ocultos", Right.All, e => e.Sanitize(new SanitizeRequest(false, true))),
         ("ocultar información", Right.All, e => e.Redact(new RedactRequest([new(0, 0.05f, 0.12f, 0.95f, 0.18f)]))),
         ("rellenar un campo", Right.Fill, e => { var f = e.ListFormFields().Items[0]; e.SetFormField(new SetFormFieldRequest(f.PageIndex, f.Index, FormFieldAction.SetText, "Alguien", false, -1)); }),
         ("poner una nota", Right.Annotate, e => e.AddNote(new AddNoteRequest(1, 0.5f, 0.5f, 0, "nota"))),
@@ -217,11 +239,14 @@ public class PermissionTests
         {
             Assert.Equal(WorkerErrorCode.PasswordRequired, Assert.Throws<EngineException>(() => e.UnlockOwner(wrong)).Code);
             Assert.Equal(WorkerErrorCode.AssemblyNotAllowed, Assert.Throws<EngineException>(() => e.RemoveProtection()).Code);
-            Assert.Equal(WorkerErrorCode.AssemblyNotAllowed, Assert.Throws<EngineException>(() => e.BuildDocument(new BuildDocumentRequest([new(0, 0, 0)]))).Code);
+            Assert.Equal(WorkerErrorCode.AssemblyNotAllowed, Assert.Throws<EngineException>(() => e.Compress(new CompressRequest(150, 75))).Code);
         }
         e.UnlockOwner(Owner);
-        Assert.NotEmpty(e.BuildDocument(new BuildDocumentRequest([new(0, 0, 0)])));
-        Assert.NotEmpty(e.RemoveProtection());
+        byte[] made = e.Compress(new CompressRequest(150, 75)).Pdf, free = e.RemoveProtection();
+        // Ahora se puede, pero la copia sigue protegida: quitar la protección es otra herramienta, que lo dice.
+        e.Dispose();
+        Assert.Equal(Right.Assemble, Declared(Info(made, Open)));
+        Assert.Equal(Right.All, Declared(Info(free, null)));
     }
 
     /// <summary>Leer no es copiar: buscar, ver, seleccionar para resaltar y traducir en pantalla siguen sirviendo con todo restringido.</summary>
@@ -255,6 +280,116 @@ public class PermissionTests
         e.Open(new OpenDocumentRequest(Document(), null));
         Assert.Equal(WorkerErrorCode.AssemblyNotAllowed, Assert.Throws<EngineException>(() => e.LoadSource(new OpenDocumentRequest(pdf, Open))).Code);
         Assert.Equal(1, e.LoadSource(new OpenDocumentRequest(pdf, Owner)).SourceId);
+    }
+
+    /// <summary>
+    /// Ninguna copia afloja la protección, en ninguna combinación: se abre con las mismas contraseñas, permite lo mismo, y lo que comprueba cada contraseña (/O y /U) es idéntico. Se
+    /// lee del archivo, sin preguntarle a THOR.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Combinations))]
+    public void EveryCopy_KeepsTheSameProtection(Right rights)
+    {
+        byte[] pdf = Protected(rights);
+        var made = MakeCopies(pdf, Open, Effective(rights));
+        string original = Keys(pdf);
+        foreach (var (name, copy) in made)
+        {
+            if (Effective(rights) == Right.All) { Assert.Equal(Right.All, Declared(Info(copy, null))); continue; } // sin restricciones que cuidar: como siempre, y la ventana lo avisa
+            Assert.True(original == Keys(copy), name);
+            Assert.Equal(Effective(rights), Declared(Info(copy, Open)));
+            Assert.Equal(Right.All, Declared(Info(copy, Owner)));
+            Assert.Equal(WorkerErrorCode.PasswordRequired, Assert.Throws<EngineException>(() => Info(copy, null)).Code);
+        }
+
+        static string Keys(byte[] file)
+        {
+            string raw = System.Text.Encoding.Latin1.GetString(file);
+            string[] found = [.. new[] { "O", "U", "OE", "UE", "Perms", "P" }.Select(k => System.Text.RegularExpressions.Regex.Match(raw, $"/{k} (<[0-9a-f]+>|-\\d+)").Value)];
+            Assert.All(found, f => Assert.NotEmpty(f));
+            return string.Join('\n', found);
+        }
+    }
+
+    private static List<(string Name, byte[] Pdf)> MakeCopies(byte[] pdf, string? password, Right allowed)
+    {
+        using var e = new PdfEngine();
+        e.Open(new OpenDocumentRequest(pdf, password));
+        var made = new List<(string, byte[])>();
+        foreach (var (name, needs, make) in Copies.Where(c => (allowed & c.Needs) == c.Needs)) made.Add((name, make(e)));
+        return made;
+    }
+
+    /// <summary>La copia protegida no pierde nada de lo que tendría sin proteger: enlaces, marcadores, formulario, adjuntos e información.</summary>
+    [Fact]
+    public void AProtectedCopy_KeepsWhatTheDocumentHas()
+    {
+        byte[] document = MiniPdf.Build(
+        [
+            MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R /Lang (es-CL) /Outlines 9 0 R /AcroForm << /Fields [7 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> >> >>"),
+            MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R 8 0 R] /Count 2 /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> >>"),
+            MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Annots [6 0 R 7 0 R] >>"),
+            MiniPdf.Stream("", "BT /F1 18 Tf 72 700 Td (Informe ficticio) Tj ET"),
+            MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
+            MiniPdf.Obj("<< /Type /Annot /Subtype /Link /Rect [72 690 200 720] /Dest [8 0 R /Fit] >>"),
+            MiniPdf.Obj("<< /Type /Annot /Subtype /Widget /FT /Tx /T (nombre) /V (Nadie) /Rect [72 300 300 320] /P 3 0 R /F 4 /DA (/Helv 12 Tf 0 g) >>"),
+            MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Rotate 90 >>"),
+            MiniPdf.Obj("<< /Type /Outlines /First 10 0 R /Last 10 0 R /Count 1 >>"),
+            MiniPdf.Obj("<< /Title (Segunda) /Parent 9 0 R /Dest [8 0 R /Fit] >>"),
+        ]);
+        byte[] pdf;
+        using (var e = new PdfEngine())
+        {
+            e.Open(new OpenDocumentRequest(document, null));
+            pdf = e.Protect(Request(Right.Modify | Right.Print));
+        }
+        byte[] clean = MakeCopies(pdf, Open, Right.Modify).Single(c => c.Name == "limpiar datos ocultos").Pdf;
+        using var copy = new PdfEngine();
+        var info = copy.Open(new OpenDocumentRequest(clean, Open));
+        Assert.Equal(1, copy.GetLinks(0).Links.Single().TargetPage);
+        Assert.Equal(("Segunda", 1), copy.GetOutline().Items.Select(o => (o.Title, o.PageIndex)).Single());
+        Assert.Equal("Nadie", copy.ListFormFields().Items.Single().Value);
+        Assert.Equal(842, info.Pages[1].WidthPt, 0.5); // el giro y el tamaño heredados
+        Assert.Contains("Informe", copy.ExtractText(new ExtractTextRequest(1, Reading: true)).Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Una copia propia se puede volver a poner en el mismo documento (duplicar páginas, comparar antes de guardar), porque el resultado lleva sus mismas restricciones. En otro, no.
+    /// </summary>
+    [Fact]
+    public void AProtectedCopy_GoesBackOnlyToItsOwnDocument()
+    {
+        byte[] pdf = Protected(Right.Assemble), copy;
+        using (var e = new PdfEngine())
+        {
+            e.Open(new OpenDocumentRequest(pdf, Open));
+            copy = e.BuildDocument(new BuildDocumentRequest([new(0, 1, 0)], KeepSources: true));
+            e.Seal(System.Security.Cryptography.SHA256.HashData(copy));
+            var source = e.LoadSource(new OpenDocumentRequest(copy, null));
+            Assert.Equal(1, source.PageCount);
+            byte[] again = e.BuildDocument(new BuildDocumentRequest([new(0, 0, 0), new(source.SourceId, 0, 0)]));
+            Assert.Equal(WorkerErrorCode.AssemblyNotAllowed, Assert.Throws<EngineException>(() => e.LoadSource(new OpenDocumentRequest(pdf, Open))).Code);
+            copy = again;
+        }
+        Assert.Equal(Right.Assemble, Declared(Info(copy, Open)));
+        using var other = new PdfEngine();
+        other.Open(new OpenDocumentRequest(Document(), null));
+        Assert.Equal(WorkerErrorCode.PasswordRequired, Assert.Throws<EngineException>(() => other.LoadSource(new OpenDocumentRequest(copy, null))).Code);
+        Assert.Equal(WorkerErrorCode.AssemblyNotAllowed, Assert.Throws<EngineException>(() => other.LoadSource(new OpenDocumentRequest(copy, Open))).Code);
+    }
+
+    /// <summary>Con letras fuera del inglés, la contraseña se escribe de otra forma según el cifrado.</summary>
+    [Fact]
+    public void APasswordWithAccents_AlsoProtectsTheCopies()
+    {
+        const string accented = "contraseña-ñandú";
+        byte[] pdf;
+        using (var e = new PdfEngine())
+        {
+            e.Open(new OpenDocumentRequest(Document(), null));
+            pdf = e.Protect(Request(Right.Assemble, accented));
+        }
+        foreach (var (_, copy) in MakeCopies(pdf, accented, Right.Assemble)) Assert.Equal(Right.Assemble, Declared(Info(copy, accented)));
     }
 
     /// <summary>Lo permitido se guarda sin aflojar nada: la copia sigue cifrada y con las mismas restricciones.</summary>
@@ -311,6 +446,13 @@ public class PermissionTests
             var wrong = Differences(e, allowed, $"[{name}, {password}]");
             if (name.EndsWith("libreoffice", StringComparison.Ordinal)) wrong.RemoveAll(w => w.Contains("Index was", StringComparison.Ordinal)); // no tiene imágenes ni campos
             Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+        }
+        // Y sus copias, también las de los cifrados antiguos: mismas contraseñas y mismos permisos.
+        foreach (var (copyName, copy) in MakeCopies(pdf, open, rights).Where(c => rights != Right.All))
+        {
+            Assert.True(rights == Declared(Info(copy, open)), copyName);
+            Assert.Equal(Right.All, Declared(Info(copy, "permisos")));
+            if (open is not null) Assert.Throws<EngineException>(() => Info(copy, null));
         }
     }
 }

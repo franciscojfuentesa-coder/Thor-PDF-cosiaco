@@ -90,7 +90,12 @@ internal sealed partial class PdfEngine
     public ProcessedDocument Sanitize(SanitizeRequest request)
     {
         RequireDocument();
-        RequireNewDocumentAllowed();
+        // Cada cosa que se quita, con su permiso.
+        RequireModifyAllowed();
+        // Fijar el formulario y convertir en imagen las páginas con capas también tocan los comentarios.
+        if ((request.RemoveComments || request.RasterizeLayerPages || request.Form == FormCleanup.Flatten) && !_ownerUnlocked) RequireAnnotationsAllowed();
+        if (request.Form != FormCleanup.Keep && !_ownerUnlocked) RequireFormsAllowed();
+        PrepareProtection();
         PurgeAnnotations();
         if (!QpdfNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró qpdf junto al motor.");
         var plain = SaveDecrypted();
@@ -204,6 +209,11 @@ internal sealed partial class PdfEngine
             if (after.Warnings > 0) notes.Add(NoteSection.NotReviewed, "La copia tiene partes dañadas que no se pudieron leer bien.");
             foreach (string note in StructureNotes(before)) notes.Add(NoteSection.NotReviewed, note);
             notes.Add(NoteSection.NotReviewed, "No se revisa el contenido visible de las páginas (texto e imágenes). Para quitar datos que se ven, use Ocultar información.");
+            if (KeepsProtection)
+            {
+                result = WithSameProtection(result, _pageCount);
+                notes.Add(NoteSection.Kept, "La contraseña y las restricciones que puso el autor.");
+            }
             return notes.With(result, verification);
         }
         finally

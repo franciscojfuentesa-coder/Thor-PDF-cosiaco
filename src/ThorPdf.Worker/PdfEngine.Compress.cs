@@ -55,8 +55,9 @@ internal sealed partial class PdfEngine
     public CompressProgress StartCompression(CompressRequest request)
     {
         RequireDocument();
-        RequireNewDocumentAllowed();
+        RequireModifyAllowed(); // las páginas quedan iguales y en su orden, pero las imágenes no
         CancelCompression();
+        PrepareProtection();
         PurgeAnnotations();
         OwnObjects();
         _compressing = new CompressJob(this, request);
@@ -147,6 +148,7 @@ internal sealed partial class PdfEngine
             _engine = engine;
             _ladder = CompressPlan.Ladder(request);
             _maxBytes = request.MaxBytes;
+            if (_maxBytes > 0 && engine.KeepsProtection) _maxBytes -= Math.Min(_maxBytes / 2, 16 * 1024 + _maxBytes / 100); // lo que agrega cifrarla al final
             Progress = new(CompressPhase.Reading, 0, engine._pageCount);
             // PDFium guarda también lo que quedó sin uso: copiar las páginas a un documento limpio deja solo lo que se usa.
             IntPtr dest = FPDF_CreateNewDocument();
@@ -529,7 +531,7 @@ internal sealed partial class PdfEngine
             if (_built is not null) ((IDisposable)_base).Dispose();
             var picks = Enumerable.Range(0, _engine._pageCount).Select(i => new PagePick(0, i, 0)).ToArray();
             nuint length = ready.Length;
-            using var result = _engine.WithOutlineAndInfoNative(ready.Take(), length, picks);
+            using var result = _engine.WithSameProtection(_engine.WithOutlineAndInfoNative(ready.Take(), length, picks), picks.Length);
             int changed = _images.Values.Count(i => i.Chosen is not null);
             int kept = _images.Values.Where(i => i.GaveUp).SelectMany(i => i.Uses).Select(u => u.Page).Distinct().Count();
             return new CompressResult(changed, kept, result.Memory.ToArray(), _worstPage);

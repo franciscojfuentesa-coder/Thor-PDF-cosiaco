@@ -8,6 +8,8 @@
   { "prueba": "AVeryLargeDocument_CanBeProtected_Cleaned_Redacted_AndCompressed", "tipo": "corregida", "motivo": "1.3.10: proteger, limpiar, ocultar o comprimir un PDF de cientos de MB se quedaba sin memoria" },
   { "prueba": "PermissionTests", "tipo": "nueva", "motivo": "1.3.10: las restricciones de un PDF protegido no se cumplían en el motor" },
   { "prueba": "RestrictionTests", "tipo": "nueva", "motivo": "1.3.10: se podía copiar, y crear una copia sin restricciones, desde la ventana" },
+  { "prueba": "RedactInPartsTests", "tipo": "corregida", "motivo": "1.3.10: ocultar en un PDF muy grande después de crear campos se quedaba sin memoria" },
+  { "prueba": "PagesCopiedFromARestrictedDocument_AreNotPastedInAnother", "tipo": "nueva", "motivo": "1.3.10: las copias conservan las restricciones" },
   { "prueba": "EveryPermission_TravelsOnItsOwn", "tipo": "nueva", "motivo": "1.3.10: permisos que el motor informa a la ventana" },
   { "prueba": "Quality_BothWays", "tipo": "relacionada", "motivo": "1.3.10: PCRE2 nuevo en el traductor" },
   { "prueba": "ThePage_IsTranslated_AndTheEngineIsReleased", "tipo": "relacionada", "motivo": "1.3.10: PCRE2 nuevo en el traductor" },

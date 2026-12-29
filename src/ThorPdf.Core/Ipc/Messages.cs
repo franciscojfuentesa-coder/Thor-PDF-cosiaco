@@ -113,7 +113,8 @@ public sealed record AddFormFieldsRequest(FormFieldProposal[] Fields);
 /// CanCopy: el autor permite copiar el contenido (sin cifrar, con ese permiso o abierto con la contraseña de permisos). Sin él no se convierte.
 /// CanPrint, CanPrintSharp: el autor permite imprimir, y hacerlo en alta calidad.
 /// CanModify: el autor permite cambiar el contenido. THOR no edita ningún PDF protegido: antes hay que quitarle la protección.
-/// HasFullAccess: sin ninguna restricción. Hace falta para crear un documento nuevo con sus páginas, que saldría sin las que puso el autor.
+/// Una copia de un documento restringido lleva su misma protección, así que cada operación depende solo de su permiso.
+/// HasFullAccess: sin ninguna restricción. Hace falta para usar sus páginas dentro de otro documento, que no las conservaría.
 /// </summary>
 public sealed record DocumentInfo(int PageCount, PageSize[] Pages, bool CanAssemble = true, bool CanAnnotate = true,
     bool CanFillForms = true, FormKind Form = FormKind.None, bool IsEncrypted = false, bool IsSigned = false, bool CanCopy = true,

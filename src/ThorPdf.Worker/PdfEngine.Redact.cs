@@ -1,5 +1,6 @@
 ﻿using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using ThorPdf.Core;
 using ThorPdf.Core.Imaging;
 using ThorPdf.Core.Ipc;
@@ -10,8 +11,8 @@ namespace ThorPdf.Worker;
 /// <summary>
 /// Ocultación permanente (redacción). Cada página con zonas marcadas se convierte en una imagen con las zonas en
 /// negro y se le quita todo lo demás (texto, imágenes, dibujos, comentarios y campos). Así no queda nada debajo
-/// del recuadro que se pueda copiar, buscar o recuperar. Después qpdf reescribe el archivo y descarta todo objeto
-/// que ya no se use, porque un guardado normal conservaría el contenido viejo dentro del archivo.
+/// del recuadro que se pueda copiar, buscar o recuperar. Lo escribe qpdf, que descarta todo objeto que ya no se
+/// use: un guardado normal conservaría el contenido viejo dentro del archivo.
 /// </summary>
 internal sealed partial class PdfEngine
 {
@@ -19,7 +20,10 @@ internal sealed partial class PdfEngine
     private const double RedactDpi = 200;
     private const long MaxRedactPixels = 40L * 1000 * 1000;
 
-    public unsafe ProcessedDocument Redact(RedactRequest request)
+    /// <summary>Datos de fotos que PDFium puede ir guardando mientras se fijan los campos, antes de cerrar la copia y seguir con la siguiente parte.</summary>
+    private const long MaxFlattenedBytes = 24L * 1024 * 1024;
+
+    public ProcessedDocument Redact(RedactRequest request)
     {
         RequireDocument();
         RequireFullPermissions();
@@ -28,58 +32,195 @@ internal sealed partial class PdfEngine
         // El texto que había bajo las zonas, para comprobar después que no quede en ninguna otra parte del archivo.
         var phrases = TextUnderAreas(request.Areas, out bool allText);
 
-        var plain = SaveDecrypted();
-        NativeBuffer? saved = null, result = null;
-        IntPtr temp = IntPtr.Zero;
+        var pages = request.Areas.GroupBy(a => a.PageIndex).ToDictionary(g => g.Key, g => g.ToList());
+        var plain = SaveForRewriting();
+        NativeBuffer? result = null;
         try
         {
-            temp = FPDF_LoadMemDocument64(plain.Pointer, plain.Length, (byte[]?)null);
-            if (temp == IntPtr.Zero) throw new EngineException(WorkerErrorCode.FileCorrupt, "No se pudo preparar la copia para ocultar.");
-
-            var pages = request.Areas.GroupBy(a => a.PageIndex).ToDictionary(g => g.Key, g => g.ToList());
-            bool hadFields = false;
-            foreach (var (index, areas) in pages)
+            if (AnnotatedPages(plain) is not { } annotated)
             {
-                hadFields |= RasterizePage(temp, index, areas);
+                // qpdf tuvo que reparar algo: la copia entera de PDFium queda con una estructura nueva.
+                plain.Wipe();
+                plain = SaveDecrypted();
+                annotated = AnnotatedPages(plain, repaired: true)!;
             }
-
             // Los campos de las páginas ocultadas siguen enlazados desde el formulario del documento (con sus valores).
             // Se quita el formulario completo y, para no perder lo que ya se ve, los demás campos se fijan en la página.
-            int count = FPDF_GetPageCount(temp);
-            if (hadFields)
-            {
-                for (int i = 0; i < count; i++)
-                {
-                    if (pages.ContainsKey(i)) continue;
-                    IntPtr page = FPDF_LoadPage(temp, i);
-                    if (page == IntPtr.Zero) continue;
-                    try
-                    {
-                        _ = FPDFPage_Flatten(page, FLAT_NORMALDISPLAY);
-                    }
-                    finally
-                    {
-                        FPDF_ClosePage(page);
-                    }
-                }
-            }
-
-            // Cada copia que ya no hace falta se suelta: con cientos de MB, juntas no caben en el motor.
-            saved = SaveWhole(temp, plain.Length);
-            FPDF_CloseDocument(temp);
-            temp = IntPtr.Zero;
-            plain.Wipe();
-            result = RewriteWithoutLeftovers(saved, pages.Keys, hadFields, stripStructure: true);
-            saved.Wipe();
+            bool hadFields = pages.Keys.Any(HasFields);
+            if (hadFields) plain = Flattened(plain, annotated.Where(i => !pages.ContainsKey(i)));
+            result = ReplacePages(plain, pages, hadFields);
+            plain.Wipe(); // cada copia que ya no hace falta se suelta: con cientos de MB, juntas no caben en el motor
+            RequireOnlyAnImage(result, pages.Keys);
             return VerifyRedaction(result, phrases, allText, hadFields);
         }
         finally
         {
-            if (temp != IntPtr.Zero) FPDF_CloseDocument(temp); // antes de soltar la memoria que está leyendo
             plain.Wipe();
-            saved?.Wipe();
             result?.Wipe();
         }
+    }
+
+    /// <summary>Las páginas con anotaciones o campos, sin que PDFium las cargue. Nulo si qpdf tuvo que reparar el archivo para leerlo.</summary>
+    private List<int>? AnnotatedPages(NativeBuffer pdf, bool repaired = false)
+    {
+        IntPtr q = QpdfNative.qpdf_init();
+        try
+        {
+            QpdfNative.qpdf_silence_errors(q);
+            bool read = (QpdfNative.qpdf_read_memory(q, Z("documento"), pdf.Pointer, pdf.Length, null) & QpdfNative.QPDF_ERRORS) == 0;
+            // Con otra cuenta de páginas se podría ocultar la que no es.
+            if (!read || QpdfNative.qpdf_get_num_pages(q) != _pageCount || (!repaired && QpdfNative.qpdf_more_warnings(q) != 0))
+            {
+                return repaired ? throw new EngineException(WorkerErrorCode.FileCorrupt, "No se pudo preparar la copia para ocultar.") : null;
+            }
+            var found = new List<int>();
+            for (int i = 0; i < _pageCount; i++)
+            {
+                uint page = QpdfNative.qpdf_get_page_n(q, (UIntPtr)i);
+                if (QpdfNative.qpdf_oh_has_key(q, page, Z("/Annots")) != 0) found.Add(i);
+                QpdfNative.qpdf_oh_release(q, page);
+            }
+            return found;
+        }
+        finally
+        {
+            QpdfNative.qpdf_cleanup(ref q);
+        }
+    }
+
+    private bool HasFields(int index)
+    {
+        IntPtr page = FPDF_LoadPage(_document, index);
+        if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {index + 1}.");
+        try
+        {
+            for (int i = FPDFPage_GetAnnotCount(page) - 1; i >= 0; i--)
+            {
+                IntPtr annot = FPDFPage_GetAnnot(page, i);
+                if (annot == IntPtr.Zero) continue;
+                int subtype = FPDFAnnot_GetSubtype(annot);
+                FPDFPage_CloseAnnot(annot);
+                if (subtype == FPDF_ANNOT_WIDGET) return true;
+            }
+            return false;
+        }
+        finally
+        {
+            FPDF_ClosePage(page);
+        }
+    }
+
+    /// <summary>
+    /// La copia con el formulario y los comentarios de esas páginas fijos en ellas. Por partes: PDFium guarda las fotos de cada página que abre hasta cerrar el documento, y con
+    /// todas a la vez había otra copia entera en memoria.
+    /// </summary>
+    private static NativeBuffer Flattened(NativeBuffer pdf, IEnumerable<int> pages)
+    {
+        IntPtr temp = IntPtr.Zero;
+        long loaded = 0;
+        try
+        {
+            foreach (int index in pages)
+            {
+                if (temp == IntPtr.Zero) temp = FPDF_LoadMemDocument64(pdf.Pointer, pdf.Length, (byte[]?)null);
+                if (temp == IntPtr.Zero) throw new EngineException(WorkerErrorCode.FileCorrupt, "No se pudo preparar la copia para ocultar.");
+                IntPtr page = FPDF_LoadPage(temp, index);
+                if (page == IntPtr.Zero) continue;
+                loaded += PictureBytes(page);
+                _ = FPDFPage_Flatten(page, FLAT_NORMALDISPLAY);
+                FPDF_ClosePage(page);
+                if (loaded > Math.Min(MaxFlattenedBytes, (long)(pdf.Capacity - pdf.Length) / 2)) Save();
+            }
+            if (temp != IntPtr.Zero) Save();
+            return pdf;
+        }
+        catch
+        {
+            pdf.Wipe();
+            throw;
+        }
+        finally
+        {
+            if (temp != IntPtr.Zero) FPDF_CloseDocument(temp);
+        }
+
+        void Save()
+        {
+            // PDFium escribe también las fotos que leyó, y después se quitan: por eso va por partes y con sitio de sobra.
+            var whole = AppendInPlace(temp, pdf) ? null : SaveWhole(temp, pdf.Length);
+            FPDF_CloseDocument(temp); // antes de soltar la memoria que está leyendo
+            (temp, loaded) = (IntPtr.Zero, 0);
+            if (whole is null) return;
+            pdf.Wipe();
+            pdf = whole;
+        }
+    }
+
+    /// <summary>Lo que PDFium guarda de esa página hasta que se cierra el documento, aunque se cierre la página.</summary>
+    private static long PictureBytes(IntPtr page)
+    {
+        long bytes = 0;
+        for (int i = 0, n = FPDFPage_CountObjects(page); i < n; i++)
+        {
+            IntPtr obj = FPDFPage_GetObject(page, i);
+            if (FPDFPageObj_GetType(obj) == FPDF_PAGEOBJ_IMAGE) bytes += FPDFImageObj_GetImageDataRaw(obj, IntPtr.Zero, 0);
+        }
+        return bytes;
+    }
+
+    /// <summary>Una página dibujada con las zonas en negro, y su lugar en la hoja.</summary>
+    private sealed record PageImage(byte[] Jpeg, int Width, int Height, float Left, float Bottom, float W, float H);
+
+    /// <summary>La página como se ve, con las zonas en negro.</summary>
+    /// <param name="page">Para sus medidas: la del documento abierto o la de una copia.</param>
+    private unsafe PageImage DrawPage(IntPtr page, int index, List<RedactArea> areas)
+    {
+        if (FPDF_GetPageBoundingBox(page, out var box) == 0) throw new EngineException(WorkerErrorCode.PageError, $"Página {index + 1} sin tamaño.");
+        float bw = box.Right - box.Left, bh = box.Top - box.Bottom;
+        if (!(bw > 0 && bh > 0)) throw new EngineException(WorkerErrorCode.PageError, $"Página {index + 1} sin tamaño.");
+
+        double scale = RedactDpi / 72;
+        if (bw * scale * bh * scale > MaxRedactPixels) scale = Math.Sqrt(MaxRedactPixels / (double)(bw * bh));
+        int pw = Math.Max(1, (int)Math.Ceiling(bw * scale)), ph = Math.Max(1, (int)Math.Ceiling(bh * scale));
+
+        // Se dibuja la página sin su giro propio (/Rotate), para que la imagen ocupe la página tal cual está en
+        // el archivo. Se usa el documento abierto, con su motor de formularios, para ver los valores actuales.
+        int pageRotation = ((FPDFPage_GetRotation(page) % 4) + 4) % 4;
+        int rot = (4 - pageRotation) % 4;
+        bool odd = rot % 2 == 1;
+        byte[] render = Render(_document, new RenderPageRequest(index, odd ? ph : pw, odd ? pw : ph, rot), _form);
+        int offset = MessageCodec.PageBitmapHeaderSize;
+
+        fixed (byte* raw = render)
+        {
+            uint* pixels = (uint*)(raw + offset);
+            foreach (var a in areas)
+            {
+                // Zona (0..1 de la página tal como se ve) → coordenadas PDF → píxeles de la imagen sin girar.
+                FPDF_DeviceToPage(page, 0, 0, NormScale, NormScale, 0, (int)Math.Round(a.X1 * NormScale), (int)Math.Round(a.Y1 * NormScale), out double x1, out double y1);
+                FPDF_DeviceToPage(page, 0, 0, NormScale, NormScale, 0, (int)Math.Round(a.X2 * NormScale), (int)Math.Round(a.Y2 * NormScale), out double x2, out double y2);
+                FPDF_PageToDevice(page, 0, 0, pw, ph, rot, x1, y1, out int dx1, out int dy1);
+                FPDF_PageToDevice(page, 0, 0, pw, ph, rot, x2, y2, out int dx2, out int dy2);
+                int l = Math.Clamp(Math.Min(dx1, dx2) - 1, 0, pw), r = Math.Clamp(Math.Max(dx1, dx2) + 1, 0, pw);
+                int t = Math.Clamp(Math.Min(dy1, dy2) - 1, 0, ph), b = Math.Clamp(Math.Max(dy1, dy2) + 1, 0, ph);
+                for (int y = t; y < b; y++)
+                {
+                    new Span<uint>(pixels + (long)y * pw + l, r - l).Fill(0xFF000000);
+                }
+            }
+        }
+
+        var rgb = new byte[pw * ph * 3];
+        for (int i = 0, o = 0, s = offset; i < pw * ph; i++, s += 4)
+        {
+            rgb[o++] = render[s + 2];
+            rgb[o++] = render[s + 1];
+            rgb[o++] = render[s];
+        }
+        CryptographicOperations.ZeroMemory(render);
+        byte[] jpeg = JpegEncoder.Encode(rgb, pw, ph, 3, 90);
+        CryptographicOperations.ZeroMemory(rgb);
+        return new PageImage(jpeg, pw, ph, box.Left, box.Bottom, bw, bh);
     }
 
     /// <summary>Convierte una página en imagen con las zonas en negro. Devuelve si tenía campos de formulario.</summary>
@@ -89,51 +230,7 @@ internal sealed partial class PdfEngine
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {index + 1}.");
         try
         {
-            if (FPDF_GetPageBoundingBox(page, out var box) == 0) throw new EngineException(WorkerErrorCode.PageError, $"Página {index + 1} sin tamaño.");
-            float bw = box.Right - box.Left, bh = box.Top - box.Bottom;
-            if (!(bw > 0 && bh > 0)) throw new EngineException(WorkerErrorCode.PageError, $"Página {index + 1} sin tamaño.");
-
-            double scale = RedactDpi / 72;
-            if (bw * scale * bh * scale > MaxRedactPixels) scale = Math.Sqrt(MaxRedactPixels / (double)(bw * bh));
-            int pw = Math.Max(1, (int)Math.Ceiling(bw * scale)), ph = Math.Max(1, (int)Math.Ceiling(bh * scale));
-
-            // Se dibuja la página sin su giro propio (/Rotate), para que la imagen ocupe la página tal cual está en
-            // el archivo. Se usa el documento abierto, con su motor de formularios, para ver los valores actuales.
-            int pageRotation = ((FPDFPage_GetRotation(page) % 4) + 4) % 4;
-            int rot = (4 - pageRotation) % 4;
-            bool odd = rot % 2 == 1;
-            byte[] render = Render(_document, new RenderPageRequest(index, odd ? ph : pw, odd ? pw : ph, rot), _form);
-            int offset = MessageCodec.PageBitmapHeaderSize;
-
-            fixed (byte* raw = render)
-            {
-                uint* pixels = (uint*)(raw + offset);
-                foreach (var a in areas)
-                {
-                    // Zona (0..1 de la página tal como se ve) → coordenadas PDF → píxeles de la imagen sin girar.
-                    FPDF_DeviceToPage(page, 0, 0, NormScale, NormScale, 0, (int)Math.Round(a.X1 * NormScale), (int)Math.Round(a.Y1 * NormScale), out double x1, out double y1);
-                    FPDF_DeviceToPage(page, 0, 0, NormScale, NormScale, 0, (int)Math.Round(a.X2 * NormScale), (int)Math.Round(a.Y2 * NormScale), out double x2, out double y2);
-                    FPDF_PageToDevice(page, 0, 0, pw, ph, rot, x1, y1, out int dx1, out int dy1);
-                    FPDF_PageToDevice(page, 0, 0, pw, ph, rot, x2, y2, out int dx2, out int dy2);
-                    int l = Math.Clamp(Math.Min(dx1, dx2) - 1, 0, pw), r = Math.Clamp(Math.Max(dx1, dx2) + 1, 0, pw);
-                    int t = Math.Clamp(Math.Min(dy1, dy2) - 1, 0, ph), b = Math.Clamp(Math.Max(dy1, dy2) + 1, 0, ph);
-                    for (int y = t; y < b; y++)
-                    {
-                        new Span<uint>(pixels + (long)y * pw + l, r - l).Fill(0xFF000000);
-                    }
-                }
-            }
-
-            var rgb = new byte[pw * ph * 3];
-            for (int i = 0, o = 0, s = offset; i < pw * ph; i++, s += 4)
-            {
-                rgb[o++] = render[s + 2];
-                rgb[o++] = render[s + 1];
-                rgb[o++] = render[s];
-            }
-            CryptographicOperations.ZeroMemory(render);
-            byte[] jpeg = JpegEncoder.Encode(rgb, pw, ph, 3, 90);
-            CryptographicOperations.ZeroMemory(rgb);
+            var (jpeg, _, _, left, bottom, bw, bh) = DrawPage(page, index, areas);
 
             // Fuera todo lo que había en la página: objetos de contenido y anotaciones (también los campos).
             bool hadFields = false;
@@ -174,7 +271,7 @@ internal sealed partial class PdfEngine
             {
                 s_jpeg = null;
             }
-            _ = FPDFImageObj_SetMatrix(image, bw, 0, 0, bh, box.Left, box.Bottom);
+            _ = FPDFImageObj_SetMatrix(image, bw, 0, 0, bh, left, bottom);
             FPDFPage_InsertObject(page, image);
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo escribir la página {index + 1}.");
             return hadFields;
@@ -185,11 +282,14 @@ internal sealed partial class PdfEngine
         }
     }
 
+    /// <summary>Lo único que se conserva de una página ocultada: su tamaño, su giro y cómo se presenta.</summary>
+    private static readonly HashSet<string> KeptPageKeys = ["/Type", "/Parent", "/MediaBox", "/CropBox", "/BleedBox", "/TrimBox", "/ArtBox", "/Rotate", "/UserUnit", "/Trans", "/Dur"];
+
     /// <summary>
-    /// qpdf reescribe el documento solo con los objetos que se usan (el contenido viejo queda fuera) y quita
-    /// lo que podría repetir el texto ocultado: estructura de accesibilidad, miniaturas y, si hacía falta, el formulario.
+    /// Pone una imagen en lugar de cada página ocultada y reescribe el documento solo con los objetos que se usan: el contenido viejo queda fuera. También quita lo que podría
+    /// repetir el texto ocultado: estructura de accesibilidad, miniaturas y, si hacía falta, el formulario. Con PDFium había que cargar el documento entero otra vez.
     /// </summary>
-    private static NativeBuffer RewriteWithoutLeftovers(NativeBuffer pdf, IEnumerable<int> redactedPages, bool removeForm, bool stripStructure)
+    private NativeBuffer ReplacePages(NativeBuffer pdf, Dictionary<int, List<RedactArea>> redacted, bool removeForm)
     {
         IntPtr q = QpdfNative.qpdf_init();
         try
@@ -199,28 +299,84 @@ internal sealed partial class PdfEngine
             uint root = QpdfNative.qpdf_get_root(q);
             // La información del documento y los metadatos XMP pueden repetir lo ocultado (por ejemplo, en el título).
             uint trailer = QpdfNative.qpdf_get_trailer(q);
-            if (stripStructure && QpdfNative.qpdf_oh_has_key(q, trailer, Z("/Info")) != 0) QpdfNative.qpdf_oh_remove_key(q, trailer, Z("/Info"));
-            var rootKeys = stripStructure ? new List<string> { "/StructTreeRoot", "/MarkInfo", "/Metadata", "/PieceInfo" } : new List<string>();
+            if (QpdfNative.qpdf_oh_has_key(q, trailer, Z("/Info")) != 0) QpdfNative.qpdf_oh_remove_key(q, trailer, Z("/Info"));
+            var rootKeys = new List<string> { "/StructTreeRoot", "/MarkInfo", "/Metadata", "/PieceInfo" };
             if (removeForm) rootKeys.Add("/AcroForm");
             foreach (string key in rootKeys)
             {
                 if (QpdfNative.qpdf_oh_has_key(q, root, Z(key)) != 0) QpdfNative.qpdf_oh_remove_key(q, root, Z(key));
             }
-            int pageCount = QpdfNative.qpdf_get_num_pages(q);
-            foreach (int index in redactedPages)
+            // Los recursos heredados quedarían en el árbol de páginas aunque la ocultada ya no los use.
+            Check(q, QpdfNative.qpdf_push_inherited_attributes_to_page(q), "preparar las páginas");
+            foreach (var (index, areas) in redacted)
             {
-                if (index < 0 || index >= pageCount) continue;
-                uint page = QpdfNative.qpdf_get_page_n(q, (UIntPtr)index);
-                foreach (string key in new[] { "/Thumb", "/PieceInfo", "/StructParents", "/Metadata" })
+                IntPtr shown = FPDF_LoadPage(_document, index);
+                if (shown == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {index + 1}.");
+                PageImage image;
+                try
                 {
-                    if (QpdfNative.qpdf_oh_has_key(q, page, Z(key)) != 0) QpdfNative.qpdf_oh_remove_key(q, page, Z(key));
+                    image = DrawPage(shown, index, areas);
                 }
+                finally
+                {
+                    FPDF_ClosePage(shown);
+                }
+                uint page = QpdfNative.qpdf_get_page_n(q, (UIntPtr)index);
+                foreach (string key in Keys(q, page).Where(k => !KeptPageKeys.Contains(k))) QpdfNative.qpdf_oh_remove_key(q, page, Z(key));
+
+                uint picture = Stream(image.Jpeg, QpdfNative.qpdf_oh_new_name(q, Z("/DCTDecode"))), info = QpdfNative.qpdf_oh_get_dict(q, picture);
+                Set(info, "/Type", QpdfNative.qpdf_oh_new_name(q, Z("/XObject")));
+                Set(info, "/Subtype", QpdfNative.qpdf_oh_new_name(q, Z("/Image")));
+                Set(info, "/Width", QpdfNative.qpdf_oh_new_integer(q, image.Width));
+                Set(info, "/Height", QpdfNative.qpdf_oh_new_integer(q, image.Height));
+                Set(info, "/ColorSpace", QpdfNative.qpdf_oh_new_name(q, Z("/DeviceRGB")));
+                Set(info, "/BitsPerComponent", QpdfNative.qpdf_oh_new_integer(q, 8));
+                uint pictures = QpdfNative.qpdf_oh_new_dictionary(q), resources = QpdfNative.qpdf_oh_new_dictionary(q);
+                Set(pictures, "/Im0", picture);
+                Set(resources, "/XObject", pictures);
+                Set(page, "/Resources", resources);
+                string drawing = FormattableString.Invariant($"q {image.W:0.####} 0 0 {image.H:0.####} {image.Left:0.####} {image.Bottom:0.####} cm /Im0 Do Q");
+                Set(page, "/Contents", Stream(Encoding.ASCII.GetBytes(drawing), QpdfNative.qpdf_oh_new_null(q)));
             }
+            if (QpdfNative.qpdf_has_error(q) != 0) Check(q, QpdfNative.QPDF_ERRORS, "poner las páginas ocultadas");
             return WriteWithQpdf(q, pdf.Length, "escribir el documento");
         }
         finally
         {
             QpdfNative.qpdf_cleanup(ref q);
+        }
+
+        void Set(uint dictionary, string key, uint value) => QpdfNative.qpdf_oh_replace_key(q, dictionary, Z(key), value);
+
+        uint Stream(byte[] data, uint filter)
+        {
+            uint stream = QpdfNative.qpdf_oh_new_stream(q);
+            QpdfNative.qpdf_oh_replace_stream_data(q, stream, data, (UIntPtr)data.Length, filter, QpdfNative.qpdf_oh_new_null(q));
+            return stream;
+        }
+    }
+
+    /// <summary>
+    /// Se mira el resultado con PDFium, que no lo escribió: cada página ocultada debe tener una imagen y nada más. Si no, no se entrega.
+    /// </summary>
+    private void RequireOnlyAnImage(NativeBuffer result, IEnumerable<int> redacted)
+    {
+        IntPtr copy = FPDF_LoadMemDocument64(result.Pointer, result.Length, (byte[]?)null);
+        try
+        {
+            bool right = copy != IntPtr.Zero && FPDF_GetPageCount(copy) == _pageCount && redacted.All(index =>
+            {
+                IntPtr page = FPDF_LoadPage(copy, index);
+                if (page == IntPtr.Zero) return false;
+                bool alone = FPDFPage_CountObjects(page) == 1 && FPDFPageObj_GetType(FPDFPage_GetObject(page, 0)) == FPDF_PAGEOBJ_IMAGE && FPDFPage_GetAnnotCount(page) == 0;
+                FPDF_ClosePage(page);
+                return alone;
+            });
+            if (!right) throw new EngineException(WorkerErrorCode.VerificationFailed, "No se pudo comprobar que lo ocultado haya desaparecido, así que no se guardó. El original no cambió.");
+        }
+        finally
+        {
+            if (copy != IntPtr.Zero) FPDF_CloseDocument(copy);
         }
     }
 
@@ -356,10 +512,20 @@ internal sealed partial class PdfEngine
             }
 
             int pages = FPDF_GetPageCount(doc);
+            long loaded = 0;
             for (int i = 0; i < pages && found.Count < phrases.Count; i++)
             {
+                if (loaded > MaxFlattenedBytes)
+                {
+                    // Se revisa todo igual, pero sin juntar en memoria las fotos de todas las páginas.
+                    FPDF_CloseDocument(doc);
+                    loaded = 0;
+                    doc = FPDF_LoadMemDocument64(result.Pointer, result.Length, (byte[]?)null);
+                    if (doc == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No hay memoria suficiente para generar el documento.");
+                }
                 IntPtr page = FPDF_LoadPage(doc, i);
                 if (page == IntPtr.Zero) { unread.Add(i + 1); continue; }
+                loaded += PictureBytes(page);
                 IntPtr text = IntPtr.Zero;
                 try
                 {

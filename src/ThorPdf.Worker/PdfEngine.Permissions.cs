@@ -49,20 +49,21 @@ internal sealed partial class PdfEngine
         if (!AssemblyAllowed(document)) throw NotAllowed("El autor de este PDF no permite girar ni reorganizar sus páginas.");
     }
 
-    /// <summary>
-    /// Un documento nuevo (extraer, combinar, reordenar, comprimir, limpiar) sale sin contraseña y sin restricciones: basta con hacerlo para poder copiar o imprimir lo
-    /// que el autor impidió. Por eso exige poder todo, no solo reorganizar.
-    /// </summary>
-    private void RequireNewDocumentAllowed()
+    /// <summary>Extraer, reordenar o combinar. La copia conserva la protección (<see cref="WithSameProtection"/>), así que basta con su permiso.</summary>
+    private void RequireAssemblyAllowed()
     {
-        if (!_ownerUnlocked) RequireNewDocumentAllowed(_document);
+        if (!_ownerUnlocked) RequireAssemblyAllowed(_document);
     }
 
-    private static void RequireNewDocumentAllowed(IntPtr document)
+    /// <summary>
+    /// Las páginas de otro PDF pasan a uno que tiene su propia protección, o ninguna: un archivo admite una sola. Las restricciones del otro se perderían, y por eso aquí sí hace
+    /// falta poder todo.
+    /// </summary>
+    private static void RequireSourceAllowed(IntPtr document)
     {
         if (!HasAllPermissions(document))
         {
-            throw NotAllowed("El documento nuevo no tendría las restricciones que puso su autor: para crearlo se necesita la contraseña de permisos.");
+            throw NotAllowed("El documento nuevo no tendría las restricciones que puso el autor de ese archivo: para usar sus páginas se necesita su contraseña de permisos.");
         }
     }
 
@@ -74,12 +75,17 @@ internal sealed partial class PdfEngine
 
     private void RequireModifyAllowed()
     {
-        if (!ModifyAllowed(_document)) throw NotAllowed("El autor de este PDF no permite modificarlo.");
+        if (!_ownerUnlocked && !ModifyAllowed(_document)) throw NotAllowed("El autor de este PDF no permite modificarlo.");
     }
 
     private void RequireAnnotationsAllowed()
     {
         if (!AnnotationsAllowed(_document)) throw NotAllowed("El autor de este PDF no permite añadir comentarios.");
+    }
+
+    private void RequireFormsAllowed()
+    {
+        if (!FormsAllowed(_document)) throw NotAllowed("El autor de este PDF no permite rellenar el formulario.");
     }
 
     private static EngineException NotAllowed(string why) => new(WorkerErrorCode.AssemblyNotAllowed, why);

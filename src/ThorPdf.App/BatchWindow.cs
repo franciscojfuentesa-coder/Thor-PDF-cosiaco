@@ -354,7 +354,7 @@ public sealed class BatchWindow : Window
     private static string Describe(EngineErrorException ex) => ex.Code switch
     {
         WorkerErrorCode.PasswordRequired => L.T("tiene contraseña: ábralo en THOR PDF para trabajar con él."),
-        WorkerErrorCode.AssemblyNotAllowed => L.T("tiene restricciones de su autor y el archivo nuevo saldría sin ellas."),
+        WorkerErrorCode.AssemblyNotAllowed => L.T("tiene restricciones de su autor, que se perderían dentro de otro documento."),
         WorkerErrorCode.FileCorrupt => L.T("está dañado o no es un PDF válido."),
         _ => ex.Message,
     };
@@ -378,9 +378,9 @@ public sealed class BatchWindow : Window
             {
                 Array.Clear(data);
             }
-            // Girar conserva la protección; lo demás crea un archivo nuevo, sin ella.
-            if (op == BatchOperation.Rotate && !info.CanAssemble) return L.T("su autor no permite girar ni reorganizar sus páginas.");
-            if (op != BatchOperation.Rotate && !info.HasFullAccess) return L.T("tiene restricciones de su autor y el archivo nuevo saldría sin ellas.");
+            // El resultado lleva la misma protección: cada operación depende solo de su permiso.
+            if (op == BatchOperation.Compress && !info.CanModify) return L.T("su autor no permite modificarlo.");
+            if (op != BatchOperation.Compress && !info.CanAssemble) return L.T("su autor no permite girar ni reorganizar sus páginas.");
             int count = info.PageCount;
             string stem = Path.GetFileNameWithoutExtension(file);
 
@@ -400,7 +400,7 @@ public sealed class BatchWindow : Window
                 used = [.. used.Where(p => chosen.Contains(p.PageIndex) == (op == BatchOperation.Extract))];
             }
             var inside = used.Length == 0 ? null : await client.InspectLossesAsync(used, CancellationToken.None);
-            string losses = MainWindow.PlainResultText(info.IsEncrypted, info.IsSigned, info.Form != FormKind.None, several: false, inside, counted: false);
+            string losses = MainWindow.PlainResultText(info is { IsEncrypted: true, HasFullAccess: true }, info.IsSigned, info.Form != FormKind.None, several: false, inside, counted: false);
             if (losses.Length > 0 && !AcceptLosses(losses)) return L.T("se omitió: prefirió no perder lo que indicaba el aviso.");
 
             switch (op)
@@ -499,13 +499,13 @@ public sealed class BatchWindow : Window
             {
                 Array.Clear(first);
             }
-            if (!info.HasFullAccess)
+            if (!info.CanAssemble)
             {
-                Report(L.F($"✗ {Path.GetFileName(files[0])}: tiene restricciones de su autor y el archivo nuevo saldría sin ellas. No se puede combinar sin el primer archivo."));
+                Report(L.F($"✗ {Path.GetFileName(files[0])}: su autor no permite girar ni reorganizar sus páginas. No se puede combinar sin el primer archivo."));
                 return false;
             }
 
-            bool encrypted = info.IsEncrypted, signed = info.IsSigned, form = info.Form != FormKind.None;
+            bool encrypted = info is { IsEncrypted: true, HasFullAccess: true }, signed = info.IsSigned, form = info.Form != FormKind.None;
             var picks = Enumerable.Range(0, info.PageCount).Select(i => new PagePick(0, i, 0)).ToList();
             Report(L.F($"✓ {Path.GetFileName(files[0])} ({info.PageCount} páginas)"));
             Advance(files[0], files.Count, 1);
@@ -543,7 +543,7 @@ public sealed class BatchWindow : Window
                 Advance(file, files.Count, 1);
             }
 
-            string losses = MainWindow.PlainResultText(encrypted, signed, form, several: true, await client.InspectLossesAsync([.. picks], CancellationToken.None));
+            string losses = MainWindow.PlainResultText(encrypted, signed, form, several: true, await client.InspectLossesAsync([.. picks], CancellationToken.None), restricted: !info.HasFullAccess);
             if (losses.Length > 0 && !AcceptLosses(losses))
             {
                 Report(L.T("No se combinó: prefirió no perder lo que indicaba el aviso."));

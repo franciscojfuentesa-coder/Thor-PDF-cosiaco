@@ -31,7 +31,7 @@ internal sealed partial class PdfEngine
     private static NativeBuffer SaveWhole(IntPtr document, nuint source, uint flags = FPDF_NO_INCREMENTAL)
     {
         var (buffer, length) = SaveNative(document, flags, RoomFor(source));
-        return new NativeBuffer(buffer, length);
+        return new NativeBuffer(buffer, length) { Capacity = (nuint)s_nativeCapacity };
     }
 
     /// <summary>Solo quien tiene todos los permisos (sin restricciones o con la contraseña de permisos) puede cambiar la protección.</summary>

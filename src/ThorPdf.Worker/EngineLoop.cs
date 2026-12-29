@@ -146,7 +146,7 @@ internal static class EngineLoop
                             await FrameIO.WriteAsync(output, MessageType.CompressProgress, MessageCodec.Encode(progress), ct);
                             break;
                         }
-                        engine.ExpectCopy();
+                        engine.ExpectSameProtection();
                         await SendPdfAsync(output, engine, MessageType.CompressedDocument, MessageCodec.Encode(result), result.Pdf, ct);
                         break;
                     }
@@ -238,7 +238,7 @@ internal static class EngineLoop
                     case MessageType.Sanitize:
                     {
                         var clean = engine.Sanitize(MessageCodec.DecodeSanitize(payload));
-                        engine.ExpectCopy();
+                        engine.ExpectSameProtection();
                         await SendPdfAsync(output, engine, MessageType.SanitizedDocument, MessageCodec.EncodeOnce(clean), clean.Pdf, ct);
                         break;
                     }
