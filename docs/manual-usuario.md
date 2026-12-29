@@ -39,7 +39,7 @@
 | ← / → | Página anterior o siguiente (con la página ampliada, primero la recorre a lo ancho) |
 | RePág / AvPág, o Mayús+Espacio / Espacio | Retroceder o avanzar una pantalla |
 | Inicio / Fin | Primera o última página |
-| Ctrl+rueda, Ctrl++ y Ctrl+− | Zoom |
+| Ctrl+rueda, Ctrl++ y Ctrl+− | Zoom. Con la rueda, hacia lo que está bajo el cursor |
 | Esc, sin soltar el botón del mouse | Cancela lo que está arrastrando |
 | Ctrl+0 / Ctrl+1 / Ctrl+2 | Ajustar a la página / tamaño real / ajustar al ancho |
 | Ctrl+Tab / Ctrl+Mayús+Tab | Pestaña siguiente o anterior |

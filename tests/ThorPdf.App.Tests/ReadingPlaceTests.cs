@@ -598,6 +598,13 @@ public sealed class ReadingPlaceTests : IDisposable
             var doc = Open(w, File_($"Zoom {pages}.pdf", pages));
             w.GoToPage(pages / 2);
             WpfThread.PumpUntil(() => doc.Pages[pages / 2 - 1].Image is not null);
+            // Desde el 100 %, para volver exactamente al mismo zoom y poder comparar el lugar.
+            while (doc.Zoom > 1.001) NavigationCommands.DecreaseZoom.Execute(null, w);
+            while (doc.Zoom < 0.999) NavigationCommands.IncreaseZoom.Execute(null, w);
+            Assert.Equal(1, doc.Zoom);
+            w.GoToPage(pages / 2);
+            WpfThread.Pump();
+            var place = w.CapturePlace(doc)!;
             var all = new List<double>();
             var own = new List<double>();
             for (int i = 0; i < 24; i++)
@@ -611,6 +618,8 @@ public sealed class ReadingPlaceTests : IDisposable
             }
             var clock = Stopwatch.StartNew();
             WpfThread.PumpUntil(() => doc.Pages.Where(p => p.IsRealized).All(p => p.Image is not null && !p.IsRendering && Math.Abs(p.RenderedZoom - doc.Zoom) < 0.001));
+            Assert.Equal(1, doc.Zoom);
+            Same(place, w.CapturePlace(doc), 4);
             Assert.Equal(pages / 2, doc.CurrentPage);
 
             var ratios = doc.Pages.Select(p => p.DisplayWidth).ToList();
@@ -627,6 +636,46 @@ public sealed class ReadingPlaceTests : IDisposable
         }
         // Con margen de sobra: solo detiene un cambio que lo vuelva proporcional al largo del documento.
         Assert.True(medians[2] < medians[0] * 4 + 50, $"Con 2.000 páginas, {medians[2]:0} ms por paso; con 10, {medians[0]:0} ms.");
+    });
+
+    /// <summary>Con Ctrl y la rueda, lo que está bajo el cursor sigue ahí, también si los pasos llegan seguidos, y aunque se acerque y se aleje muchas veces.</summary>
+    [Theory]
+    [InlineData(ViewMode.Continuous)]
+    [InlineData(ViewMode.TwoPage)]
+    [InlineData(ViewMode.SinglePage)]
+    public void ZoomingAtTheCursor_KeepsThatPointUnderIt(ViewMode mode) => Session(w =>
+    {
+        var doc = Open(w, File_("Bajo el cursor.pdf", 40, mixed: mode != ViewMode.SinglePage));
+        doc.SetMode(mode);
+        WpfThread.Pump();
+        w.GoToPage(21);
+        WpfThread.Pump();
+        var viewer = (PageViewer)typeof(MainWindow).GetField("_viewer", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+        viewer.ZoomAt(doc, 2, new Point(-1, -1));
+        WpfThread.Pump();
+        var scroller = Scroller(w);
+        scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 40);
+        WpfThread.Pump();
+        var cursor = new Point(scroller.ViewportWidth * 0.55, scroller.ViewportHeight * 0.4);
+        // La página bajo el cursor, y qué punto de ella: en proporción, para compararlo con cualquier zoom.
+        (int Page, double U, double V)? Under() => viewer.Elements.Where(e => e.Key.Owner == doc && e.Value.IsVisible)
+            .Select(e => (Page: e.Key.Number, At: scroller.TranslatePoint(cursor, e.Value), e.Value.ActualWidth, e.Value.ActualHeight))
+            .Where(e => e.At.X >= 0 && e.At.Y >= 0 && e.At.X <= e.ActualWidth && e.At.Y <= e.ActualHeight)
+            .Select(e => ((int, double, double)?)(e.Page, e.At.X / e.ActualWidth, e.At.Y / e.ActualHeight)).FirstOrDefault();
+        var before = Under();
+        Assert.NotNull(before);
+        foreach (double[] steps in new double[][] { [3], [4, 6, 4, 3, 2], [3, 4, 6, 8, 6, 4, 3, 2, 3, 2] })
+        {
+            foreach (double zoom in steps)
+            {
+                viewer.ZoomAt(doc, zoom, cursor);
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+            WpfThread.Pump();
+            var after = Under();
+            Assert.True(after is { } a && before is { } b && a.Page == b.Page && Math.Abs(a.U - b.U) < 0.01 && Math.Abs(a.V - b.V) < 0.01,
+                $"{mode}, {string.Join(" → ", steps)}: estaba {before} y quedó {after}.");
+        }
     });
 
     /// <summary>Minimizada, la pestaña elegida también descansa; al volver, la página está a la vista y su motor se abre solo.</summary>

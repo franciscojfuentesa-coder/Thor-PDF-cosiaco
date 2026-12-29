@@ -13,6 +13,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [1.4.0-beta.4] — en preparación
 
+- **Con Ctrl y la rueda, el zoom se acerca a lo que está bajo el cursor**, que no se mueve de ahí. Antes el lugar quedaba donde resultara.
+- **Corregido:** con varios pasos de zoom seguidos, cada uno corría un poco la vista y se podía terminar en la página anterior.
 - **Botón derecho sobre la página** (o la tecla de menú, o Mayús+F10): un menú corto según lo que haya debajo. Con texto seleccionado, copiar, resaltar, subrayar, tachar, buscarlo o traducirlo; en un comentario,
   abrirlo, su estado o eliminarlo; en un enlace, seguirlo o copiar la dirección; y en la página, poner una nota o un texto justo ahí. Lo que el autor no permite aparece apagado y dice por qué.
 - **Zoom alto nítido y con menos memoria:** desde cerca del 400 % se dibuja solo la parte de la página que se ve, y no la hoja entera. Una A4 al 800 % ocupaba 217 MB en imágenes por página. Antes, con la pantalla de

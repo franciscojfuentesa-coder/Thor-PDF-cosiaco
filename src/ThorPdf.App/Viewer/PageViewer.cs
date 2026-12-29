@@ -123,14 +123,12 @@ internal sealed partial class PageViewer(Dispatcher dispatcher, Func<ItemsContro
     /// <returns>Si la rueda se atendió aquí.</returns>
     internal bool Wheel(MouseWheelEventArgs e)
     {
-        _move++; // se mueve la persona: el salto anterior ya no corrige nada
         if (Keyboard.Modifiers == ModifierKeys.Control && Current is { IsLoaded: true } doc)
         {
-            ApplyZoom(doc, doc.NextZoomStep(e.Delta > 0));
-            doc.AutoFitView = false; // zoom elegido a mano: ya no se reencaja solo
-            ViewChanged?.Invoke();
+            ZoomAt(doc, doc.NextZoomStep(e.Delta > 0), Scroller is { } under ? e.GetPosition(under) : new Point(-1, -1));
             return true;
         }
+        _move++; // se mueve la persona: el salto anterior ya no corrige nada
 
         // Página individual: la rueda al llegar al borde pasa a la página siguiente o anterior.
         if (Current is { IsLoaded: true, Mode: ViewMode.SinglePage } single && Scroller is { } scroller)
@@ -322,61 +320,80 @@ internal sealed partial class PageViewer(Dispatcher dispatcher, Func<ItemsContro
     internal void SetZoom(Func<DocumentViewModel, double> zoom)
     {
         if (Current is not { IsLoaded: true } doc) return;
-        ZoomAroundTheCenter(doc, zoom(doc));
+        ZoomAround(doc, zoom(doc), null);
         doc.AutoFitView = false; // zoom manual o «ajustar al ancho»: no se reencaja solo
         ViewChanged?.Invoke();
     }
 
+    /// <summary>La rueda con Ctrl: lo que está bajo el cursor sigue bajo el cursor.</summary>
+    /// <param name="at">El cursor dentro del visor; fuera de él vale el centro.</param>
+    internal void ZoomAt(DocumentViewModel doc, double zoom, Point at)
+    {
+        ZoomAround(doc, zoom, Scroller is { } s && at.X >= 0 && at.Y >= 0 && at.X <= s.ViewportWidth && at.Y <= s.ViewportHeight ? at : null);
+        doc.AutoFitView = false; // zoom elegido a mano: ya no se reencaja solo
+        ViewChanged?.Invoke();
+    }
+
+    /// <summary>El punto del documento que no se debe mover: la fila, a qué altura de ella y a cuánto del eje de la página, medido sin zoom.</summary>
+    private readonly record struct Held(int Move, int Row, double Part, double Aside);
+
+    private Held? _held;
+
     /// <summary>
-    /// Cambia el zoom sin que se mueva lo que está en el centro de la vista. Todas las filas cambian de alto a la vez y WPF solo conoce el de las que tiene armadas: el lugar se
-    /// vuelve a poner aquí, y no se deja a lo que resulte.
+    /// Cambia el zoom sin que se mueva lo que está en <paramref name="at"/> o, si no se indica, en el centro de la vista. Todas las filas cambian de alto a la vez y WPF solo conoce
+    /// el de las que tiene armadas: el lugar se vuelve a poner aquí, y no se deja a lo que resulte.
     /// </summary>
-    private void ZoomAroundTheCenter(DocumentViewModel doc, double zoom)
+    private void ZoomAround(DocumentViewModel doc, double zoom, Point? at)
     {
         if (Host is not { } host || Scroller is not { ViewportHeight: > 0, ExtentHeight: > 0 } scroller)
         {
             ApplyZoom(doc, zoom);
             return;
         }
+        // Con varios pasos seguidos, WPF todavía no termina de colocar el anterior y lo que se ve no es lo que se pidió: midiendo ahí, cada paso sumaba un poco y se terminaba en otra página.
+        var before = IsSettling(doc) && _held is { } last && last.Move == _move ? _held : null;
         StopGlide();
         _move++;
         _settling = null;
-        double middle = scroller.ViewportHeight / 2;
-        double across = scroller.ExtentWidth > scroller.ViewportWidth ? (scroller.HorizontalOffset + scroller.ViewportWidth / 2) / scroller.ExtentWidth : 0.5;
+        var fixedAt = at ?? new Point(scroller.ViewportWidth / 2, scroller.ViewportHeight / 2);
+        double aside = (scroller.HorizontalOffset + fixedAt.X - scroller.ExtentWidth / 2) / doc.Zoom;
         if (doc.Mode == ViewMode.SinglePage)
         {
-            double down = (scroller.VerticalOffset + middle) / scroller.ExtentHeight;
+            double down = (scroller.VerticalOffset + fixedAt.Y) / scroller.ExtentHeight;
             ApplyZoom(doc, zoom);
             host.UpdateLayout();
-            scroller.ScrollToVerticalOffset(Math.Max(0, down * scroller.ExtentHeight - middle));
-            Across();
+            scroller.ScrollToVerticalOffset(Math.Max(0, down * scroller.ExtentHeight - fixedAt.Y));
+            Across(aside);
             return;
         }
-        if (RowAt(middle) is not { } center)
+        // Sin mover el cursor es el mismo punto; si se movió, se mide de nuevo.
+        if ((before is { } held && _heldAt == fixedAt ? held with { Move = _move } : At(fixedAt.Y)) is not { } keep)
         {
             ApplyZoom(doc, zoom);
             return;
         }
         ApplyZoom(doc, zoom);
         host.UpdateLayout();
-        double Inside(double height) => center.Part * height - middle;
-        ScrollToRow(doc, host, scroller, center.Row, Inside);
-        Across();
+        double Inside(double height) => keep.Part * height - fixedAt.Y;
+        ScrollToRow(doc, host, scroller, keep.Row, Inside);
+        Across(keep.Aside);
         if (doc.PlaceShown) doc.Place = CapturePlace(doc);
-        _settling = (doc, _move);
-        Settle(doc, _move, center.Row, Inside);
+        (_held, _heldAt, _settling) = (keep, fixedAt, (doc, _move));
+        Settle(doc, _move, keep.Row, Inside);
 
-        void Across() => scroller.ScrollToHorizontalOffset(Math.Max(0, across * scroller.ExtentWidth - scroller.ViewportWidth / 2));
+        void Across(double from) => scroller.ScrollToHorizontalOffset(Math.Max(0, scroller.ExtentWidth / 2 + from * doc.Zoom - fixedAt.X));
 
-        (int Row, double Part)? RowAt(double y)
+        Held? At(double y)
         {
             if (ShownRow(doc, host, scroller, doc.RowIndexOf(doc.CurrentPage - 1)) is not { } shown) return null;
             int row = shown.Row;
             while (row > 0 && ShownArea(host, scroller, row) is { } here && here.Top > y && ShownArea(host, scroller, row - 1) is not null) row--;
             while (row + 1 < doc.Rows.Count && ShownArea(host, scroller, row) is { } here && here.Top + here.Height < y && ShownArea(host, scroller, row + 1) is not null) row++;
-            return ShownArea(host, scroller, row) is { } area ? (row, (y - area.Top) / area.Height) : null;
+            return ShownArea(host, scroller, row) is { } area ? new Held(_move, row, (y - area.Top) / area.Height, aside) : null;
         }
     }
+
+    private Point _heldAt;
 
     internal void ApplyZoom(DocumentViewModel doc, double zoom)
     {

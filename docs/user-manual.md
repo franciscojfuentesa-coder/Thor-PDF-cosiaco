@@ -39,7 +39,7 @@
 | ← / → | Previous or next page (on a zoomed page, it first moves across it) |
 | PgUp / PgDn, or Shift+Space / Space | Back or forward one screen |
 | Home / End | First or last page |
-| Ctrl+wheel, Ctrl++ and Ctrl+− | Zoom |
+| Ctrl+wheel, Ctrl++ and Ctrl+− | Zoom. With the wheel, towards what is under the pointer |
 | Esc, while still holding the mouse button | Cancels what you are dragging |
 | Ctrl+0 / Ctrl+1 / Ctrl+2 | Fit page / actual size / fit width |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next or previous tab |
