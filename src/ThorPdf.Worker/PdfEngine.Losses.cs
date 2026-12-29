@@ -22,15 +22,15 @@ internal sealed partial class PdfEngine
             IntPtr document = group.Key == 0 ? _document : _sources[group.Key - 1].Document;
             var found = InspectLosses(document, group.Key, [.. group.Select(p => p.PageIndex)]);
             total = new DocumentLosses(total.Attachments + found.Attachments, total.Links + found.Links, total.HiddenLayers || found.HiddenLayers,
-                total.Tagged || found.Tagged, total.SourceOutline || (group.Key > 0 && FPDFBookmark_GetFirstChild(document, IntPtr.Zero) != IntPtr.Zero));
+                total.Tagged || found.Tagged, total.SourceOutline || (group.Key > 0 && FPDFBookmark_GetFirstChild(document, IntPtr.Zero) != IntPtr.Zero), total.Form || found.Form);
         }
         return total;
     }
 
     private DocumentLosses InspectLosses(IntPtr document, int source, HashSet<int> pages)
     {
-        int attachments = Math.Max(0, FPDFDoc_GetAttachmentCount(document));
-        if (!QpdfNative.IsAvailable) return new DocumentLosses(attachments);
+        int attachments = Math.Max(0, FPDFDoc_GetAttachmentCount(document)), form = FPDF_GetFormType(document);
+        if (!QpdfNative.IsAvailable) return new DocumentLosses(attachments, Form: form != 0);
         IntPtr q = IntPtr.Zero;
         NativeBuffer? copy = null;
         try
@@ -56,12 +56,12 @@ internal sealed partial class PdfEngine
                 links += c.InternalLinks(page);
                 exposed |= hidden && !exposed && c.PageUsesLayers(page);
             }
-            return new DocumentLosses(attachments, links, exposed, c.Has(root, "/StructTreeRoot"));
+            return new DocumentLosses(attachments, links, exposed, c.Has(root, "/StructTreeRoot"), Form: form > 1);
         }
         catch (EngineException)
         {
             // qpdf no pudo leerlo (archivo muy dañado): se avisa de lo que PDFium sí ve, sin impedir la operación.
-            return new DocumentLosses(attachments);
+            return new DocumentLosses(attachments, Form: form != 0);
         }
         finally
         {

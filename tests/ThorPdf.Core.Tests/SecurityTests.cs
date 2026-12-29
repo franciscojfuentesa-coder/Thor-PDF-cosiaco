@@ -88,7 +88,7 @@ public class SecurityTests
         frame[4] = 255; // unas notas con parte y otras sin ella
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeProcessedDocument(frame));
 
-        var losses = new DocumentLosses(2, 14, true, false, true);
+        var losses = new DocumentLosses(2, 14, true, false, true, true);
         byte[] sent = MessageCodec.Encode(losses);
         Assert.Equal(losses, MessageCodec.DecodeLosses(sent));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeLosses([.. sent, 0]));

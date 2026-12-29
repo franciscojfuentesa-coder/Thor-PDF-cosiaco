@@ -375,15 +375,16 @@ public enum NoteSection
 }
 
 /// <summary>
-/// Lo que tienen las páginas elegidas y un documento nuevo (organizar, dividir, combinar, comprimir) no conserva. La contraseña, la
-/// firma y el formulario se saben desde que se abre el documento.
+/// Lo que tienen las páginas elegidas y un documento nuevo (organizar, dividir, combinar, comprimir) no conserva. La contraseña y la
+/// firma se saben desde que se abre el documento.
 /// </summary>
 /// <param name="Attachments">Archivos adjuntos del documento. Los puestos como comentario en una página sí se conservan.</param>
 /// <param name="Links">Enlaces que llevan a otra página del documento.</param>
 /// <param name="HiddenLayers">Hay capas ocultas en esas páginas: en el documento nuevo su contenido queda a la vista.</param>
 /// <param name="Tagged">Estructura para lectores de pantalla.</param>
 /// <param name="SourceOutline">Alguno de los archivos agregados tiene índice (el del documento abierto sí se conserva).</param>
-public sealed record DocumentLosses(int Attachments = 0, int Links = 0, bool HiddenLayers = false, bool Tagged = false, bool SourceOutline = false);
+/// <param name="Form">Hay un formulario que no pasará entero: es XFA, o el archivo está tan dañado que no se puede leer.</param>
+public sealed record DocumentLosses(int Attachments = 0, int Links = 0, bool HiddenLayers = false, bool Tagged = false, bool SourceOutline = false, bool Form = false);
 
 /// <summary>Mueve o cambia de tamaño un comentario: nuevo recuadro relativo (página sin girar).</summary>
 public sealed record MoveAnnotationRequest(int PageIndex, int Index, int Subtype, float X1, float Y1, float X2, float Y2);
@@ -1955,11 +1956,12 @@ public static partial class MessageCodec
         w.Write(m.HiddenLayers);
         w.Write(m.Tagged);
         w.Write(m.SourceOutline);
+        w.Write(m.Form);
     });
 
     public static DocumentLosses DecodeLosses(byte[] payload) => Read(payload, r =>
     {
-        var m = new DocumentLosses(r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), r.ReadBoolean(), r.ReadBoolean());
+        var m = new DocumentLosses(r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), r.ReadBoolean(), r.ReadBoolean(), r.ReadBoolean());
         Require(m.Attachments >= 0 && m.Links >= 0, "Recuentos inválidos.");
         return m;
     });

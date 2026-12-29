@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using ThorPdf.App.Engine;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Engine.Tests;
 using Xunit;
 
 namespace ThorPdf.App.Tests;
@@ -62,6 +63,17 @@ public sealed class LargeProtectionTests : IDisposable
             long another = (await StageAsync("A continuación: crear otro campo", open,
                 () => open.AddFormFieldsAsync(new AddFormFieldsRequest([new FormFieldProposal(FormFieldKind.Text, 0.5f, 0.9f, 0.3f, 0.03f, "otro", Page: 0)]), default))).LongLength;
             Assert.InRange(another, size * 9 / 10, size * 11 / 10);
+            // Insertarle un formulario de otro archivo (INC-001): siguen los campos de los dos.
+            var form = await open.LoadSourceAsync(MiniPdf.FormDocument(), null, default);
+            PagePick[] pages = [.. Enumerable.Range(0, 50).Select(i => new PagePick(0, i, 0)), new PagePick(form.SourceId, 0, 0), .. Enumerable.Range(50, 50).Select(i => new PagePick(0, i, 0))];
+            byte[] joined = await StageAsync("A continuación: insertar un formulario de otro archivo", open, () => open.BuildDocumentAsync(new BuildDocumentRequest(pages), default));
+            Assert.InRange(joined.LongLength, size * 9 / 10, size * 11 / 10);
+            await using var reader = await RenderClient.StartAsync(probeDirectory: null, default);
+            var info = await StageAsync("Con el formulario insertado: abrir", reader, () => reader.OpenAsync(joined, null, default));
+            Assert.Equal((Pages + 1, FormKind.AcroForm), (info.PageCount, info.Form));
+            var fields = await StageAsync("Con el formulario insertado: leer los campos", reader, () => reader.ListFormFieldsAsync(default));
+            Assert.Equal(Pages + 1, fields.Items.Length);
+            Assert.Equal((50, MiniPdf.FieldSecret), fields.Items.Where(f => f.Name == "nombre").Select(f => (f.PageIndex, f.Value)).Single());
         }
 
         // Un motor por trabajo, como al abrir el documento y elegir la herramienta.

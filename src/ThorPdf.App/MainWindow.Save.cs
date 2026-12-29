@@ -279,12 +279,12 @@ public partial class MainWindow
     /// <param name="restricted">El documento tiene restricciones: el nuevo lleva su misma protección, y lo que se pierde es la contraseña de los otros.</param>
     internal static string PlainResultText(bool encrypted, bool signed, bool form, bool several, DocumentLosses? losses = null, bool counted = true, bool restricted = false)
     {
-        losses ??= new DocumentLosses();
+        losses ??= new DocumentLosses(Form: form); // si no se pudo mirar, se avisa
         var lost = new List<string>();
         if (encrypted && restricted) lost.Add(L.T("• La contraseña de los archivos agregados: el documento nuevo tendrá la protección de este."));
         else if (encrypted) lost.Add(L.T("• La contraseña y las restricciones de permisos: el documento nuevo se abrirá sin ellas."));
         if (signed) lost.Add(L.T("• La firma digital."));
-        if (form) lost.Add(L.T("• El formulario: sus datos se verán, pero no se podrán rellenar."));
+        if (form && losses.Form) lost.Add(L.T("• Parte del formulario: puede que algunos campos se vean, pero no se puedan rellenar."));
         if (losses.HiddenLayers) lost.Add(L.T("• Las capas ocultas: lo que hoy no se ve en ellas quedará a la vista de todos."));
         if (losses.Attachments > 0) lost.Add(counted ? L.F($"• Los archivos adjuntos ({losses.Attachments}).") : L.T("• Los archivos adjuntos."));
         if (losses.Links > 0) lost.Add(counted ? L.F($"• Los enlaces internos ({losses.Links}): ya no llevarán a su página.") : L.T("• Los enlaces internos: ya no llevarán a su página."));
