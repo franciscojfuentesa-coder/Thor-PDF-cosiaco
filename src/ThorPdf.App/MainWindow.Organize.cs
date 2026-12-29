@@ -208,7 +208,7 @@ public partial class MainWindow
         {
             if (pages.All(p => p.Source != info.SourceId)) continue;
             var l = copied.Losses;
-            losses = losses with { Attachments = losses.Attachments + l.Attachments, Links = losses.Links + l.Links, HiddenLayers = losses.HiddenLayers || l.HiddenLayers };
+            losses = losses with { Attachments = losses.Attachments + l.Attachments, Links = losses.Links + l.Links, HiddenLayers = losses.HiddenLayers || l.HiddenLayers, Form = losses.Form || l.Form };
         }
         return losses;
     }

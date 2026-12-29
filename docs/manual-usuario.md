@@ -296,7 +296,8 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
   restricciones. Agregar sus páginas a otro documento, u ocultar información, necesita la contraseña de permisos: use antes Proteger › Quitar contraseña y trabaje con esa copia. En Propiedades se ve qué está
   permitido.
 - **Guardar una copia** conserva contraseña, permisos, formulario y adjuntos. Extraer, dividir o combinar páginas crea un documento nuevo, y THOR
-  avisa antes lo que ese documento perdería: adjuntos, formulario, capas ocultas, enlaces internos o marcadores. También en Procesar varios archivos.
+  avisa antes lo que ese documento perdería: adjuntos, capas ocultas, enlaces internos o marcadores. También en Procesar varios archivos. El formulario sí se
+  conserva y se puede seguir rellenando; si dos archivos usan el mismo nombre de campo, el agregado cambia de nombre para que cada uno guarde lo suyo.
 
 - **Al guardar**, THOR escribe aparte, comprueba el resultado y solo entonces reemplaza el archivo anterior.
 

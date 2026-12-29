@@ -294,7 +294,8 @@ They are stored only on your computer. “Restore defaults” goes back to the i
   same password and the same restrictions. Adding its pages to another document, or redacting, requires the permissions password: first use Protect › Remove password and work with that copy. Properties
   shows what is allowed.
 - **Save a copy** keeps the password, permissions, form and attachments. Extracting, splitting or merging pages creates a new document,
-  and THOR tells you first what it would lose: attachments, form, hidden layers, internal links or bookmarks. Also in Process several files.
+  and THOR tells you first what it would lose: attachments, hidden layers, internal links or bookmarks. Also in Process several files. The form is kept and can still
+  be filled in; if two files use the same field name, the added one is renamed so each keeps its own data.
 
 - **When saving**, THOR writes a separate file, checks the result and only then replaces the previous one.
 

@@ -9,6 +9,7 @@ using ThorPdf.App.ViewModels;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
 using ThorPdf.Core.Pages;
+using ThorPdf.Engine.Tests;
 using Xunit;
 
 namespace ThorPdf.App.Tests;
@@ -272,6 +273,47 @@ public sealed partial class OrganizerTests : IDisposable
         Assert.Contains("contraseña", asked.Single(), StringComparison.Ordinal);
         Assert.Equal(["Dos 1", "Uno 2", "Uno 4", "Uno 2", "Uno 4", "Dos 2"], Read(w, result, out var sizes));
         Assert.Equal([595, 842, 842, 842, 842, 595], sizes.Select(s => (int)s.WidthPt));
+    });
+
+    /// <summary>
+    /// INC-001: un PDF con formulario insertado dentro de otro. Se pega con las ventanas de verdad, no se pregunta por algo que ya no se pierde, y en el resultado THOR lo reconoce, lo deja
+    /// rellenar y lo guarda.
+    /// </summary>
+    [Fact]
+    public void AFormInsertedIntoAnotherDocument_CanStillBeFilled() => Session(w =>
+    {
+        string form = Path.Combine(_dir, "Formulario.pdf");
+        File.WriteAllBytes(form, MiniPdf.FormDocument());
+        var source = Open(w, form);
+        var target = Open(w, Sample("Informe", 3));
+        var from = Organize(w, source);
+        Choose(from, 1);
+        WpfThread.Wait((Task)Call(from, "CopyAsync")!);
+        from.Close();
+
+        w.AskPlainResult = text => throw new InvalidOperationException(text);
+        var to = Organize(w, target);
+        Choose(to, 1);
+        var paste = Get<OrganizerActions>(to, "_actions").Paste;
+        WpfThread.Wait((Task)Call(to, "InsertAsync", paste)!);
+        WpfThread.Wait((Task)Call(to, "InsertAsync", paste)!);
+        string result = Path.Combine(_dir, "Con formulario.pdf");
+        w.ChooseTarget = _ => result;
+        WpfThread.Wait((Task)Call(to, "SaveAsync")!);
+
+        var made = Open(w, result);
+        Assert.Equal(FormKind.AcroForm, made.FormKind);
+        WpfThread.Wait(made.LoadFormFieldsAsync());
+        Assert.Equal([MiniPdf.FieldSecret, MiniPdf.FieldSecret], made.FormFields.Select(f => f.Text));
+        made.FormFields[1].Text = "Otro valor ficticio";
+        string saved = Path.Combine(_dir, "Rellenado.pdf");
+        w.ChooseTarget = _ => saved;
+        var copied = w.SaveCopyAsync(made);
+        WpfThread.Wait(copied);
+        Assert.True(copied.Result);
+        var again = Open(w, saved);
+        WpfThread.Wait(again.LoadFormFieldsAsync());
+        Assert.Equal([MiniPdf.FieldSecret, "Otro valor ficticio"], again.FormFields.Select(f => f.Text)); // la misma página dos veces: cada una con lo suyo
     });
 
     [Fact]

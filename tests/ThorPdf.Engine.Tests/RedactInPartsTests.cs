@@ -67,7 +67,7 @@ public sealed class RedactInPartsTests
         }
     }
 
-    /// <summary>Lo mismo al armar un documento nuevo con páginas del abierto y de otro, y al comprimir: el resultado no lleva formulario, y el valor tiene que verse.</summary>
+    /// <summary>Lo mismo al armar un documento nuevo con páginas del abierto y de otro, y al comprimir: el resultado lleva su formulario, y el valor tiene que verse también en un lector que no lo dibuje.</summary>
     [Fact]
     public void ValuesWithoutTheirDrawing_AreSeen_InANewDocument()
     {
@@ -83,8 +83,8 @@ public sealed class RedactInPartsTests
             Assert.Equal(Pages, e.ListFormFields().Items.Length);
         }
         // Mirar la página no basta: PDFium dibuja por su cuenta un campo sin dibujo, y otros lectores no (con Poppler quedaba vacío).
-        Assert.Equal(2, Regex.Count(Encoding.Latin1.GetString(joined), "/AP ?<<"));
-        Assert.Equal(Pages, Regex.Count(Encoding.Latin1.GetString(small), "/AP ?<<"));
+        Assert.Equal(2, Regex.Count(Encoding.Latin1.GetString(QpdfDump.Uncompressed(joined)), "/AP ?<<"));
+        Assert.Equal(Pages, Regex.Count(Encoding.Latin1.GetString(QpdfDump.Uncompressed(small)), "/AP ?<<"));
     }
 
     [Fact]

@@ -679,7 +679,7 @@ public sealed class NoteCardTests : IDisposable
         Run();
         Assert.Empty(Directory.GetFiles(outDir));
         Assert.Contains("contraseña", asked.Single(), StringComparison.Ordinal);
-        Assert.Contains("formulario", asked.Single(), StringComparison.Ordinal);
+        Assert.DoesNotContain("formulario", asked.Single(), StringComparison.Ordinal); // ese ya no se pierde
         answer = true;
         Run();
         Assert.Single(Directory.GetFiles(outDir));
@@ -804,19 +804,22 @@ public sealed class NoteCardTests : IDisposable
             WpfThread.Pump();
         }
 
-        // Extraer páginas sí crea otro documento: dice qué se pierde antes de hacerlo. La protección no se pierde: abierto sin la contraseña de permisos, la copia la conserva
-        // (RestrictionTests lo comprueba en los archivos guardados), y anunciar que se va sería falso.
+        // Extraer páginas crea otro documento. Ni el formulario ni la protección se pierden (abierto sin la contraseña de permisos, la copia la conserva: RestrictionTests lo comprueba en los
+        // archivos guardados): no hay nada que preguntar, y anunciar que se van sería falso.
         string? asked = null;
         w.AskPlainResult = text => { asked = text; return false; };
         var accepted = w.AcceptPlainResultAsync(secret, w, [new PagePick(0, 0, 0), new PagePick(0, 1, 0)]);
         WpfThread.Wait(accepted);
-        Assert.False(accepted.Result);
+        Assert.True(accepted.Result);
         Assert.False(secret.HasFullAccess);
-        Assert.DoesNotContain("contraseña", asked, StringComparison.Ordinal);
-        Assert.Contains("formulario", asked, StringComparison.Ordinal);
+        Assert.Null(asked);
 
         // Con la contraseña de permisos la copia sí sale sin protección, y ahí tiene que decirlo.
         Assert.Contains("contraseña y las restricciones", MainWindow.PlainResultText(encrypted: true, signed: false, form: true, several: false), StringComparison.Ordinal);
+        // De un formulario XFA, o de un archivo que no se pudo mirar, sí se avisa.
+        Assert.Contains("Parte del formulario", MainWindow.PlainResultText(false, false, form: true, several: false, new DocumentLosses(Form: true)), StringComparison.Ordinal);
+        Assert.Contains("Parte del formulario", MainWindow.PlainResultText(false, false, form: true, several: false), StringComparison.Ordinal);
+        Assert.Equal("", MainWindow.PlainResultText(false, false, form: true, several: false, new DocumentLosses()));
     });
 
     /// <summary>«Guardar como PDF» y «Guardar una copia» con un documento grande y sus cambios.</summary>

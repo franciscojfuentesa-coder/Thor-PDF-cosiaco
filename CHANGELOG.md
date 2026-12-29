@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.0-beta.6] — en preparación
+
+- **El formulario ya no se pierde** al insertar, combinar, extraer, dividir, reorganizar o comprimir. Antes los recuadros quedaban a la vista, pero ningún programa los reconocía como campos. Ahora se conserva todo
+  lo suyo: valor, nombre, descripción, letra, alineación, obligatorio, opciones, grupos, largo máximo, reglas y orden de cálculo (THOR no ejecuta esas reglas). Si dos documentos usan el mismo nombre de campo, el que
+  se agrega pasa a llamarse, por ejemplo, «nombre_2»: con el mismo nombre serían un solo campo y uno perdería lo escrito. Lo mismo al duplicar una página, que así se puede rellenar distinto. Una firma digital
+  sigue sin conservarse, y su recuadro queda solo como dibujo. De un formulario XFA quedan los campos corrientes, y se avisa.
+
 ## [1.4.0-beta.5] — en preparación
 
 - **Comparar imágenes:** en el comparador, un botón busca también imágenes, sellos y dibujos agregados, eliminados, cambiados o en otro lugar. La misma imagen guardada por otro programa no se confunde con una

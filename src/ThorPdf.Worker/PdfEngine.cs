@@ -991,7 +991,7 @@ internal sealed partial class PdfEngine : IDisposable
                 FPDF_CloseDocument(dest); // antes de agregar el índice: lo importado ya no hace falta en memoria
                 dest = IntPtr.Zero;
                 if (scaled.Count > 0) (buffer, length) = ScaleAnnotationPoints(buffer, length, scaled);
-                var built = WithOutlineAndInfoNative(buffer, length, pages);
+                var built = WithForms(WithOutlineAndInfoNative(buffer, length, pages), pages);
                 try
                 {
                     RequireSameContents([.. pages.Select(p => p.IsBlank ? null : p.Source == 0 ? ContentsOfOpen(p.PageIndex) : ContentsOf(_sources[p.Source - 1].Document, p.PageIndex).Contents)], ContentsOf(built),

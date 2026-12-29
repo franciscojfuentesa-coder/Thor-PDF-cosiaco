@@ -543,7 +543,7 @@ internal sealed partial class PdfEngine
             }
             var picks = Enumerable.Range(0, _engine._pageCount).Select(i => new PagePick(0, i, 0)).ToArray();
             nuint length = ready.Length;
-            using var result = _engine.WithSameProtection(_engine.WithOutlineAndInfoNative(ready.Take(), length, picks), picks.Length);
+            using var result = _engine.WithSameProtection(_engine.WithForms(_engine.WithOutlineAndInfoNative(ready.Take(), length, picks), picks), picks.Length);
             int changed = _images.Values.Count(i => i.Chosen is not null);
             int kept = _images.Values.Where(i => i.GaveUp).SelectMany(i => i.Uses).Select(u => u.Page).Distinct().Count();
             return new CompressResult(changed, kept, result.Memory.ToArray(), _worstPage);
