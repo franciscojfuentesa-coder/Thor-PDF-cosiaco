@@ -714,6 +714,7 @@ public sealed class ReadingPlaceTests : IDisposable
         WpfThread.PumpUntil(() => doc.Pages[24].Image is not null);
 
         // Con cambios sin guardar no descansa.
+        w.AskBeforeExit = _ => MessageBoxResult.Yes; // al terminar se cierra sin guardarlos
         WpfThread.Wait(doc.RotatePageAsync(doc.Pages[24], 1));
         w.WindowState = WindowState.Minimized;
         WpfThread.Pump();
