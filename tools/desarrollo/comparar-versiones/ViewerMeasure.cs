@@ -315,6 +315,50 @@ public sealed class ViewerMeasure
             Add("zoom_cpu_motor_ms", Use(pid).Cpu - engineCpu);
             peak = Math.Max(peak, Use(pid).Private + Use(Environment.ProcessId).Private);
 
+            // Zoom muy alto: acercarse a una página y recorrerla. Desde la 1.4 se dibuja solo la zona que se ve (PageViewModel.Detail).
+            double normal = doc.Zoom;
+            var part = typeof(PageViewModel).GetProperty("Detail", Hidden);
+            bool Sharp()
+            {
+                var (visible, ready) = Look(w, scroller, doc, sharp: false);
+                return visible > 0 && visible == ready && doc.Client!.IsIdle && doc.CurrentPageItem is { IsRendering: false } page &&
+                    (part?.GetValue(page) is not null || Math.Abs(page.RenderedZoom - doc.Zoom) < 0.001);
+            }
+            foreach (int deep in new[] { 4, 8 })
+            {
+                var sharp = new List<double>();
+                var moves = new List<double>();
+                clock.Restart();
+                doc.SetZoom(deep);
+                WpfThread.Pump();
+                Until(Sharp);
+                Add($"zoom{deep}_nitido_ms", clock.Elapsed.TotalMilliseconds);
+                for (int i = 0; i < 12; i++)
+                {
+                    clock.Restart();
+                    scroller.ScrollToVerticalOffset(scroller.VerticalOffset + scroller.ViewportHeight * 0.7);
+                    WpfThread.Pump();
+                    moves.Add(clock.Elapsed.TotalMilliseconds);
+                    Until(Sharp);
+                    sharp.Add(clock.Elapsed.TotalMilliseconds);
+                }
+                Add($"zoom{deep}_mover_max_ms", moves.Max());
+                Add($"zoom{deep}_mover_nitido_p50_ms", Percentile(sharp, 0.5));
+                Add($"zoom{deep}_ventana_mb", Use(Environment.ProcessId).Private / Mb);
+                Add($"zoom{deep}_motor_mb", Use(pid).Private / Mb);
+            }
+            doc.SetZoom(normal);
+            WpfThread.Pump();
+            Until(() => AllReady(w, doc));
+
+            // Buscar en todo el documento, con la ventana trabajando como siempre: sin las pausas de Until, que se sumarían a cada página.
+            clock.Restart();
+            var search = doc.SearchAsync("ficticio 9999", () => { });
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            search.ContinueWith(t => w.Dispatcher.BeginInvoke(() => frame.Continue = false), TaskScheduler.Default);
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            Add("buscar_ms", clock.Elapsed.TotalMilliseconds);
+
             Add("pausa_salto_p50_ms", Percentile(jumpFrames, 0.5));
             Add("pausa_salto_max_ms", jumpFrames.Max());
             Add("pausa_zoom_p50_ms", Percentile(zoomFrames, 0.5));

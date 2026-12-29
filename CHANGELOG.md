@@ -13,6 +13,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   segundos en vez de 12: ahora relee la copia cifrada y comprueba que no le falte nada. Medido en Linux; falta Windows.
 - **Lo escrito en los campos ya no se pierde al fijarlos.** Muchos formularios no traen dibujado su contenido. Al ocultar, limpiar, comprimir o armar un documento nuevo sin haber mostrado antes esas páginas, el valor
   podía desaparecer de la copia sin aviso, o no verse en otros lectores. Ahora se dibuja primero.
+- **Minimizada, THOR suelta más memoria:** si pasa un rato así y no hay cambios pendientes, el motor de la pestaña que se estaba leyendo también descansa. Al volver, la página está a la vista de inmediato.
 
 ## [1.4.0-beta.3] — en preparación
 
