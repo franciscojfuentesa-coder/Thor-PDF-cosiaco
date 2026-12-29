@@ -161,6 +161,8 @@ public sealed class AccessibilityTests : IDisposable
                     return print;
                 }),
                 ("limpiar", () => Private(typeof(SanitizeDialog), "Contrato.pdf", new HiddenDataReport(["Autor: Ejemplo"], 2, 1, 5, 3, true) { FilledFields = 4, Layers = 2, HiddenLayers = 1, LayerPages = [0], Signatures = 1 }, true, true)),
+                ("compartir", () => new ShareDialog("Contrato.pdf", [.. Enumerable.Range(0, 30).Select(i => new ShareItem(new Core.Sharing.HiddenFinding(i, new HiddenItem((HiddenReason)(i % 6), i % 6 == 5 ? "" : "Texto ficticio que se creía oculto", 0.1f, 0.1f, 0.5f, 0.2f))))],
+                    2, 1, new HiddenDataReport(["Autor: Ejemplo"], 2, 1, 5, 3, true) { FilledFields = 4, Layers = 2, HiddenLayers = 1, LayerPages = [0], Signatures = 1 }, true)),
                 ("pregunta", () => new AskDialog(string.Join("\n\n", Enumerable.Repeat(L.T("¿Aplicar los cambios del párrafo que está editando?"), 30)), L.T("Editar texto"), L.T("_Aplicar"), L.T("_Descartar"), cancel: true)),
                 ("disco", () => new SaveProblemDialog(SaveProblem.From(new DiskFullException(325_600_000, 125_900_000, new IOException("", unchecked((int)0x80070070))))!, @"C:\Ejemplos\Contrato.pdf")),
             };

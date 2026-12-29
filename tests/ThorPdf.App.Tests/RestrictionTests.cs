@@ -323,9 +323,10 @@ public sealed class RestrictionTests : ConversionWindow
                 bool[] enabled = [];
                 Answer<SanitizeDialog>(w, d =>
                 {
-                    enabled = layers ? [Get<CheckBox>(d, "_layers").IsEnabled]
-                        : [Get<RadioButton>(d, "_formClear").IsEnabled, Get<RadioButton>(d, "_formFlatten").IsEnabled];
-                    Assert.True(Get<RadioButton>(d, "_formKeep").IsEnabled);
+                    var panel = Get<SanitizePanel>(d, "_panel");
+                    enabled = layers ? [Get<CheckBox>(panel, "_layers").IsEnabled]
+                        : [Get<RadioButton>(panel, "_formClear").IsEnabled, Get<RadioButton>(panel, "_formFlatten").IsEnabled];
+                    Assert.True(Get<RadioButton>(panel, "_formKeep").IsEnabled);
                     d.Close();
                 });
                 Run(w, "Sanitize_Click");

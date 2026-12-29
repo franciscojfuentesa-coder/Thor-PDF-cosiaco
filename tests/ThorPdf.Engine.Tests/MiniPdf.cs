@@ -90,6 +90,26 @@ internal static class MiniPdf
     ]);
 
     /// <summary>Página con una capa oculta al abrir que contiene un secreto.</summary>
+    public const string CoveredSecret = "TAPADO-7731", CommentSecret = "BAJO-UNA-NOTA-82", AuthorSecret = "Autora Ficticia";
+
+    /// <summary>Un PDF como el que alguien cree listo para enviar: un dato bajo un rectángulo negro, otro bajo un comentario negro, uno blanco sobre blanco, una capa apagada, un adjunto y su autora.</summary>
+    public static byte[] ToShare() => Build(
+    [
+        Obj("<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R] /D << /OFF [6 0 R] /Order [6 0 R] >> >> /Names << /EmbeddedFiles << /Names [(adjunto.txt) 10 0 R] >> >> >>"),
+        Obj("<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 >>"),
+        Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> /Properties << /OC1 6 0 R >> >> /Contents 4 0 R /Annots [9 0 R] >>"),
+        Stream("", $"BT /F1 14 Tf 72 740 Td (Contrato ficticio) Tj ET\nBT /F1 14 Tf 72 700 Td ({CoveredSecret}) Tj ET\n0 g 60 690 300 30 re f\nBT /F1 14 Tf 72 600 Td ({CommentSecret}) Tj ET\n" +
+            $"/OC /OC1 BDC BT /F1 14 Tf 72 500 Td ({LayerSecret}) Tj ET EMC"),
+        Obj(Font),
+        Obj("<< /Type /OCG /Name (Notas internas) >>"),
+        Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 8 0 R >>"),
+        Stream("", "BT /F1 14 Tf 72 740 Td (Segunda hoja) Tj ET\n1 g BT /F1 14 Tf 72 700 Td (Texto blanco) Tj ET"),
+        Obj("<< /Type /Annot /Subtype /Square /Rect [60 590 360 620] /F 4 /C [0 0 0] /IC [0 0 0] >>"),
+        Obj("<< /Type /Filespec /F (adjunto.txt) /EF << /F 11 0 R >> >>"),
+        Stream("/Type /EmbeddedFile", AttachmentSecret),
+        Obj($"<< /Author ({AuthorSecret}) >>"),
+    ], "/Info 12 0 R");
+
     public static byte[] LayerDocument() => Build(
     [
         Obj("<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R] /D << /OFF [6 0 R] /Order [6 0 R] >> >> >>"),

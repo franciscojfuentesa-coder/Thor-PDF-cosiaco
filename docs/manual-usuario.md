@@ -25,6 +25,7 @@
 | Guardar los cambios | Ctrl+S o Inicio › Guardar. En la flecha de al lado: Guardar como (Ctrl+Mayús+S) para PDF, Word, Excel, PowerPoint, texto o imágenes, y Guardar una copia |
 | Proteger con contraseña | Proteger › Poner contraseña |
 | Quitar datos ocultos antes de compartir | Proteger › Limpiar datos ocultos |
+| Preparar un PDF para enviarlo | Proteger › Revisar antes de compartir |
 | Tapar información de forma permanente | Proteger › Marcar zonas, y después Aplicar ocultación |
 | Ver qué cambió entre dos versiones | Herramientas › Comparar |
 | Reconocer texto de un escaneo | Herramientas › Reconocer texto (OCR) |
@@ -296,6 +297,14 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
   lo que no se revisó (por ejemplo, el texto visible). Ninguna limpieza asegura que no quede nada.
   Arriba dice si la verificación fue completa, parcial o fallida: en los dos últimos casos, revise la copia antes de compartirla.
 - **Tapar no es quitar:** un rectángulo o un resaltado negro solo cubren el dato. Para eliminarlo use Aplicar ocultación.
+- **Revisar antes de compartir** (Proteger › Definitivo) hace todo el recorrido y crea una copia; el original no cambia:
+  1. Busca lo que alguien tapó y sigue en el archivo: texto bajo un rectángulo, un resaltado o una imagen, del color del fondo, transparente, fuera de la hoja o en una capa apagada, y partes tapadas de una foto.
+     Elija un hallazgo para ver su página.
+  2. Marque lo que se debe borrar. Lo tapado viene marcado; lo demás puede ser normal y lo decide usted. Cada página con algo marcado se convierte en imagen.
+  3. Revise los datos ocultos (autor, adjuntos, comentarios) y, si quiere, pida una contraseña.
+  4. Al terminar, THOR vuelve a mirar la copia y le muestra un informe con lo que quitó, lo que quedó y lo que no revisa.
+
+  No lee el documento por usted: un dato a la vista, en el texto o en una foto, no se avisa. Un trazo muy pequeño o una zona tapada solo a medias pueden no detectarse.
 - **Firma digital:** los comentarios se agregan detrás de lo firmado, sin tocarlo; quien verifique la firma verá que hubo cambios después. Si
   guardar fuera a invalidarla, THOR pregunta antes. Limpiar, ocultar, proteger o editar texto sí la invalidan.
 - **PDF con restricciones:** si su autor no permite imprimir, copiar, rellenar, comentar, modificar o reorganizar, THOR lo respeta y avisa. Leer, buscar y traducir en pantalla se puede siempre.

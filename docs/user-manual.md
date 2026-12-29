@@ -25,6 +25,7 @@
 | Save with comments | Ctrl+S · Save as (Ctrl+Shift+S) for PDF, Word, Excel, PowerPoint, text or images |
 | Protect with a password | Protect › Set password |
 | Remove hidden data before sharing | Protect › Clean hidden data |
+| Get a PDF ready to send | Protect › Check before sharing |
 | Permanently redact information | Protect › Mark areas, then Apply redaction |
 | See what changed between two versions | Tools › Compare |
 | Recognize text in a scan | Tools › Recognize text (OCR) |
@@ -294,6 +295,14 @@ They are stored only on your computer. “Restore defaults” goes back to the i
   checked (for example, visible text). No cleaning can guarantee that nothing is left.
   At the top it says whether the verification was full, partial or failed: in the last two cases, check the copy before sharing it.
 - **Covering is not removing:** a black rectangle or highlight only covers the data. To remove it, use Apply redaction.
+- **Check before sharing** (Protect › Permanent) does the whole process and creates a copy; the original does not change:
+  1. It looks for what someone covered and is still in the file: text under a rectangle, a highlight or an image, in the background colour, transparent, outside the page or on a layer that is off, and covered
+     parts of a photo. Choose a finding to see its page.
+  2. Tick what must be deleted. Covered items come ticked; the rest may be normal and is up to you. Each page with a ticked item becomes an image.
+  3. Check the hidden data (author, attachments, comments) and, if you want, ask for a password.
+  4. When finished, THOR looks at the copy again and shows a report of what it removed, what remained and what it does not check.
+
+  It does not read the document for you: visible information, in the text or in a photo, is not reported. A very small stroke or a partly covered area may go undetected.
 - **Digital signature:** comments are added after the signed part, without touching it; whoever verifies the signature will see that there were
   later changes. If saving would invalidate it, THOR asks first. Cleaning, redacting, protecting or editing text do invalidate it.
 - **PDF with restrictions:** if its author does not allow printing, copying, filling in, commenting, modifying or reorganizing, THOR respects it and tells you. Reading, searching and

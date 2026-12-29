@@ -64,6 +64,13 @@ internal sealed partial class PdfEngine
         public readonly List<(int Order, Zone Box, bool IsImage)> Covers = [];
         public readonly Dictionary<IntPtr, (int Order, Zone Clip)> Texts = [];
         public readonly List<ContentShape> Shapes = [];
+
+        /// <summary>Rectángulos opacos con su color, e imágenes, en el orden en que se dibujan: para buscar lo que uno deja tapado.</summary>
+        public readonly List<(int Order, Zone Box, int Rgb)> Boxes = [];
+        public readonly List<(int Order, Zone Box)> Pictures = [];
+
+        /// <summary>Formas opacas que no son un rectángulo: por su contorno no se sabe qué tapan, solo dónde podrían.</summary>
+        public readonly List<(int Order, Zone Box)> Irregular = [];
         public bool Truncated;
         private int _order;
 
@@ -134,6 +141,7 @@ internal sealed partial class PdfEngine
                 case FPDF_PAGEOBJ_IMAGE:
                     var box = Bounds(obj, m).Cut(clip);
                     if (box.IsEmpty) break;
+                    if (Pictures.Count < 5_000) Pictures.Add((order, box));
                     float dpi = 0;
                     if (FPDFPageObj_GetMatrix(obj, out var im) != 0 && FPDFImageObj_GetImageMetadata(obj, page, out var meta) != 0)
                     {
@@ -200,7 +208,9 @@ internal sealed partial class PdfEngine
             }
             if (!straight || (filled && parts.Exists(p => p.Count > 6)))
             {
-                Add(new ContentShape(ContentShapeKind.Drawing, 0, 0, 0, 0, filled ? fill : line), Bounds(obj, m).Cut(clip));
+                var around = Bounds(obj, m).Cut(clip);
+                Add(new ContentShape(ContentShapeKind.Drawing, 0, 0, 0, 0, filled ? fill : line), around);
+                if (filled && opaque && Irregular.Count < 5_000) Irregular.Add((order, around));
                 return;
             }
             foreach (var part in parts.Where(p => p.Count > 1))
@@ -211,7 +221,11 @@ internal sealed partial class PdfEngine
                 {
                     bool thin = Math.Min(box.Width, box.Height) <= 3 && Math.Max(box.Width, box.Height) >= 4;
                     Add(new ContentShape(thin ? ContentShapeKind.Rule : ContentShapeKind.Fill, 0, 0, 0, 0, fill), box);
-                    if (opaque && !thin && Covers.Count < 5_000) Covers.Add((order, box, false));
+                    if (opaque && !thin && Covers.Count < 5_000)
+                    {
+                        Covers.Add((order, box, false));
+                        Boxes.Add((order, box, fill));
+                    }
                 }
                 if (!drawn) continue;
                 for (int i = 1; i < part.Count; i++)

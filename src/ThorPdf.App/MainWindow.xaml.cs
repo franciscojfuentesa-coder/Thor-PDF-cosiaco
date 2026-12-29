@@ -3130,22 +3130,7 @@ public partial class MainWindow : Window
             catch (EngineErrorException ex) when (unlockOwner && doc.IsEncrypted && doc.Client is { } client && ex.Code == WorkerErrorCode.AssemblyNotAllowed)
             {
                 // Documento con restricciones: se pide la contraseña de permisos y se reintenta.
-                bool wrong = false;
-                while (true)
-                {
-                    string? password = PasswordDialog.Ask(this, doc.Title, wrong, permissions: true);
-                    if (password is null) return;
-                    if (password.Length == 0) { wrong = true; continue; }
-                    try
-                    {
-                        await client.UnlockOwnerAsync(password, CancellationToken.None);
-                        break;
-                    }
-                    catch (EngineErrorException bad) when (bad.Code == WorkerErrorCode.PasswordRequired)
-                    {
-                        wrong = true;
-                    }
-                }
+                if (!await UnlockAsync(doc)) return;
                 pdf = await Make();
             }
             await WriteAtomicAsync(target, pdf.Pdf, doc.Client, doc);
@@ -3174,6 +3159,26 @@ public partial class MainWindow : Window
         {
             Mouse.OverrideCursor = null;
             _organizing = false;
+        }
+    }
+
+    /// <summary>Pide la contraseña de permisos hasta que sea la correcta. Falso si se canceló.</summary>
+    private async Task<bool> UnlockAsync(DocumentViewModel doc)
+    {
+        for (bool wrong = false; ; wrong = true)
+        {
+            string? password = PasswordDialog.Ask(this, doc.Title, wrong, permissions: true);
+            if (password is null || doc.Client is not { } client) return false;
+            if (password.Length == 0) continue;
+            try
+            {
+                await client.UnlockOwnerAsync(password, CancellationToken.None);
+                return true;
+            }
+            catch (EngineErrorException bad) when (bad.Code == WorkerErrorCode.PasswordRequired)
+            {
+                // se vuelve a pedir
+            }
         }
     }
 

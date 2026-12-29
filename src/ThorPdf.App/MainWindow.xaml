@@ -687,6 +687,8 @@
                         ToolTip="{local:T 'Borra para siempre lo que está bajo las zonas marcadas, en una copia nueva. En esa copia no se puede recuperar.'}" />
                 <Button local:Tool.Needs="Document" local:Tool.IsFinal="True" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE75C;" Content="{local:T 'Limpiar datos ocultos'}" Click="Sanitize_Click"
                         ToolTip="{local:T 'Quita autor, comentarios, adjuntos y otros datos que no se ven, en una copia nueva. En esa copia no se pueden recuperar.'}" />
+                <Button local:Tool.Needs="Document" local:Tool.IsFinal="True" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE72D;" Content="{local:T 'Revisar antes de compartir…'}" Click="Share_Click"
+                        ToolTip="{local:T 'Busca texto tapado que sigue en el archivo y datos ocultos, y crea una copia limpia. El original no cambia.'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEA18;" Content="{local:T 'Seguridad y autoprueba'}" Command="local:AppCommands.Security"
                         ToolTip="{local:T 'Cómo está aislado el motor y una prueba para comprobarlo'}" />
