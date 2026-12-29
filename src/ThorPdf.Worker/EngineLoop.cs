@@ -146,7 +146,7 @@ internal static class EngineLoop
                             await FrameIO.WriteAsync(output, MessageType.CompressProgress, MessageCodec.Encode(progress), ct);
                             break;
                         }
-                        engine.ExpectCopy();
+                        engine.ExpectSameProtection();
                         await SendPdfAsync(output, engine, MessageType.CompressedDocument, MessageCodec.Encode(result), result.Pdf, ct);
                         break;
                     }
@@ -238,7 +238,7 @@ internal static class EngineLoop
                     case MessageType.Sanitize:
                     {
                         var clean = engine.Sanitize(MessageCodec.DecodeSanitize(payload));
-                        engine.ExpectCopy();
+                        engine.ExpectSameProtection();
                         await SendPdfAsync(output, engine, MessageType.SanitizedDocument, MessageCodec.EncodeOnce(clean), clean.Pdf, ct);
                         break;
                     }
@@ -407,7 +407,7 @@ internal static class EngineLoop
             catch (OutOfMemoryException)
             {
                 await FrameIO.WriteAsync(output, MessageType.Error,
-                    MessageCodec.Encode(new WorkerError(WorkerErrorCode.OutOfMemory, "Memoria insuficiente.")), ct);
+                    MessageCodec.Encode(new WorkerError(WorkerErrorCode.OutOfMemory, "No hay memoria suficiente. El documento no cambió: guárdelo, ciérrelo, ábralo de nuevo y vuelva a intentarlo.")), ct);
             }
 
             // Las tramas grandes (abrir un PDF de cientos de MB, guardarlo) dejan copias temporales que el motor, casi sin

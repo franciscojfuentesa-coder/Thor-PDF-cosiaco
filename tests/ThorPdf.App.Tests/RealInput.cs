@@ -85,6 +85,38 @@ internal static class RealInput
         }
     }
 
+    /// <summary>
+    /// Pone la ventana delante de todo y comprueba que Windows la dejó activa. No siempre obedece a <c>Activate</c>: si otra quedó encima, el clic le llega a ella y la prueba
+    /// falla mucho después, sin que se sepa por qué. Se llama desde fuera del hilo de la ventana.
+    /// </summary>
+    public static void BringToFront(Window window)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!window.Dispatcher.Invoke(() =>
+        {
+            window.Topmost = true;
+            return (window.Activate() | window.IsActive) && ActiveProcess() == Environment.ProcessId;
+        }))
+        {
+            if (clock.Elapsed > TimeSpan.FromSeconds(10)) throw new InvalidOperationException($"Windows no dejó la ventana delante: el teclado y los clics van a {ActiveName()}.");
+            Thread.Sleep(50);
+        }
+    }
+
+    private static string ActiveName()
+    {
+        int id = ActiveProcess();
+        try
+        {
+            using var active = System.Diagnostics.Process.GetProcessById(id);
+            return $"«{active.ProcessName}»";
+        }
+        catch (ArgumentException)
+        {
+            return id == 0 ? "ninguna ventana" : $"un programa que ya se cerró ({id})";
+        }
+    }
+
     public static int ActiveProcess()
     {
         _ = GetWindowThreadProcessId(GetForegroundWindow(), out uint active);

@@ -295,6 +295,7 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         RequirePage(request.PageIndex);
+        RequireCopyAllowed(request.Reading);
         if (FPDF_GetPageSizeByIndex(_document, request.PageIndex, out double pageWidth, out double pageHeight) == 0 || pageWidth < 1 || pageHeight < 1)
         {
             throw new EngineException(WorkerErrorCode.PageError, $"No se pudo leer el tamaño de la página {request.PageIndex + 1}.");
@@ -536,6 +537,7 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         RequirePage(request.PageIndex);
+        RequireCopyAllowed();
         IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
         try

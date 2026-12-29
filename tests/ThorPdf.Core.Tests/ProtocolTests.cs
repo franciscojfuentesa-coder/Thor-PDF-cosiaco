@@ -164,6 +164,31 @@ public class CodecTests
         Assert.False(MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m with { CanAssemble = false })).CanAssemble);
     }
 
+    /// <summary>Cada permiso viaja por separado: uno que se pierda o se cruce con otro abriría lo que el autor cerró.</summary>
+    [Fact]
+    public void EveryPermission_TravelsOnItsOwn()
+    {
+        for (int bits = 0; bits < 256; bits++)
+        {
+            bool B(int i) => (bits & (1 << i)) != 0;
+            var m = new DocumentInfo(1, [new PageSize(595, 842)], CanAssemble: B(0), CanAnnotate: B(1), CanFillForms: B(2), CanCopy: B(3), CanPrint: B(4), CanPrintSharp: B(5), CanModify: B(6), HasFullAccess: B(7));
+            var back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m));
+            Assert.Equal(m, back with { Pages = m.Pages });
+        }
+    }
+
+    /// <summary>«Solo para leer» llega al motor tal como se pidió, y lo normal es que no.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AskingForText_SaysIfItIsOnlyToRead(bool reading)
+    {
+        Assert.Equal(new ExtractTextRequest(3, reading), MessageCodec.DecodeExtractText(MessageCodec.Encode(new ExtractTextRequest(3, reading))));
+        var selection = new SelectTextRequest(3, 0.1f, 0.2f, 0.3f, 0.4f, reading);
+        Assert.Equal(selection, MessageCodec.DecodeSelectText(MessageCodec.Encode(selection)));
+        Assert.False(new ExtractTextRequest(0).Reading || new SelectTextRequest(0, 0, 0, 1, 1).Reading);
+    }
+
     [Fact]
     public void DocumentInfo_InvalidPermissionFlag_IsRejected()
     {

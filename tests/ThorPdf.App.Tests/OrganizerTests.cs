@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using ThorPdf.App;
+using ThorPdf.App.Engine;
 using ThorPdf.App.ViewModels;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
@@ -292,6 +293,37 @@ public sealed partial class OrganizerTests : IDisposable
         var refused = Assert.Throws<ThorPdf.App.Engine.EngineErrorException>(() => WpfThread.Wait(source.Client!.BuildDocumentAsync(new BuildDocumentRequest([new(0, 0, 0)]), CancellationToken.None)));
         Assert.Equal(WorkerErrorCode.AssemblyNotAllowed, refused.Code);
         o.Close();
+    });
+
+    /// <summary>Lo copiado de un documento restringido lleva su protección: en otro documento no entra, y se dice por qué.</summary>
+    [Fact]
+    public void PagesCopiedFromARestrictedDocument_AreNotPastedInAnother() => Session(w =>
+    {
+        var plain = Open(w, Sample("Uno", 2));
+        foreach (string open in new[] { "", "abrir" })
+        {
+            var secret = plain.Client!.ProtectAsync(new ProtectRequest(open, "permisos", true, false, true, true, true, true), CancellationToken.None);
+            WpfThread.Wait(secret);
+            CopiedPages.Current = null;
+            byte[] copied;
+            var client = WpfThread.Wait(RenderClient.StartAsync(probeDirectory: null, CancellationToken.None));
+            try
+            {
+                WpfThread.Wait(client.OpenAsync(secret.Result, open.Length == 0 ? null : open, CancellationToken.None));
+                copied = WpfThread.Wait(client.BuildDocumentAsync(new BuildDocumentRequest([new(0, 0, 0)], KeepSources: true), CancellationToken.None));
+            }
+            finally
+            {
+                WpfThread.Wait(client.DisposeAsync().AsTask());
+            }
+            CopiedPages.Current = new CopiedPages(copied, "Restringido", 1, false, false, false, new DocumentLosses());
+            string? shown = null;
+            MainWindow.Restricted = name => shown = name;
+            var o = Organize(w, plain);
+            WpfThread.Wait((Task)Call(o, "InsertAsync", Get<OrganizerActions>(o, "_actions").Paste)!);
+            Assert.Equal(("Ese documento", "1 2"), (shown, Order(o)));
+            o.Close();
+        }
     });
 
     // ---------------------------------------------------------------- Dividir e intercalar

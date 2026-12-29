@@ -71,7 +71,14 @@ public partial class MainWindow
                 return done;
             },
             Paste: owner => InsertingAsync(owner, async () => CopiedPages.Current is { } copied ? (await LoadCopiedAsync(client, copied), copied.Name) : null),
-            Copied: () => CopiedPages.Current is { } c ? L.F($"Copiadas de «{c.Name}» ({c.Count} páginas)") : null))
+            Copied: () => CopiedPages.Current is { } c ? L.F($"Copiadas de «{c.Name}» ({c.Count} páginas)") : null)
+            {
+                MayShape = owner =>
+                {
+                    if (!doc.CanModify) ShowModifyRestricted(owner, doc.Title);
+                    return doc.CanModify;
+                },
+            })
         { Owner = this };
     }
 
@@ -101,7 +108,7 @@ public partial class MainWindow
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
             Mouse.OverrideCursor = null;
-            ShowAssemblyRestricted(owner, L.T("Ese documento"));
+            TellRestricted(owner, L.T("Ese documento"), ex.Message);
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
         {
@@ -130,9 +137,9 @@ public partial class MainWindow
         }
         if ((ChooseTabPages is { } choose ? choose(tabs) : TabPagesDialog.Ask(owner, tabs)) is not { } chosen) return null;
         var (tab, pages) = chosen;
-        if (!tab.CanAssemble)
+        if (!tab.HasFullAccess)
         {
-            ShowAssemblyRestricted(owner, tab.Title);
+            ShowSourceRestricted(owner, tab.Title);
             return null;
         }
         // Puede estar en reposo o con un texto a medio escribir.
@@ -165,7 +172,7 @@ public partial class MainWindow
                 MessageBox.Show(owner, L.F($"Esas páginas pesan más de {CopiedPages.MaxBytes >> 20} MB. Elija menos, o extráigalas a un archivo e insértelo."), "THOR PDF", MessageBoxButton.OK, MessageBoxImage.Information);
                 return null;
             }
-            return new CopiedPages(pdf, doc.Title, picks.Length, (own && doc.IsEncrypted) || used.Any(s => s.IsEncrypted), (own && doc.IsSigned) || used.Any(s => s.IsSigned),
+            return new CopiedPages(pdf, doc.Title, picks.Length, (own && doc is { IsEncrypted: true, HasFullAccess: true }) || used.Any(s => s.IsEncrypted), (own && doc.IsSigned) || used.Any(s => s.IsSigned),
                 (own && doc.FormKind != FormKind.None) || used.Any(s => s.HasForm), losses);
         }
         finally
@@ -177,8 +184,17 @@ public partial class MainWindow
     private async Task<SourceInfo> LoadCopiedAsync(RenderClient client, CopiedPages copied)
     {
         if (_pasted.TryGetValue(copied, out var loaded)) return loaded;
-        // La copia ya no tiene contraseña ni firma, pero su documento sí: al guardar se avisa igual.
-        var info = await client.LoadSourceAsync(copied.Pdf, null, CancellationToken.None) with { IsEncrypted = copied.Encrypted, IsSigned = copied.Signed, HasForm = copied.HasForm };
+        SourceInfo info;
+        try
+        {
+            // La copia ya no tiene contraseña ni firma, pero su documento sí: al guardar se avisa igual.
+            info = await client.LoadSourceAsync(copied.Pdf, null, CancellationToken.None) with { IsEncrypted = copied.Encrypted, IsSigned = copied.Signed, HasForm = copied.HasForm };
+        }
+        catch (EngineErrorException ex) when (ex.Code is WorkerErrorCode.PasswordRequired or WorkerErrorCode.AssemblyNotAllowed)
+        {
+            // Las de un documento restringido llevan su protección, y solo él las admite de vuelta.
+            throw new EngineErrorException(WorkerErrorCode.AssemblyNotAllowed, "Esas páginas se copiaron de un documento con restricciones y solo se pueden pegar en ese mismo documento. Si ya está en él, cópielas otra vez.");
+        }
         _sources.Add(info);
         return _pasted[copied] = info;
     }

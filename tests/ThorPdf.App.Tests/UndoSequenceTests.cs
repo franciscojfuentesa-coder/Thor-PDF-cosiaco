@@ -115,6 +115,7 @@ public sealed class UndoSequenceTests : ConversionWindow
         try
         {
             Quiet();
+            RealInput.BringToFront(w);
             Ui(() =>
             {
                 var tool = typeof(MainWindow).GetMethod("SetTool", Any)!;

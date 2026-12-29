@@ -11,7 +11,13 @@ namespace ThorPdf.Worker;
 internal sealed unsafe class NativeBuffer(IntPtr pointer, nuint length) : MemoryManager<byte>
 {
     public IntPtr Pointer { get; private set; } = pointer;
-    public nuint Length { get; } = length;
+    public nuint Length { get; private set; } = length;
+
+    /// <summary>Lo reservado, que puede ser más que lo usado: ahí cabe lo que se agregue después sin pedir otra copia.</summary>
+    public nuint Capacity { get; init; } = length;
+
+    /// <summary>Lo agregado a continuación, dentro de lo reservado, pasa a ser parte del documento.</summary>
+    public void Extend(nuint length) => Length = length >= Length && length <= Capacity ? length : throw new ArgumentOutOfRangeException(nameof(length));
 
     /// <summary>Lo borra antes de soltarlo: para copias sin contraseña o con lo que se va a quitar. Se puede llamar más de una vez.</summary>
     public void Wipe()

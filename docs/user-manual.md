@@ -270,6 +270,10 @@ They are stored only on your computer. “Restore defaults” goes back to the i
 - **Covering is not removing:** a black rectangle or highlight only covers the data. To remove it, use Apply redaction.
 - **Digital signature:** comments are added after the signed part, without touching it; whoever verifies the signature will see that there were
   later changes. If saving would invalidate it, THOR asks first. Cleaning, redacting, protecting or editing text do invalidate it.
+- **PDF with restrictions:** if its author does not allow printing, copying, filling in, commenting, modifying or reorganizing, THOR respects it and tells you. Reading, searching and
+  translating on screen always work. Each tool depends only on its own permission: extracting, organizing, splitting and combining on reorganizing; compressing and cleaning on modifying. The copy keeps the
+  same password and the same restrictions. Adding its pages to another document, or redacting, requires the permissions password: first use Protect › Remove password and work with that copy. Properties
+  shows what is allowed.
 - **Save a copy** keeps the password, permissions, form and attachments. Extracting, splitting or merging pages creates a new document,
   and THOR tells you first what it would lose: attachments, form, hidden layers, internal links or bookmarks. Also in Process several files.
 

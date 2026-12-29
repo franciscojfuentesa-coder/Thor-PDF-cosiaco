@@ -172,8 +172,11 @@ public static partial class PdfAppendix
         while (offset > 0 && offset < pdf.Length && visited.Add(offset) && visited.Count < 64)
         {
             int len = (int)Math.Min(pdf.Length - offset, 16L * 1024 * 1024);
-            string text = Latin1.GetString(pdf.Slice((int)offset, len));
-            if (!text.StartsWith("xref", StringComparison.Ordinal)) return true; // tabla en flujo: no se comprueba así
+            var table = pdf.Slice((int)offset, len);
+            if (!table.StartsWith("xref"u8)) return true; // tabla en flujo: no se comprueba así
+            // Solo la tabla y su tráiler: convertir a texto los 16 MB que pueden venir después gastaba el doble en memoria.
+            int trailerAt = table.IndexOf("trailer"u8), tableEnd = trailerAt < 0 ? -1 : table[trailerAt..].IndexOf("startxref"u8);
+            string text = Latin1.GetString(tableEnd < 0 ? table : table[..(trailerAt + tableEnd + "startxref".Length)]);
             int t = text.IndexOf("trailer", StringComparison.Ordinal);
             if (t < 0) return false;
             int tEnd = text.IndexOf("startxref", t, StringComparison.Ordinal);

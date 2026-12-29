@@ -61,7 +61,7 @@ public class EngineSecurityTests
             Assert.True(info.IsEncrypted);
             Assert.False(info.CanAssemble);
             Assert.False(info.CanAnnotate);
-            Assert.Contains(MiniPdf.Secret, e.ExtractText(new ExtractTextRequest(0)).Text, StringComparison.Ordinal);
+            Assert.Contains(MiniPdf.Secret, e.ExtractText(new ExtractTextRequest(0, Reading: true)).Text, StringComparison.Ordinal);
         }
         // Interoperabilidad: un lector independiente (qpdf) lo descifra con la contraseña de permisos.
         Assert.Contains(MiniPdf.Secret, Encoding.Latin1.GetString(QpdfDump.Uncompressed(output, OwnerPassword)), StringComparison.Ordinal);

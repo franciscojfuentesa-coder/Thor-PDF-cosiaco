@@ -107,28 +107,10 @@ internal sealed partial class PdfEngine
         // Agrandar el búfer exige tener el viejo y el nuevo a la vez, y aquí es frecuente llegar al límite: con uno de 300 MB eran 370 MB
         // más. Salvo con firma o contraseña, donde el límite es el general, se pide entero desde el principio.
         long limit = IncrementalLimit(signed);
-        try
+        if (Append(_document, _bufferLength, signed || IsEncrypted ? hint : limit, limit, signed, IsEncrypted) is { } appended)
         {
-            var (buffer, length) = SaveNative(_document, FPDF_INCREMENTAL, signed || IsEncrypted ? hint : limit, limit);
-            // Defecto de PDFium con catálogos de generación ≠ 0: el resultado no se abriría bien.
-            if (PdfAppendix.RootLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length))))
-            {
-                WriteXrefProperly(ref buffer, ref length);
-                // Un archivo guardado con una versión anterior de THOR puede traer esa tabla mal escrita: se reescribe entero y queda
-                // sano. Con firma no: lo firmado no se toca.
-                if (signed || XrefStreams.ChainLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length))))
-                {
-                    _savedIncrementally = true;
-                    // Lo que PDFium volvió a escribir sin que cambiara, fuera. Con contraseña no: cada vez cifra distinto y no se puede comparar.
-                    if (!IsEncrypted) length = (nuint)IncrementalTrim.Trim(new Span<byte>((void*)buffer, checked((int)length)), (long)_bufferLength);
-                    return new NativeBuffer(buffer, length);
-                }
-            }
-            Marshal.FreeHGlobal(buffer);
-        }
-        catch (EngineException ex) when (ex.Code != WorkerErrorCode.PageError)
-        {
-            // No se pudo, o crecía demasiado.
+            _savedIncrementally = true;
+            return appended;
         }
         if (signed && !allowSignatureLoss)
         {
@@ -144,14 +126,89 @@ internal sealed partial class PdfEngine
         return new NativeBuffer(whole, size);
     }
 
-    /// <summary>Corrige la tabla de referencias que agregó PDFium, sin copiar el documento (ver <see cref="XrefStreams"/>).</summary>
-    private static unsafe void WriteXrefProperly(ref IntPtr buffer, ref nuint length)
+    /// <summary>El documento con sus cambios agregados al final, o nulo si no se pudo, crecía demasiado o el resultado no quedaría sano.</summary>
+    /// <param name="source">Tamaño del archivo del que se abrió.</param>
+    private static unsafe NativeBuffer? Append(IntPtr document, nuint source, long hint, long limit, bool signed, bool encrypted)
     {
-        if (XrefStreams.RepairedTail(new ReadOnlySpan<byte>((void*)buffer, checked((int)length)), out int start) is not { } tail) return;
-        nuint total = (nuint)(start + tail.Length);
-        if (total > length) buffer = Marshal.ReAllocHGlobal(buffer, (nint)total);
+        try
+        {
+            var (buffer, length) = SaveNative(document, FPDF_INCREMENTAL, hint, limit);
+            // Defecto de PDFium con catálogos de generación ≠ 0: el resultado no se abriría bien.
+            if (PdfAppendix.RootLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length))))
+            {
+                long capacity = s_nativeCapacity;
+                WriteXrefProperly(ref buffer, ref length, ref capacity);
+                // Un archivo guardado con una versión anterior de THOR puede traer esa tabla mal escrita: se reescribe entero y queda
+                // sano. Con firma no: lo firmado no se toca.
+                if (signed || XrefStreams.ChainLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length))))
+                {
+                    // Lo que PDFium volvió a escribir sin que cambiara, fuera. Con contraseña no: cada vez cifra distinto y no se puede comparar.
+                    if (!encrypted) length = (nuint)IncrementalTrim.Trim(new Span<byte>((void*)buffer, checked((int)length)), (long)source);
+                    return new NativeBuffer(buffer, length) { Capacity = (nuint)capacity };
+                }
+            }
+            Marshal.FreeHGlobal(buffer);
+        }
+        catch (EngineException ex) when (ex.Code != WorkerErrorCode.PageError)
+        {
+            // No se pudo, o crecía demasiado.
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Lo mismo, pero a continuación de la copia de la que se abrió <paramref name="document"/> y en su propio búfer, sin otra igual de grande. Falso si no cupo o no quedó sano:
+    /// entonces <paramref name="pdf"/> sigue como estaba.
+    /// </summary>
+    private static unsafe bool AppendInPlace(IntPtr document, NativeBuffer pdf)
+    {
+        (s_nativeTarget, s_nativeLength, s_nativeKept, s_nativeCapacity) = (pdf.Pointer, 0, (long)pdf.Length, (long)pdf.Capacity);
+        s_saveLimit = Limits.MaxDocumentBytes;
+        s_nativeFailed = s_saveOverflow = false;
+        try
+        {
+            var writer = new FPDF_FILEWRITE { Version = 1, WriteBlock = &NativeWriteBlock };
+            if (FPDF_SaveAsCopy(document, &writer, FPDF_INCREMENTAL) == 0 || s_nativeFailed || s_nativeLength < s_nativeKept) return false;
+            var (buffer, length, capacity) = (pdf.Pointer, (nuint)s_nativeLength, (long)pdf.Capacity);
+            if (!PdfAppendix.RootLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length))) || !WriteXrefProperly(ref buffer, ref length, ref capacity, fixedSize: true) ||
+                !XrefStreams.ChainLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length)))) return false;
+            pdf.Extend((nuint)IncrementalTrim.Trim(new Span<byte>((void*)buffer, checked((int)length)), s_nativeKept));
+            return true;
+        }
+        finally
+        {
+            (s_nativeTarget, s_nativeKept) = (IntPtr.Zero, 0);
+        }
+    }
+
+    /// <summary>
+    /// El documento con sus cambios, para que qpdf lo reescriba después solo con lo que se usa. Agregarlos al final no obliga a PDFium a cargar el documento entero, como sí hace
+    /// escribirlo completo: con uno de 420 MB eran otros tantos, y ocultar no cabía en el motor cuando además estaba abierto desde la memoria (tras un OCR o crear campos).
+    /// </summary>
+    private NativeBuffer SaveForRewriting()
+    {
+        if (IsEncrypted) return SaveDecrypted(); // sin cifrar no hay cómo agregarlo al final
+        PurgeAnnotations();
+        OwnObjects();
+        long limit = IncrementalLimit(signed: false);
+        return Append(_document, _bufferLength, limit, limit, signed: false, encrypted: false) ?? SaveDecrypted();
+    }
+
+    /// <summary>Corrige la tabla de referencias que agregó PDFium, sin copiar el documento (ver <see cref="XrefStreams"/>).</summary>
+    /// <returns>Falso si no cabía y no se podía agrandar.</returns>
+    private static unsafe bool WriteXrefProperly(ref IntPtr buffer, ref nuint length, ref long capacity, bool fixedSize = false)
+    {
+        if (XrefStreams.RepairedTail(new ReadOnlySpan<byte>((void*)buffer, checked((int)length)), out int start) is not { } tail) return true;
+        long total = start + tail.Length;
+        if (total > capacity)
+        {
+            if (fixedSize) return false;
+            buffer = Marshal.ReAllocHGlobal(buffer, (nint)total);
+            capacity = total;
+        }
         Marshal.Copy(tail, 0, (IntPtr)((byte*)buffer + start), tail.Length);
-        length = total;
+        length = (nuint)total;
+        return true;
     }
 
     /// <summary>

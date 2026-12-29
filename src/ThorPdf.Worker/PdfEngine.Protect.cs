@@ -31,7 +31,7 @@ internal sealed partial class PdfEngine
     private static NativeBuffer SaveWhole(IntPtr document, nuint source, uint flags = FPDF_NO_INCREMENTAL)
     {
         var (buffer, length) = SaveNative(document, flags, RoomFor(source));
-        return new NativeBuffer(buffer, length);
+        return new NativeBuffer(buffer, length) { Capacity = (nuint)s_nativeCapacity };
     }
 
     /// <summary>Solo quien tiene todos los permisos (sin restricciones o con la contraseña de permisos) puede cambiar la protección.</summary>
@@ -44,11 +44,6 @@ internal sealed partial class PdfEngine
                 "Para cambiar la protección de este PDF hay que abrirlo con su contraseña de permisos (propietario).");
         }
     }
-
-    /// <summary>Imprimir, modificar, copiar, comentar, rellenar, accesibilidad, reorganizar e imprimir en alta calidad.</summary>
-    private const uint AllPermissionBits = 0x0F3C;
-
-    private static bool HasAllPermissions(IntPtr document) => (FPDF_GetDocPermissions(document) & AllPermissionBits) == AllPermissionBits;
 
     /// <summary>Verdadero si se comprobó la contraseña de permisos del documento abierto.</summary>
     private bool _ownerUnlocked;

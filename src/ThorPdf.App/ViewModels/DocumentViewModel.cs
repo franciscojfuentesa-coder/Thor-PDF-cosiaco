@@ -299,7 +299,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private bool _hasAttachments;
     public bool HasAttachments { get => _hasAttachments; private set => Set(ref _hasAttachments, value); }
 
-    /// <summary>Texto seleccionado con el ratón (vacío si no hay selección).</summary>
+    /// <summary>Texto seleccionado con el ratón (vacío si no hay selección, o si el autor no permite copiar: ver <see cref="HasSelection"/>).</summary>
     public string SelectedText { get; private set; } = string.Empty;
     private PageViewModel? _selectionPage;
     private (PageViewModel Page, double X1, double Y1, double X2, double Y2)? _pendingSelection;
@@ -429,8 +429,14 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public double AverageRenderMs => RenderCount == 0 ? 0 : _totalRenderMs / RenderCount;
     private double _totalRenderMs;
 
-    /// <summary>El autor permite reorganizar las páginas (sin cifrar o con permiso de modificar/ensamblar).</summary>
+    /// <summary>El autor permite girar y reorganizar las páginas dentro del mismo documento.</summary>
     public bool CanAssemble { get; private set; } = true;
+
+    /// <summary>El autor permite cambiar el contenido: comprimir y limpiar.</summary>
+    public bool CanModify { get; private set; } = true;
+
+    /// <summary>Sin ninguna restricción: hace falta para usar sus páginas dentro de otro documento, donde se perderían las que puso el autor.</summary>
+    public bool HasFullAccess { get; private set; } = true;
 
     /// <summary>El autor permite añadir comentarios.</summary>
     public bool CanAnnotate { get; private set; } = true;
@@ -914,6 +920,8 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private void ApplyInfo(DocumentInfo info)
     {
         CanAssemble = info.CanAssemble;
+        CanModify = info.CanModify;
+        HasFullAccess = info.HasFullAccess;
         CanAnnotate = info.CanAnnotate;
         CanCopy = info.CanCopy;
         (CanPrint, CanPrintSharp) = (info.CanPrint, info.CanPrintSharp);
@@ -1087,6 +1095,24 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         finally
         {
             _selecting = false;
+        }
+    }
+
+    /// <summary>Hay algo seleccionado, se pueda copiar o no.</summary>
+    public bool HasSelection => SelectedText.Length > 0 || _selectionPoints is not null;
+
+    /// <summary>El texto seleccionado para mostrarlo traducido, que es leer: sirve aunque el autor no permita copiar. No usarlo para el portapapeles.</summary>
+    public async Task<string> SelectionToReadAsync()
+    {
+        if (CanCopy) return SelectedText;
+        if (_client is not { IsFaulted: false } client || _selectionPoints is not { } sel) return string.Empty;
+        try
+        {
+            return (await client.SelectTextAsync(new SelectTextRequest(sel.Page.Index, (float)sel.X1, (float)sel.Y1, (float)sel.X2, (float)sel.Y2, Reading: true), _lifetime.Token)).Text;
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException)
+        {
+            return string.Empty;
         }
     }
 

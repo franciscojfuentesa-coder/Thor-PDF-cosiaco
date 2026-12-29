@@ -129,7 +129,7 @@ public class AnnotationCodecTests
         back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m with { CanPrint = true, CanPrintSharp = false }));
         Assert.Equal((true, false), (back.CanPrint, back.CanPrintSharp));
         byte[] strange = MessageCodec.Encode(m);
-        strange[^1] = 4;
+        strange[^1] = 16; // el primero sin significado
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeDocumentInfo(strange));
     }
 }

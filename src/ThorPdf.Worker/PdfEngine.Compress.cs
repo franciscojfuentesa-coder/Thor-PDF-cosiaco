@@ -35,6 +35,9 @@ internal sealed partial class PdfEngine
     /// <summary>Lo que se guarda de los intentos para no repetirlos al armar el archivo. Pasado eso, se vuelven a hacer.</summary>
     private const long MaxKeptAttempts = 256L * 1024 * 1024;
 
+    /// <summary>Datos de imágenes que PDFium puede ir guardando de la copia de trabajo antes de volver a abrirla.</summary>
+    private const long MaxSourceBytes = 64L * 1024 * 1024;
+
     private const int MaxFormDepth = 12;
 
     private CompressJob? _compressing;
@@ -52,8 +55,9 @@ internal sealed partial class PdfEngine
     public CompressProgress StartCompression(CompressRequest request)
     {
         RequireDocument();
-        RequireAssemblyAllowed(_document);
+        RequireModifyAllowed(); // las páginas quedan iguales y en su orden, pero las imágenes no
         CancelCompression();
+        PrepareProtection();
         PurgeAnnotations();
         OwnObjects();
         _compressing = new CompressJob(this, request);
@@ -131,6 +135,7 @@ internal sealed partial class PdfEngine
         private readonly IEnumerator<bool> _work;
         private readonly NativeBuffer _base;
         private IntPtr _source;
+        private long _sourceBytes;
         private NativeBuffer? _built;
         private readonly Dictionary<string, CompressImage> _images = new(StringComparer.Ordinal);
         private long _keptBytes;
@@ -143,6 +148,7 @@ internal sealed partial class PdfEngine
             _engine = engine;
             _ladder = CompressPlan.Ladder(request);
             _maxBytes = request.MaxBytes;
+            if (_maxBytes > 0 && engine.KeepsProtection) _maxBytes -= Math.Min(_maxBytes / 2, 16 * 1024 + _maxBytes / 100); // lo que agrega cifrarla al final
             Progress = new(CompressPhase.Reading, 0, engine._pageCount);
             // PDFium guarda también lo que quedó sin uso: copiar las páginas a un documento limpio deja solo lo que se usa.
             IntPtr dest = FPDF_CreateNewDocument();
@@ -179,13 +185,13 @@ internal sealed partial class PdfEngine
             {
                 yield break; // no se entiende: se entrega sin comprimir
             }
-            _source = FPDF_LoadMemDocument64(_base.Pointer, _base.Length, (byte[]?)null);
-            if (_source == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "PDFium no pudo abrir la copia.");
+            OpenSource();
 
             var known = Group(streams);
             for (int i = 0; i < _engine._pageCount; i++)
             {
                 Read(i, known);
+                if (_sourceBytes > MaxSourceBytes) OpenSource();
                 Progress = new(CompressPhase.Reading, i + 1, _engine._pageCount);
                 yield return true;
             }
@@ -204,6 +210,7 @@ internal sealed partial class PdfEngine
             for (int i = 0; i < images.Count; i++)
             {
                 Try(images[i], streams);
+                if (_sourceBytes > MaxSourceBytes) OpenSource();
                 Progress = new(CompressPhase.Images, i + 1, images.Count + masks.Count);
                 yield return true;
             }
@@ -267,6 +274,18 @@ internal sealed partial class PdfEngine
             if (seen.Count > 0) _worstPage = seen.MaxBy(p => p.Value).Key;
         }
 
+        /// <summary>
+        /// Abre la copia de trabajo, o la vuelve a abrir. PDFium guarda los datos de cada imagen que lee hasta cerrar el documento: al terminar de leerlas había otra copia entera en
+        /// memoria, que nadie iba a usar. Entre una página y otra no queda nada de ella en uso.
+        /// </summary>
+        private void OpenSource()
+        {
+            if (_source != IntPtr.Zero) FPDF_CloseDocument(_source);
+            _sourceBytes = 0;
+            _source = FPDF_LoadMemDocument64(_base.Pointer, _base.Length, (byte[]?)null);
+            if (_source == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "PDFium no pudo abrir la copia.");
+        }
+
         /// <summary>Las imágenes por sus datos. Con los mismos datos pero otros colores no son la misma: esas no se tocan.</summary>
         private Dictionary<string, CompressImage?> Group(Dictionary<int, ImageStream> streams)
         {
@@ -313,6 +332,7 @@ internal sealed partial class PdfEngine
                     for (int i = 0, n = FPDFFormObj_CountObjects(obj); i < n; i++) Visit(FPDFFormObj_GetObject(obj, (uint)i), [.. path, i], m);
                     return;
                 }
+                _sourceBytes += FPDFImageObj_GetImageDataRaw(obj, IntPtr.Zero, 0);
                 if (ImageKey(obj) is not { } key || known.GetValueOrDefault(key) is not { } image) return;
                 if (FPDFImageObj_GetImageMetadata(obj, page, out var meta) == 0 || IsTooPlain(meta)) return;
                 double wide = Math.Sqrt(m.A * m.A + m.B * m.B) / 72, tall = Math.Sqrt(m.C * m.C + m.D * m.D) / 72;
@@ -380,6 +400,7 @@ internal sealed partial class PdfEngine
         private (byte[] Values, int Width, int Height, int Channels)? Pixels(CompressImage image)
         {
             var (index, path, _) = image.Uses[0];
+            _sourceBytes += image.Bytes;
             IntPtr page = FPDF_LoadPage(_source, index);
             if (page == IntPtr.Zero) return null;
             try
@@ -432,13 +453,18 @@ internal sealed partial class PdfEngine
             ((IDisposable?)_built)?.Dispose();
             _built = null;
             var changes = new Dictionary<int, (byte[] Head, byte[] Data)>();
+            long replaced = 0;
             foreach (var image in images)
             {
                 if (image.Chosen is not { } chosen) continue;
                 byte[] data = chosen.Data ?? Again(image, chosen);
-                foreach (var stream in image.Objects) changes[stream.Number] = stream.With(data, chosen.Width, chosen.Height, chosen.Colors, chosen.Filter);
+                foreach (var stream in image.Objects)
+                {
+                    if (!changes.ContainsKey(stream.Number)) replaced += stream.Data.End.Value - stream.Data.Start.Value;
+                    changes[stream.Number] = stream.With(data, chosen.Width, chosen.Height, chosen.Colors, chosen.Filter);
+                }
             }
-            long room = ImageStreams.Room((int)_base.Length, changes.Values);
+            long room = ImageStreams.Room((int)_base.Length, replaced, changes.Values);
             if (room > Limits.MaxDocumentBytes + 1024L * 1024) throw new EngineException(WorkerErrorCode.OutOfMemory, "El documento resultante supera el tamaño máximo admitido.");
             IntPtr target = Marshal.AllocHGlobal((nint)room);
             try
@@ -499,9 +525,13 @@ internal sealed partial class PdfEngine
         public CompressResult Finish()
         {
             var ready = _built ?? _base;
+            // Lo que ya no hace falta, fuera antes de copiar el resultado: con cientos de MB, todo junto no cabe.
+            if (_source != IntPtr.Zero) FPDF_CloseDocument(_source);
+            _source = IntPtr.Zero;
+            if (_built is not null) ((IDisposable)_base).Dispose();
             var picks = Enumerable.Range(0, _engine._pageCount).Select(i => new PagePick(0, i, 0)).ToArray();
             nuint length = ready.Length;
-            using var result = _engine.WithOutlineAndInfoNative(ready.Take(), length, picks);
+            using var result = _engine.WithSameProtection(_engine.WithOutlineAndInfoNative(ready.Take(), length, picks), picks.Length);
             int changed = _images.Values.Count(i => i.Chosen is not null);
             int kept = _images.Values.Where(i => i.GaveUp).SelectMany(i => i.Uses).Select(u => u.Page).Distinct().Count();
             return new CompressResult(changed, kept, result.Memory.ToArray(), _worstPage);

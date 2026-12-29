@@ -29,6 +29,7 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         RequirePage(pageIndex);
+        RequireCopyAllowed();
         var (page, owned) = ReadPage(pageIndex);
         IntPtr text = FPDFText_LoadPage(page);
         try

@@ -17,7 +17,7 @@ public sealed class SanitizeDialog : Window
     private readonly RadioButton _formFlatten = new() { Content = L.T("Fijar lo escrito en la página y quitar el formulario (también fija los comentarios que queden)"), GroupName = "form" };
     private readonly CheckBox _layers;
 
-    private SanitizeDialog(string title, HiddenDataReport report)
+    private SanitizeDialog(string title, HiddenDataReport report, bool mayAnnotate = true, bool mayFill = true)
     {
         Title = L.T("Limpiar datos ocultos");
         SizeToContent = SizeToContent.WidthAndHeight;
@@ -38,9 +38,9 @@ public sealed class SanitizeDialog : Window
 
         _comments = new CheckBox
         {
-            Content = report.Comments > 0 ? L.F($"Quitar también los comentarios ({report.Comments}): resaltados, notas, dibujos, sellos y firmas manuscritas") : L.T("Quitar también los comentarios (no hay)"),
-            IsChecked = report.Comments > 0,
-            IsEnabled = report.Comments > 0,
+            Content = !mayAnnotate ? L.T("Quitar también los comentarios (su autor no lo permite)") : report.Comments > 0 ? L.F($"Quitar también los comentarios ({report.Comments}): resaltados, notas, dibujos, sellos y firmas manuscritas") : L.T("Quitar también los comentarios (no hay)"),
+            IsChecked = mayAnnotate && report.Comments > 0,
+            IsEnabled = mayAnnotate && report.Comments > 0,
             Margin = new Thickness(0, 12, 0, 0),
         };
         _outline = new CheckBox
@@ -62,6 +62,7 @@ public sealed class SanitizeDialog : Window
             foreach (var r in new[] { _formKeep, _formClear, _formFlatten })
             {
                 r.Margin = new Thickness(12, 4, 0, 0);
+                r.IsEnabled = r == _formKeep || (r == _formClear ? mayFill : mayAnnotate); // fijarlo también fija los comentarios
                 formPanel.Children.Add(r);
             }
         }
@@ -71,8 +72,8 @@ public sealed class SanitizeDialog : Window
             Content = report.LayerPages.Length > 0
                 ? L.F($"Quitar el contenido de las capas ocultas: convierte en imagen {report.LayerPages.Length} página(s) con capas (su texto ya no se podrá seleccionar)")
                 : L.T("Quitar capas ocultas (no hay)"),
-            IsChecked = report.HiddenLayers > 0 && report.LayerPages.Length > 0,
-            IsEnabled = report.LayerPages.Length > 0,
+            IsChecked = mayAnnotate && report.HiddenLayers > 0 && report.LayerPages.Length > 0,
+            IsEnabled = mayAnnotate && report.LayerPages.Length > 0,
             Margin = new Thickness(0, 12, 0, 0),
         };
         var layerInfo = new TextBlock
@@ -132,9 +133,9 @@ public sealed class SanitizeDialog : Window
         };
     }
 
-    public static SanitizeRequest? Ask(Window owner, string title, HiddenDataReport report)
+    public static SanitizeRequest? Ask(Window owner, string title, HiddenDataReport report, bool mayAnnotate, bool mayFill)
     {
-        var dialog = new SanitizeDialog(title, report) { Owner = owner };
+        var dialog = new SanitizeDialog(title, report, mayAnnotate, mayFill) { Owner = owner };
         if (dialog.ShowDialog() != true) return null;
         var form = dialog._formClear.IsChecked == true ? FormCleanup.ClearValues
                  : dialog._formFlatten.IsChecked == true ? FormCleanup.Flatten

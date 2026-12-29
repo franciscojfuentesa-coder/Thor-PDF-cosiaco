@@ -236,4 +236,15 @@ internal static class QpdfNative
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern IntPtr qpdf_get_error_full_text(IntPtr qpdf, IntPtr error);
+
+    /// <summary>Copia una página de otro documento, que debe seguir abierto hasta escribir este.</summary>
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_add_page(IntPtr qpdf, IntPtr other, uint page, int first);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_copy_foreign_object(IntPtr qpdf, IntPtr other, uint foreign);
+
+    /// <summary>Lo que las páginas heredan (recursos, tamaño, giro) pasa a estar en cada una.</summary>
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_push_inherited_attributes_to_page(IntPtr qpdf);
 }

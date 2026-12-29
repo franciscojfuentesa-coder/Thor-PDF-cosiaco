@@ -35,6 +35,10 @@ Desde la 0.3.0-alpha.26 se borran (se llenan de ceros) en cuanto dejan de hacer 
 - la copia que se entrega a PDFium para abrir el documento y las que se entregan a qpdf al proteger;
 - las cajas de contraseña de la ventana «Proteger» al cerrarla.
 
+Excepción desde la 1.3.10: si el documento tiene restricciones y se abrió sin la contraseña de permisos, **su motor** recuerda con qué se abrió hasta que se cierra, para que las copias (extraer, comprimir,
+limpiar) conserven la misma protección. Está en un solo lugar fijo de la memoria y se borra al cerrar el documento. No expone nada nuevo: mientras está abierto, ese mismo proceso ya tiene la clave del
+documento y su contenido. No sale del motor ni se guarda en el disco.
+
 Límite conocido: .NET guarda el texto de la contraseña en cadenas que no se pueden borrar a voluntad; quedan en la
 memoria del proceso hasta que el recolector la reutiliza. Un programa con permisos para leer la memoria de THOR PDF (lo
 que en Windows puede hacer cualquier programa del mismo usuario o un administrador) o un volcado de memoria completo

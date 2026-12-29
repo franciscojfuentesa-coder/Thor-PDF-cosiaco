@@ -8,17 +8,17 @@ using Xunit;
 namespace ThorPdf.App.Tests;
 
 /// <summary>
-/// Proteger, limpiar y ocultar con un PDF de cientos de MB y el motor aislado de verdad, con su máximo de 2 GiB. En la 1.3.9 terminaban en «std::bad_alloc»:
-/// se vio con uno de 426 MB, y ya fallaba con 300.
+/// Proteger, limpiar, ocultar y comprimir un PDF de más de 400 MB con el motor aislado de verdad y su máximo de 2 GiB. En la 1.3.9 terminaban en «std::bad_alloc»:
+/// se vio con uno de 426 MB, y los tres primeros ya fallaban con 300.
 /// </summary>
 public sealed class LargeProtectionTests : IDisposable
 {
-    private const int Megabytes = 300, Pages = 100;
+    private const int Megabytes = 420, Pages = 100;
     private const string Password = "ficticia";
     private readonly string _file = Path.Combine(Path.GetTempPath(), $"thor-grande-{Guid.NewGuid():N}.pdf");
 
     [Fact]
-    public async Task AVeryLargeDocument_CanBeProtected_Cleaned_AndRedacted()
+    public async Task AVeryLargeDocument_CanBeProtected_Cleaned_Redacted_AndCompressed()
     {
         WriteLarge(_file);
         long size = new FileInfo(_file).Length;
@@ -37,6 +37,26 @@ public sealed class LargeProtectionTests : IDisposable
 
         byte[] redacted = await RunAsync("Ocultar", async e => (await e.RedactAsync(new RedactRequest([new RedactArea(0, 0.1f, 0.1f, 0.4f, 0.2f)]), default)).Pdf);
         Assert.InRange(redacted.LongLength, size * 9 / 10, size * 11 / 10); // solo una de las cien páginas pasa a imagen
+
+        byte[] small = await RunAsync("Comprimir", async e => (await e.CompressAsync(new CompressRequest(72, 50), default)).Pdf);
+        Assert.InRange(small.LongLength, 1, size / 2);
+
+        // Con un campo en cada página y ya leído entero, como queda en la ventana después de crear un formulario o de un OCR: el documento vive en la memoria del motor.
+        byte[] withFields = await RunAsync("Crear campos en", async e => await e.AddFormFieldsAsync(new AddFormFieldsRequest(
+            [.. Enumerable.Range(0, Pages).Select(i => new FormFieldProposal(FormFieldKind.Text, 0.1f, 0.9f, 0.3f, 0.03f, $"campo{i + 1}", Page: i))]), default));
+        await using (var open = await RenderClient.StartAsync(probeDirectory: null, default))
+        {
+            await open.OpenAsync(withFields, null, default);
+            Array.Clear(withFields);
+            Assert.Equal(Pages, (await open.ListFormFieldsAsync(default)).Items.Length);
+            using var peak = new LargeConversionTests.Peak(open.ProcessId);
+            for (int page = 0; page < 2; page++) // sin cerrarlo entre una y otra
+            {
+                var made = await open.RedactAsync(new RedactRequest([new RedactArea(page, 0.1f, 0.1f, 0.4f, 0.2f)]), default);
+                Assert.InRange(made.Pdf.LongLength, size * 9 / 10, size * 11 / 10);
+            }
+            DocumentNoticesTests.Report($"Ocultar dos veces en un PDF de {Megabytes} MB con un campo en cada página, abierto desde la memoria: memoria privada de más en el motor, {peak.Stop().Engine:0} MB.");
+        }
 
         // Un motor por trabajo, como al abrir el documento y elegir la herramienta.
         async Task<byte[]> RunAsync(string name, Func<RenderClient, Task<byte[]>> job)
