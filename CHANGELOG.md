@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.0-beta.2] — en preparación
+
+Trabajo interno: nada cambia al usar el programa.
+
+- **El visor es una pieza propia** (`Viewer/PageViewer`, `Viewer/PageArea`): ya se pueden mostrar dos documentos a la vez, cada uno con su lugar, su zoom y su motor aislado. La memoria
+  de las imágenes sigue siendo una sola, con el mismo tope. Lo necesitan el comparador y las ventanas separadas.
+- **Pruebas en Linux** con la misma versión de qpdf que en Windows.
+
 ## [1.4.0-beta.1] — en preparación
 
 Privacidad, seguridad e integridad. Todavía sin probar por personas.
@@ -14,6 +22,7 @@ Privacidad, seguridad e integridad. Todavía sin probar por personas.
 - **Restos temporales:** si Windows o THOR se cierran de golpe a mitad de una conversión, la próxima vez se borran las copias que quedaron. Solo toca archivos de THOR que nadie usa.
 - **Esc al arrastrar** un cuadro, una nota, una imagen o un dibujo: cancela aunque el teclado esté en otra parte, como la búsqueda.
 - **Zoom:** se escribe en la barra de página o se elige de una lista, y no se pierde el lugar.
+- **Corregido:** una hoja o una imagen desmesurada, de más de 65.535 puntos por lado, cerraba el motor al ocultar o comprimir. Apareció en una campaña nueva de mensajes y PDF dañados al azar.
 - **Nombre y logotipo:** aclaración en [MARCA.md](MARCA.md). La licencia no cambia.
 - **Compilación:** las pruebas que esperan un texto que cambió van primero, y se puede invertir el orden para encontrar las que dependen de otra.
 

@@ -1,0 +1,45 @@
+<UserControl x:Class="ThorPdf.App.PageArea"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:ThorPdf.App"
+             Focusable="False">
+    <UserControl.Resources>
+        <!-- Solo para mirar: sin herramientas, enlaces ni campos. -->
+        <DataTemplate x:Key="SheetTemplate">
+            <Border Margin="16,6" HorizontalAlignment="Center" Background="{DynamicResource Thor.Page}"
+                    Width="{Binding DisplayWidth}" Height="{Binding DisplayHeight}" BorderBrush="#33000000" BorderThickness="1"
+                    AutomationProperties.Name="{Binding AccessibleName}" Loaded="Page_Loaded" Unloaded="Page_Unloaded">
+                <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+    <ItemsControl x:Name="Sheets" ItemsSource="{Binding Rows}" Focusable="True" KeyboardNavigation.IsTabStop="True"
+                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard" VirtualizingPanel.ScrollUnit="Pixel"
+                  ScrollViewer.CanContentScroll="True" ScrollViewer.ScrollChanged="Sheets_ScrollChanged"
+                  PreviewMouseWheel="Sheets_PreviewMouseWheel" PreviewKeyDown="Sheets_PreviewKeyDown">
+        <ItemsControl.Template>
+            <ControlTemplate TargetType="ItemsControl">
+                <ScrollViewer x:Name="Scroller" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                              Background="{DynamicResource Thor.Canvas}">
+                    <ItemsPresenter Margin="0,12" />
+                </ScrollViewer>
+            </ControlTemplate>
+        </ItemsControl.Template>
+        <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+                <VirtualizingStackPanel />
+            </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+            <DataTemplate>
+                <ItemsControl ItemsSource="{Binding Pages}" ItemTemplate="{StaticResource SheetTemplate}" HorizontalAlignment="Center" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+</UserControl>
