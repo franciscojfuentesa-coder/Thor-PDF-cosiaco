@@ -622,9 +622,9 @@ public partial class MainWindow
     /// <returns>Falso si no se eliminó.</returns>
     private async Task<bool> DeleteCommentAsync(DocumentViewModel doc, CommentEntry entry)
     {
-        if (entry.Replies > 0 && !(AskDeleteThread?.Invoke(entry.Replies) ?? MessageBox.Show(this,
+        if (entry.Replies > 0 && !(AskDeleteThread?.Invoke(entry.Replies) ?? AskDialog.Confirm(this,
                 L.F($"Este comentario tiene {entry.Replies} respuestas. Si lo elimina, se elimina toda la conversación; Ctrl+Z la devuelve.\n\n¿Eliminarlo?"),
-                L.T("Eliminar comentario"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)) return false;
+                L.T("Eliminar comentario"), L.T("_Eliminar")))) return false;
         try
         {
             await doc.DeleteCommentAsync(entry.Info);

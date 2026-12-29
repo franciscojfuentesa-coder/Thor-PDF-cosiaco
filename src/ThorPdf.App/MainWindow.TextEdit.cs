@@ -50,8 +50,8 @@ public partial class MainWindow
         }
         if (doc.IsSigned && !_signedTextWarned)
         {
-            if (MessageBox.Show(this, L.T("Este documento tiene firma digital. Si edita su texto y guarda, la firma dejará de ser válida.\n\n¿Continuar?"),
-                    L.T("Editar texto"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (!AskDialog.Confirm(this, L.T("Este documento tiene firma digital. Si edita su texto y guarda, la firma dejará de ser válida.\n\n¿Continuar?"),
+                    L.T("Editar texto"), L.T("_Editar")))
             {
                 return;
             }

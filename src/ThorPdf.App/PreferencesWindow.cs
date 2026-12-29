@@ -42,7 +42,7 @@ internal sealed class PreferencesWindow : Window
     {
         _languageChanged = languageChanged ?? (static () => Localization.Install());
         _readingChanged = readingChanged;
-        Confirm = (question, title) => MessageBox.Show(this, question, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+        Confirm = (question, title, action) => AskDialog.Confirm(this, question, title, action);
         Width = 640;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -61,7 +61,7 @@ internal sealed class PreferencesWindow : Window
         _reset.Click += (_, _) =>
         {
             if (Confirm(L.T("¿Volver al idioma y tema de Windows, al color Azul Thor, a las páginas originales, al desplazamiento normal, a los comentarios de tamaño normal, a la conversión a Word normal y a 10 archivos recientes?\n\n" +
-                    "La lista de recientes y sus documentos abiertos no cambian."), L.T("Restablecer preferencias"))) RestoreDefaults();
+                    "La lista de recientes y sus documentos abiertos no cambian."), L.T("Restablecer preferencias"), L.T("_Restablecer"))) RestoreDefaults();
         };
         var close = new Button { IsCancel = true, IsDefault = true, MinWidth = 96 };
         close.SetBinding(ContentProperty, new TExtension("Cerrar"));
@@ -101,8 +101,8 @@ internal sealed class PreferencesWindow : Window
         Content = root;
     }
 
-    /// <summary>Pide confirmación con «No» como respuesta normal (las pruebas la reemplazan).</summary>
-    internal Func<string, string, bool> Confirm { get; set; }
+    /// <summary>Pide confirmación, con cancelar como respuesta normal; recibe la pregunta, el título y qué se hará (las pruebas la reemplazan).</summary>
+    internal Func<string, string, string, bool> Confirm { get; set; }
 
     /// <summary>Restablece y aplica todo de una vez, y después pone al día los controles.</summary>
     internal void RestoreDefaults()
@@ -516,7 +516,7 @@ internal sealed class PreferencesWindow : Window
         {
             bool enable = remember.IsChecked == true;
             if (!enable && RecentFiles.Items.Count > 0 &&
-                !Confirm(L.T("THOR dejará de recordar los PDF que abra y borrará la lista actual. Los archivos no se borran.") + "\n\n" + L.T("¿Continuar?"), L.T("Archivos recientes")))
+                !Confirm(L.T("THOR dejará de recordar los PDF que abra y borrará la lista actual. Los archivos no se borran.") + "\n\n" + L.T("¿Continuar?"), L.T("Archivos recientes"), L.T("_Dejar de recordar")))
             {
                 remember.IsChecked = true;
                 return;
@@ -527,7 +527,7 @@ internal sealed class PreferencesWindow : Window
         };
         clear.Click += (_, _) =>
         {
-            if (!Confirm(L.T("¿Borrar la lista de archivos recientes de este equipo?\n\nLos archivos no se borran; solo la lista."), L.T("Archivos recientes"))) return;
+            if (!Confirm(L.T("¿Borrar la lista de archivos recientes de este equipo?\n\nLos archivos no se borran; solo la lista."), L.T("Archivos recientes"), L.T("_Borrar la lista"))) return;
             if (!RecentFiles.Clear()) MainWindow.TellRecentNotSaved(this, L.T("No se pudo borrar la lista del disco. Inténtelo otra vez en un momento."));
             Refresh();
         };

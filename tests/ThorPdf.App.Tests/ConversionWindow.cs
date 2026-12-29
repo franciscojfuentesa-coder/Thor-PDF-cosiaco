@@ -96,7 +96,7 @@ public abstract class ConversionWindow : IDisposable
 
     /// <summary>Como un clic de verdad: también cierra los botones que solo son «cancelar», algo que levantar el evento no hace.</summary>
     protected static void Click(Window dialog, string text) =>
-        typeof(ButtonBase).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(All<Button>(dialog).Single(b => Equals(b.Content, text)), null);
+        typeof(ButtonBase).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(All<Button>(dialog).Single(b => Equals(b.Content, text) || b.Content is AccessText shown && shown.Text.Replace("_", "", StringComparison.Ordinal) == text), null);
 
     /// <summary>Espera a que aparezca esa ventana, esté donde esté el trabajo, y la responde una vez.</summary>
     protected void Answer<T>(MainWindow w, Action<T> answer) where T : Window

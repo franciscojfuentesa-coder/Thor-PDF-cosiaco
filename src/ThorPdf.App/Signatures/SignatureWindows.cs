@@ -278,8 +278,7 @@ public sealed class SignaturesWindow : Window
     private void DeleteSelected()
     {
         if ((_list.SelectedItem as FrameworkElement)?.Tag is not SavedSignature s) return;
-        if (MessageBox.Show(this, L.F($"¿Eliminar la firma «{s.Name}» de este equipo?"), L.T("Eliminar firma"),
-                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!AskDialog.Confirm(this, L.F($"¿Eliminar la firma «{s.Name}» de este equipo?"), L.T("Eliminar firma"), L.T("_Eliminar"), Weight.Final)) return;
         try
         {
             SignatureStore.Delete(s.Id);

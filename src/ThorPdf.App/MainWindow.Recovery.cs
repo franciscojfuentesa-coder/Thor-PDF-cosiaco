@@ -45,14 +45,13 @@ public partial class MainWindow
             bool changes = paragraph || (NotePending && _noteDoc == doc) || (doc.HasUnsavedChanges && doc.CanRecoverChanges);
             if (_recentReopens.TryGetValue(path, out var last) && DateTime.UtcNow - last < TimeSpan.FromMinutes(2))
             {
-                var answer = AskBeforeReopening?.Invoke(changes) ?? MessageBox.Show(this,
+                var answer = AskBeforeReopening?.Invoke(changes) ?? AskDialog.Choose(this,
                     L.T("El motor volvió a detenerse con este documento hace poco. Puede que el archivo esté dañado o que " +
                         "use algo que el motor no soporta; el aislamiento evitó que afectara al resto de THOR.") + "\n\n" +
                     (changes
-                        ? L.T("¿Reabrirlo con los cambios sin guardar?\n\nSí: con los cambios.\nNo: solo el archivo, sin los cambios ni el párrafo a medio escribir.")
+                        ? L.T("¿Reabrirlo con los cambios sin guardar?\n\nCon «Solo el archivo» se pierden esos cambios y el párrafo a medio escribir.")
                         : L.T("¿Reabrirlo de todos modos?")),
-                    L.T("Reabrir documento"), changes ? MessageBoxButton.YesNoCancel : MessageBoxButton.YesNo, MessageBoxImage.Warning,
-                    changes ? MessageBoxResult.Cancel : MessageBoxResult.No);
+                    L.T("Reabrir documento"), changes ? L.T("_Con los cambios") : L.T("_Reabrir"), changes ? L.T("_Solo el archivo") : null, cancel: changes);
                 if (answer == MessageBoxResult.Cancel || (answer == MessageBoxResult.No && !changes)) return false;
                 if (answer == MessageBoxResult.No) return await ReopenFromFileAsync(doc, path);
             }

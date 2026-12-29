@@ -146,6 +146,14 @@ public class SourceGuardTests
         Assert.Empty(hits);
     }
 
+    /// <summary>Un mensaje de Windows con «Sí» y «No» no dice qué hace cada botón: las preguntas van por AskDialog.</summary>
+    [Fact]
+    public void NoMessage_AsksOnlyYesOrNo()
+    {
+        string[] forbidden = ["MessageBoxButton.YesNo", "MessageBoxButton.OKCancel"];
+        Assert.Empty(Sources().SelectMany(s => forbidden.Where(f => s.Text.Contains(f, StringComparison.Ordinal)).Select(f => $"{Path.GetFileName(s.File)}: {f}")));
+    }
+
     [Fact]
     public void NoNetworkingCode_ExceptTheIsolationSelfTest()
     {

@@ -133,8 +133,8 @@ public partial class MainWindow
 
     private void RecentClear_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, L.T("¿Borrar la lista de archivos recientes de este equipo?\n\nLos archivos no se borran; solo la lista."),
-                L.T("Archivos recientes"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (!AskDialog.Confirm(this, L.T("¿Borrar la lista de archivos recientes de este equipo?\n\nLos archivos no se borran; solo la lista."),
+                L.T("Archivos recientes"), L.T("_Borrar la lista")))
         {
             return;
         }
@@ -144,8 +144,8 @@ public partial class MainWindow
 
     private void RecentDisable_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, L.T("THOR dejará de recordar los PDF que abra y borrará la lista actual.\n\nPuede volver a activarlo desde la pantalla de inicio."),
-                L.T("Archivos recientes"), MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+        if (!AskDialog.Confirm(this, L.T("THOR dejará de recordar los PDF que abra y borrará la lista actual.\n\nPuede volver a activarlo desde la pantalla de inicio."),
+                L.T("Archivos recientes"), L.T("_Dejar de recordar")))
         {
             return;
         }

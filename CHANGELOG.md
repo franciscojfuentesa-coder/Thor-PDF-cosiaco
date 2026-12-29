@@ -5,6 +5,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ## [1.4.1-beta.2] — en preparación
 
 - **Imprimir a tamaño real,** con un porcentaje o varias páginas por hoja (2, 4, 6 o 9). A tamaño real, 100 mm del documento miden 100 mm en el papel. Si una página no cabe, se avisa antes.
+- **Preguntas más claras:** los botones dicen lo que hacen («Guardar», «No guardar», «Reemplazar»), en vez de «Sí» y «No». Entrar nunca acepta algo definitivo, y siguen el tema claro u oscuro.
 - **Traducir no cambia los datos:** correos, enlaces, códigos, RUT y cifras quedan como en el original. Antes, el traductor podía inventar otra dirección de correo. Un nombre con su apellido que salga con una letra
   cambiada también se corrige.
 

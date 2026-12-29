@@ -195,13 +195,13 @@ public sealed class ProtectDialog : Window
         if (useOpen && PasswordStrength.Evaluate(open).Level == PasswordLevel.Weak) weak.Add(L.T("la contraseña para abrir"));
         if (restrict && PasswordStrength.Evaluate(owner).Level == PasswordLevel.Weak) weak.Add(L.T("la contraseña de permisos"));
         if (weak.Count > 0 &&
-            MessageBox.Show(this,
+            !AskDialog.Confirm(this,
                 L.F($"{char.ToUpperInvariant(weak[0][0])}{string.Join(" y ", weak)[1..]} {(weak.Count > 1 ? L.T("son débiles") : L.T("es débil"))}: " +
                 $"alguien con el archivo podría adivinarla " +
                 $"probando contraseñas en su propio computador, sin límite de intentos.\n\n" +
                 $"Se recomienda una contraseña de {PasswordStrength.RecommendedLength} caracteres o más, o una frase de 4 o 5 palabras.\n\n" +
                 $"¿Usar de todos modos la contraseña débil?"),
-                L.T("Contraseña débil"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                L.T("Contraseña débil"), L.T("_Usar de todos modos")))
         {
             return;
         }

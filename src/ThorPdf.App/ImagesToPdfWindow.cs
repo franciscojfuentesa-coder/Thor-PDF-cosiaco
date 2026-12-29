@@ -326,8 +326,7 @@ public sealed class ImagesToPdfWindow : Window
             await MainWindow.WriteAtomicAsync(save.FileName, pdf);
             _status.Visibility = Visibility.Visible;
             _status.Text = L.F($"PDF creado: {save.FileName}");
-            if (MessageBox.Show(this, L.F($"PDF creado:\n{save.FileName}\n\n¿Abrirlo ahora?"), L.T("Crear PDF desde imágenes"),
-                    MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+            if (AskDialog.Confirm(this, L.F($"PDF creado:\n{save.FileName}\n\n¿Abrirlo ahora?"), L.T("Crear PDF desde imágenes"), L.T("_Abrir"), Weight.Plain, expected: true, refuse: L.T("Ahora _no")))
             {
                 _open(save.FileName);
                 Close();

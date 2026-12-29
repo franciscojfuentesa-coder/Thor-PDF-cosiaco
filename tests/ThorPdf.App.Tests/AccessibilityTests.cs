@@ -161,6 +161,7 @@ public sealed class AccessibilityTests : IDisposable
                     return print;
                 }),
                 ("limpiar", () => Private(typeof(SanitizeDialog), "Contrato.pdf", new HiddenDataReport(["Autor: Ejemplo"], 2, 1, 5, 3, true) { FilledFields = 4, Layers = 2, HiddenLayers = 1, LayerPages = [0], Signatures = 1 }, true, true)),
+                ("pregunta", () => new AskDialog(string.Join("\n\n", Enumerable.Repeat(L.T("¿Aplicar los cambios del párrafo que está editando?"), 30)), L.T("Editar texto"), L.T("_Aplicar"), L.T("_Descartar"), cancel: true)),
                 ("disco", () => new SaveProblemDialog(SaveProblem.From(new DiskFullException(325_600_000, 125_900_000, new IOException("", unchecked((int)0x80070070))))!, @"C:\Ejemplos\Contrato.pdf")),
             };
             var bad = new List<string>();
