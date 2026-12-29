@@ -181,8 +181,8 @@ casilla para esas páginas. El OCR se equivoca, sobre todo con escaneos borrosos
 
 ## Traducir
 
-Pestaña Traducir del panel lateral, inglés ↔ español, sin conexión. Traduce la selección o la página actual y conserva párrafos y columnas. Si una cifra, un correo o una dirección no quedó igual que en
-el original, se lo dice. Es una traducción automática: revísela antes de usarla.
+Pestaña Traducir del panel lateral, inglés ↔ español, sin conexión. Traduce la selección o la página actual y conserva párrafos y columnas. Los correos, enlaces, códigos, RUT y cifras
+quedan como en el original; si alguno no, se lo dice. Es una traducción automática: revísela antes de usarla.
 
 ## Comparar dos documentos
 

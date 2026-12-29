@@ -180,8 +180,8 @@ for those pages. OCR makes mistakes, especially with blurry scans or handwriting
 
 ## Translating
 
-Translate tab in the side panel, English ↔ Spanish, offline. It translates the selection or the current page and keeps paragraphs and columns. If a figure, an email or an address didn't stay the same as
-in the original, it tells you. It is a machine translation: review it before using it.
+Translate tab in the side panel, English ↔ Spanish, offline. It translates the selection or the current page and keeps paragraphs and columns. Emails, links, codes, ID numbers and figures
+stay as in the original; if one doesn't, it tells you. It is a machine translation: review it before using it.
 
 ## Comparing two documents
 
