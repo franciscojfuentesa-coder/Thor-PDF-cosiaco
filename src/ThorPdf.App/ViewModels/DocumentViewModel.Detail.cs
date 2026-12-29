@@ -46,8 +46,10 @@ public sealed partial class DocumentViewModel
     /// <summary>Pide la zona que se ve, si falta. Se llama al desplazarse: con la página entera a la vista no hace nada.</summary>
     internal void RequestDetail(PageViewModel page)
     {
-        if (page.IsDetailRendering || (page.Detail is null && !IsZoomedIn(page)) || !IsCurrentImage(page)) return;
-        if (!IsZoomedIn(page) || Seen(page) is null) page.Detail = null; // ya no hace falta
+        if (page.IsDetailRendering || (page.Detail is null && !IsZoomedIn(page))) return;
+        if (Seen(page) is null) page.Detail = null; // no se ve: ocupa hasta 64 MB para nada, aunque la página espere otra imagen
+        else if (!IsCurrentImage(page)) return;
+        else if (!IsZoomedIn(page)) page.Detail = null; // ya no hace falta
         else if (MissingDetail(page) is not null) _ = DetailLoopAsync(page);
     }
 
@@ -113,7 +115,7 @@ public sealed partial class DocumentViewModel
                     var image = ToBitmapSource(await client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation, mode, view, part), _lifetime.Token));
                     DetailCount++;
                     // Si la página salió de pantalla o cambió, esta zona ya no es suya.
-                    if (!page.IsRealized || !ReferenceEquals(whole, page.Image) || rotation != _rotation || !IsZoomedIn(page)) continue;
+                    if (Seen(page) is null || !ReferenceEquals(whole, page.Image) || rotation != _rotation || !IsZoomedIn(page)) continue;
                     page.Detail = new PageDetail(image, new Rect(part.Left / (double)width, part.Top / (double)height, part.Width / (double)width, part.Height / (double)height), seen, whole, zoom, rotation, mode, view);
                 }
                 finally
@@ -133,6 +135,7 @@ public sealed partial class DocumentViewModel
         finally
         {
             page.IsDetailRendering = false;
+            if (Seen(page) is null) page.Detail = null; // se fue de la vista mientras se dibujaba, y nadie más vuelve a mirarla
             Interlocked.Decrement(ref _pendingMainRenders);
         }
     }
