@@ -974,6 +974,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         HasFullAccess = info.HasFullAccess;
         CanAnnotate = info.CanAnnotate;
         CanCopy = info.CanCopy;
+        OnPropertyChanged(nameof(CanCopy)); // la pestaña ya estaba en pantalla antes de saberlo
         (CanPrint, CanPrintSharp) = (info.CanPrint, info.CanPrintSharp);
         CanFillForms = info.CanFillForms;
         IsEncrypted = info.IsEncrypted;
