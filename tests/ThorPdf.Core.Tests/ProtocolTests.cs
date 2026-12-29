@@ -7,6 +7,22 @@ namespace ThorPdf.Core.Tests;
 
 public class FrameTests
 {
+    /// <summary>El informe y el PDF salen por separado, sin juntarlos en memoria, y llegan como una sola trama.</summary>
+    [Fact]
+    public async Task Frame_WithHead_ArrivesAsOne()
+    {
+        var doc = new ProcessedDocument("%PDF-1.7 x"u8.ToArray(), ["a", "b"]) { Verification = Verification.Partial };
+        using var ms = new MemoryStream();
+        await FrameIO.WriteAsync(ms, MessageType.RedactedDocument, MessageCodec.EncodeReport(doc, doc.Pdf.Length), doc.Pdf, CancellationToken.None);
+        ms.Position = 0;
+        var frame = await FrameIO.ReadAsync(ms, 1024, CancellationToken.None);
+        Assert.Equal(MessageType.RedactedDocument, frame!.Value.Type);
+        Assert.Equal(MessageCodec.Encode(doc), frame.Value.Payload);
+        var back = MessageCodec.DecodeProcessedDocument(frame.Value.Payload);
+        Assert.Equal((doc.Verification, 2), (back.Verification, back.Notes.Length));
+        Assert.Equal(doc.Pdf, back.Pdf);
+    }
+
     [Fact]
     public async Task RoundTrip_PreservesTypeAndPayload()
     {

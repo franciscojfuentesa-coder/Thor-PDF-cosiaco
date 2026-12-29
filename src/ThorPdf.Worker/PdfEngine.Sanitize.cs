@@ -87,7 +87,22 @@ internal sealed partial class PdfEngine
         if (s.MaxDepthHits > 0) yield return "El formulario tiene campos anidados a demasiada profundidad: los más profundos no se analizaron.";
     }
 
-    public ProcessedDocument Sanitize(SanitizeRequest request)
+    /// <summary>Una copia y su informe. El PDF queda en memoria nativa y se envía tal cual; se borra al soltarlo.</summary>
+    internal sealed record ProcessedNative(NativeBuffer Pdf, ProcessedDocument Report) : IDisposable
+    {
+        public void Dispose() => Pdf.Wipe();
+
+        /// <summary>Para las pruebas.</summary>
+        public ProcessedDocument Whole()
+        {
+            using (this) return Report with { Pdf = Pdf.Memory.ToArray() };
+        }
+    }
+
+    /// <summary>Para las pruebas: el motor envía <see cref="SanitizeNative"/> sin copiarlo.</summary>
+    public ProcessedDocument Sanitize(SanitizeRequest request) => SanitizeNative(request).Whole();
+
+    public ProcessedNative SanitizeNative(SanitizeRequest request)
     {
         RequireDocument();
         // Cada cosa que se quita, con su permiso.
@@ -98,11 +113,18 @@ internal sealed partial class PdfEngine
         PrepareProtection();
         PurgeAnnotations();
         if (!QpdfNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró qpdf junto al motor.");
-        var plain = SaveDecrypted();
+        var plain = OpenWithChanges() ?? SaveDecrypted();
         NativeBuffer? prepared = null, result = null;
         try
         {
             var before = InspectStructure(plain, ScanLimit);
+            if (before.Warnings > 0 && plain.Borrowed is not null)
+            {
+                // qpdf tuvo que reparar algo: la copia entera de PDFium queda con una estructura nueva.
+                plain.Wipe();
+                plain = SaveDecrypted();
+                before = InspectStructure(plain, ScanLimit);
+            }
             int comments = 0;
             if (request.RemoveComments)
             {
@@ -214,7 +236,9 @@ internal sealed partial class PdfEngine
                 result = WithSameProtection(result, _pageCount);
                 notes.Add(NoteSection.Kept, "La contraseña y las restricciones que puso el autor.");
             }
-            return notes.With(result, verification);
+            var done = notes.With(result, verification);
+            result = null; // ahora es de quien lo pidió
+            return done;
         }
         finally
         {
@@ -361,7 +385,7 @@ internal sealed partial class PdfEngine
                 QpdfNative.qpdf_oh_replace_key(q, page, Z("/Annots"), keep);
             }
 
-            return WriteWithQpdf(q, pdf.Length, "escribir el documento");
+            return WriteWithQpdf(q, pdf.Rewritten, "escribir el documento");
         }
         finally
         {
@@ -376,8 +400,8 @@ internal sealed partial class PdfEngine
 
         public void Add(NoteSection section, string text) => _notes.Add((section, text));
 
-        public ProcessedDocument With(NativeBuffer pdf, Verification verification) =>
-            new(ToArray(pdf), [.. _notes.Select(n => n.Text)]) { Sections = [.. _notes.Select(n => n.Section)], Verification = verification };
+        public ProcessedNative With(NativeBuffer pdf, Verification verification) =>
+            new(pdf, new ProcessedDocument([], [.. _notes.Select(n => n.Text)]) { Sections = [.. _notes.Select(n => n.Section)], Verification = verification });
     }
 
     /// <summary>Ayudas para recorrer objetos con la API en C de qpdf.</summary>

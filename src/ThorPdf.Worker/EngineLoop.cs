@@ -147,7 +147,7 @@ internal static class EngineLoop
                             break;
                         }
                         engine.ExpectSameProtection();
-                        await SendPdfAsync(output, engine, MessageType.CompressedDocument, MessageCodec.Encode(result), result.Pdf, ct);
+                        await SendPdfAsync(output, engine, MessageType.CompressedDocument, MessageCodec.EncodeReport(result), result.Pdf, ct);
                         break;
                     }
                     case MessageType.EstimateCompression:
@@ -187,9 +187,9 @@ internal static class EngineLoop
                     }
                     case MessageType.Redact:
                     {
-                        var redacted = engine.Redact(MessageCodec.DecodeRedact(payload));
+                        using var redacted = engine.RedactNative(MessageCodec.DecodeRedact(payload));
                         engine.ExpectCopy();
-                        await SendPdfAsync(output, engine, MessageType.RedactedDocument, MessageCodec.EncodeOnce(redacted), redacted.Pdf, ct);
+                        await SendPdfAsync(output, engine, MessageType.RedactedDocument, MessageCodec.EncodeReport(redacted.Report, redacted.Pdf.Memory.Length), redacted.Pdf.Memory, ct);
                         break;
                     }
                     case MessageType.AddFreeText:
@@ -214,7 +214,7 @@ internal static class EngineLoop
                         CryptographicOperations.ZeroMemory(payload);
                         using var locked = engine.ProtectNative(protect);
                         engine.ExpectCopy(encrypted: true, needsPassword: protect.OpenPassword.Length > 0);
-                        await SendPdfAsync(output, engine, MessageType.ProtectedDocument, locked.Memory, locked.Memory, ct);
+                        await SendPdfAsync(output, engine, MessageType.ProtectedDocument, default, locked.Memory, ct);
                         break;
                     }
                     case MessageType.RemoveProtection:
@@ -222,7 +222,7 @@ internal static class EngineLoop
                         MessageCodec.RequireEmpty(payload);
                         using var open = engine.RemoveProtectionNative();
                         engine.ExpectCopy();
-                        await SendPdfAsync(output, engine, MessageType.UnprotectedDocument, open.Memory, open.Memory, ct);
+                        await SendPdfAsync(output, engine, MessageType.UnprotectedDocument, default, open.Memory, ct);
                         break;
                     }
                     case MessageType.UnlockOwner:
@@ -237,9 +237,9 @@ internal static class EngineLoop
                         break;
                     case MessageType.Sanitize:
                     {
-                        var clean = engine.Sanitize(MessageCodec.DecodeSanitize(payload));
+                        using var clean = engine.SanitizeNative(MessageCodec.DecodeSanitize(payload));
                         engine.ExpectSameProtection();
-                        await SendPdfAsync(output, engine, MessageType.SanitizedDocument, MessageCodec.EncodeOnce(clean), clean.Pdf, ct);
+                        await SendPdfAsync(output, engine, MessageType.SanitizedDocument, MessageCodec.EncodeReport(clean.Report, clean.Pdf.Memory.Length), clean.Pdf.Memory, ct);
                         break;
                     }
                     case MessageType.ListPageAnnotations:
@@ -358,13 +358,13 @@ internal static class EngineLoop
                         var saveRequest = MessageCodec.DecodeSaveDocument(payload);
                         // Directo desde memoria nativa: con PDF de cientos de MB, una copia más superaba la memoria del motor.
                         using var saved = engine.SaveNativeWithChanges(saveRequest);
-                        await SendPdfAsync(output, engine, MessageType.SavedDocument, saved.Memory, saved.Memory, ct);
+                        await SendPdfAsync(output, engine, MessageType.SavedDocument, default, saved.Memory, ct);
                         break;
                     }
                     case MessageType.BuildDocument:
                     {
                         using var pdf = engine.BuildDocumentNative(MessageCodec.DecodeBuildDocument(payload));
-                        await SendPdfAsync(output, engine, MessageType.BuiltDocument, pdf.Memory, pdf.Memory, ct);
+                        await SendPdfAsync(output, engine, MessageType.BuiltDocument, default, pdf.Memory, ct);
                         break;
                     }
                     case MessageType.ReleaseSources:
@@ -420,12 +420,12 @@ internal static class EngineLoop
     }
 
     /// <summary>Entrega un PDF y calcula mientras tanto su huella, para reconocerlo después en el disco. No se atiende otro pedido hasta terminar.</summary>
-    private static async Task SendPdfAsync(Stream output, PdfEngine engine, MessageType type, ReadOnlyMemory<byte> frame, ReadOnlyMemory<byte> pdf, CancellationToken ct)
+    private static async Task SendPdfAsync(Stream output, PdfEngine engine, MessageType type, ReadOnlyMemory<byte> head, ReadOnlyMemory<byte> pdf, CancellationToken ct)
     {
         var hash = Task.Run(() => SHA256.HashData(pdf.Span), CancellationToken.None);
         try
         {
-            await FrameIO.WriteAsync(output, type, frame, ct);
+            await FrameIO.WriteAsync(output, type, head, pdf, ct);
         }
         finally
         {

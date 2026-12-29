@@ -10,7 +10,7 @@ Mantenimiento, sin funciones nuevas. Todavía no termina una compilación comple
   «Reorganizar páginas» no tenía efecto; y extraer, combinar, comprimir o limpiar entregaba una copia sin ninguna restricción. Ahora se cumplen también en el motor. Cada herramienta
   depende solo de su permiso y la copia conserva la misma contraseña y las mismas restricciones. Agregar páginas de un PDF restringido a otro documento necesita su contraseña de permisos. Leer, buscar y traducir en pantalla se puede siempre. Propiedades muestra las seis. Detalle: `docs/restricciones.md`.
 - **Corregido: comprimir un PDF de más de 400 MB** podía quedarse sin memoria.
-- **Corregido: ocultar información en un PDF de más de 400 MB después de un OCR o de crear campos** se quedaba sin memoria, y había que guardar, cerrar y volver a abrir. Ya no hace falta.
+- **Corregido: ocultar información en un PDF de más de 400 MB después de un OCR o de crear campos** se quedaba sin memoria, y había que guardar, cerrar y volver a abrir. Ya no hace falta: el motor agrega los cambios al documento que ya tiene abierto, en vez de copiarlo entero. Lo mismo para limpiar, proteger y volver a crear campos.
 - **Corregido: proteger un PDF muy grande** terminaba en «qpdf no pudo cifrar el documento. std::bad_alloc», desde unos 300 MB. También afectaba a Limpiar datos ocultos y a Ocultar información. El original nunca se tocaba. Si aun así falta memoria, el aviso lo dice en lenguaje común.
 - **PDFium 8218** (antes 8206), la base de la rama de Chrome 161. Topes al tamaño de fuentes e imágenes, y correcciones de memoria.
 - **PCRE2 10.50** en el traductor (antes 10.39, con avisos críticos). Su descarga ahora comprueba el SHA-256.

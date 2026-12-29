@@ -282,14 +282,14 @@ internal sealed partial class PdfEngine
             }
         }
 
-        using var current = SaveNativeWithChanges(new SaveDocumentRequest(AllowSignatureLoss: true)); // qpdf lo reescribe entero; la ventana ya avisó
+        using var current = SoundWithChanges() ?? SaveNativeWithChanges(new SaveDocumentRequest(AllowSignatureLoss: true)); // qpdf lo reescribe entero; la ventana ya avisó
         IntPtr q = QpdfNative.qpdf_init();
         try
         {
             QpdfNative.qpdf_silence_errors(q);
             Check(q, QpdfNative.qpdf_read_memory(q, Z("documento"), current.Pointer, current.Length, null), "leer el documento");
             new AcroFormBuilder(q).Add(request, rects);
-            return WriteWithQpdf(q, current.Length, "escribir el documento");
+            return WriteWithQpdf(q, current.Rewritten, "escribir el documento");
         }
         finally
         {

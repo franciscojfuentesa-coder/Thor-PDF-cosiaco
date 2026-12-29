@@ -23,7 +23,10 @@ internal sealed partial class PdfEngine
     /// <summary>Datos de fotos que PDFium puede ir guardando mientras se fijan los campos, antes de cerrar la copia y seguir con la siguiente parte.</summary>
     private const long MaxFlattenedBytes = 24L * 1024 * 1024;
 
-    public ProcessedDocument Redact(RedactRequest request)
+    /// <summary>Para las pruebas: el motor envía <see cref="RedactNative"/> sin copiarlo.</summary>
+    public ProcessedDocument Redact(RedactRequest request) => RedactNative(request).Whole();
+
+    public ProcessedNative RedactNative(RedactRequest request)
     {
         RequireDocument();
         RequireFullPermissions();
@@ -51,7 +54,9 @@ internal sealed partial class PdfEngine
             result = ReplacePages(plain, pages, hadFields);
             plain.Wipe(); // cada copia que ya no hace falta se suelta: con cientos de MB, juntas no caben en el motor
             RequireOnlyAnImage(result, pages.Keys);
-            return VerifyRedaction(result, phrases, allText, hadFields);
+            var done = VerifyRedaction(result, phrases, allText, hadFields);
+            result = null; // ahora es de quien lo pidió
+            return done;
         }
         finally
         {
@@ -339,7 +344,7 @@ internal sealed partial class PdfEngine
                 Set(page, "/Contents", Stream(Encoding.ASCII.GetBytes(drawing), QpdfNative.qpdf_oh_new_null(q)));
             }
             if (QpdfNative.qpdf_has_error(q) != 0) Check(q, QpdfNative.QPDF_ERRORS, "poner las páginas ocultadas");
-            return WriteWithQpdf(q, pdf.Length, "escribir el documento");
+            return WriteWithQpdf(q, pdf.Rewritten, "escribir el documento");
         }
         finally
         {
@@ -466,7 +471,7 @@ internal sealed partial class PdfEngine
     /// Abre el resultado y busca cada fragmento ocultado en el texto de todas las páginas, los comentarios, el índice y
     /// la información del documento. Devuelve las notas para el usuario.
     /// </summary>
-    private unsafe ProcessedDocument VerifyRedaction(NativeBuffer result, List<string> phrases, bool complete, bool formRemoved)
+    private unsafe ProcessedNative VerifyRedaction(NativeBuffer result, List<string> phrases, bool complete, bool formRemoved)
     {
         var notes = new ReportNotes();
         notes.Add(NoteSection.Removed,
@@ -475,7 +480,7 @@ internal sealed partial class PdfEngine
         if (formRemoved) notes.Add(NoteSection.Kept, "Una página ocultada tenía campos de formulario: el formulario quedó fijo en todas las páginas.");
         if (!complete) notes.Add(NoteSection.NotReviewed, "No se pudo leer todo el texto que había en las zonas marcadas.");
         complete &= AddWhatRedactionKeeps(notes, result, ScanLimit);
-        ProcessedDocument Partial()
+        ProcessedNative Partial()
         {
             notes.Add(NoteSection.Attention, phrases.Count == 0
                 ? "No se pudo confirmar que lo ocultado no se repita en otra parte de la copia. Lea «No se revisó» antes de compartirla."

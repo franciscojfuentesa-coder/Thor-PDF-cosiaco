@@ -1887,17 +1887,14 @@ public static partial class MessageCodec
     /// <summary>Las notas van truncadas para que todo quepa en una trama (documento máximo + 64 KiB).</summary>
     private const int MaxNoteChars = 600;
 
-    public static byte[] Encode(ProcessedDocument m) => EncodeOnce(m).ToArray();
-
-    /// <summary>Lo mismo sin copiarlo al final: con un PDF de cientos de MB, una copia más no cabe en el motor.</summary>
-    public static ReadOnlyMemory<byte> EncodeOnce(ProcessedDocument m)
+    public static byte[] Encode(ProcessedDocument m)
     {
-        using var ms = new MemoryStream(m.Pdf.Length + 64 + m.Notes.Take(MaxNotes).Sum(n => 5 + 3 * Math.Min(n.Length, MaxNoteChars)));
-        using (var w = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true)) WriteProcessed(w, m);
-        return ms.GetBuffer().AsMemory(0, checked((int)ms.Length));
+        ArgumentNullException.ThrowIfNull(m);
+        return [.. EncodeReport(m, m.Pdf.Length), .. m.Pdf];
     }
 
-    private static void WriteProcessed(BinaryWriter w, ProcessedDocument m)
+    /// <summary>Lo que va antes del PDF. El PDF se envía a continuación sin copiarlo: con uno de cientos de MB, una copia más no cabe en el motor.</summary>
+    public static byte[] EncodeReport(ProcessedDocument m, int pdfLength) => Write(w =>
     {
         var notes = m.Notes.Take(MaxNotes).ToArray();
         w.Write(notes.Length);
@@ -1907,9 +1904,8 @@ public static partial class MessageCodec
             WriteString(w, Truncate(notes[i], MaxNoteChars));
         }
         w.Write((byte)m.Verification);
-        w.Write(m.Pdf.Length);
-        w.Write(m.Pdf);
-    }
+        w.Write(pdfLength);
+    });
 
     public static ProcessedDocument DecodeProcessedDocument(byte[] payload) => Read(payload, r =>
     {
@@ -2205,11 +2201,17 @@ public static partial class MessageCodec
     public static byte[] Encode(CompressResult m)
     {
         ArgumentNullException.ThrowIfNull(m);
-        var payload = new byte[CompressHeaderSize + m.Pdf.Length];
+        return [.. EncodeReport(m), .. m.Pdf];
+    }
+
+    /// <summary>Lo que va antes del PDF, que se envía a continuación sin copiarlo.</summary>
+    public static byte[] EncodeReport(CompressResult m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        var payload = new byte[CompressHeaderSize];
         BinaryPrimitives.WriteInt32LittleEndian(payload, m.ImagesRecompressed);
         BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(4), m.PagesReverted);
         BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(8), m.Page);
-        m.Pdf.CopyTo(payload, CompressHeaderSize);
         return payload;
     }
 
