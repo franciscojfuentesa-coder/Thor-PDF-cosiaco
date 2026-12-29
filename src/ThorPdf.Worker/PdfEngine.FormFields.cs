@@ -260,6 +260,7 @@ internal sealed partial class PdfEngine
         RequireAnnotationsAllowed();
         if (IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Quite primero la protección del documento para crear campos.");
         foreach (var f in request.Fields) RequirePage(f.Page);
+        RequireRoom();
 
         // Rectángulos en puntos PDF de cada página (las coordenadas relativas son de la página tal como se ve).
         var rects = new (double L, double B, double R, double T)[request.Fields.Length];

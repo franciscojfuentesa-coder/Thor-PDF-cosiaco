@@ -57,6 +57,7 @@ internal sealed partial class PdfEngine
         RequireDocument();
         RequireModifyAllowed(); // las páginas quedan iguales y en su orden, pero las imágenes no
         CancelCompression();
+        RequireRoom();
         PrepareProtection();
         PurgeAnnotations();
         OwnObjects();

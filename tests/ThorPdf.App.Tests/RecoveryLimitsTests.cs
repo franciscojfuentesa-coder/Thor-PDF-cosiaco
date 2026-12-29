@@ -399,6 +399,69 @@ public sealed class RecoveryLimitsTests : IDisposable
         Assert.Equal(0, doc.Changes.Bytes);
     });
 
+    /// <summary>
+    /// Un PDF de 500 MB, casi el máximo que THOR abre, y todas las operaciones que lo reescriben, una tras otra y sin cerrarlo. Cada una termina o avisa que no cabe; el motor
+    /// nunca se cierra solo y lo que no se guardó sigue ahí.
+    /// </summary>
+    [Fact]
+    public void HalfAGigabyte_ManyOperationsInARow() => WithWindow(w =>
+    {
+        const string Note = "Nota ficticia sin guardar";
+        string path = Path.Combine(_dir, "Enorme.pdf");
+        LargeProtectionTests.WriteLarge(path, 500);
+        long size = new FileInfo(path).Length;
+        var doc = Open(w, path);
+        WpfThread.Wait(doc.AddNoteAsync(doc.Pages[0], 0.5, 0.5, Note, 0xFFE600));
+        var refused = new List<string>();
+
+        Step("revisar", async e => { await e.InspectHiddenAsync(default); return size; });
+        Step("ocultar", async e => (await e.RedactAsync(new RedactRequest([new RedactArea(0, 0.1f, 0.1f, 0.4f, 0.2f)]), default)).Pdf.LongLength);
+        Step("limpiar", async e => (await e.SanitizeAsync(new SanitizeRequest(RemoveComments: true, KeepOutline: true), default)).Pdf.LongLength);
+        Step("proteger", async e => (await e.ProtectAsync(new ProtectRequest("ficticia", "", true, false, false, false, false, false), default)).LongLength);
+        byte[]? withField = null;
+        Step("crear un campo", async e =>
+        {
+            withField = await e.AddFormFieldsAsync(new AddFormFieldsRequest([new FormFieldProposal(FormFieldKind.Text, 0.5f, 0.9f, 0.3f, 0.03f, "campo", Page: 0)]), default);
+            return withField.LongLength;
+        });
+        if (withField is not null)
+        {
+            WpfThread.Wait(doc.ReplaceContentAsync(withField));
+            withField = null;
+            WpfThread.Pump();
+            Check("abrir lo creado");
+        }
+        Step("ocultar otra vez", async e => (await e.RedactAsync(new RedactRequest([new RedactArea(1, 0.1f, 0.1f, 0.4f, 0.2f)]), default)).Pdf.LongLength);
+        Step("limpiar otra vez", async e => (await e.SanitizeAsync(new SanitizeRequest(RemoveComments: true, KeepOutline: true), default)).Pdf.LongLength);
+        Save(doc, Path.Combine(_dir, "Enorme guardado.pdf"));
+        Check("guardar");
+        Report(refused.Count == 0 ? "500 MB: todas las operaciones terminaron." : "500 MB: avisaron que no caben, sin empezar: " + string.Join(", ", refused));
+        Assert.Empty(refused);
+
+        void Step(string name, Func<RenderClient, Task<long>> job)
+        {
+            int engine = doc.EngineProcessId!.Value;
+            try
+            {
+                long made = Result(w.WithRoomAsync(doc, e => LargeProtectionTests.StageAsync($"500 MB seguidos: {name}", e, () => job(e))));
+                Assert.InRange(made, size * 9 / 10, size * 11 / 10);
+            }
+            catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.OutOfMemory)
+            {
+                refused.Add(name);
+            }
+            if (doc.EngineProcessId != engine) Report($"500 MB seguidos: {name} necesitó un motor nuevo.");
+            Check(name);
+        }
+
+        void Check(string after)
+        {
+            WpfThread.Pump();
+            Assert.False(doc.EngineStopped, $"El motor se cerró al {after}.");
+            Assert.Contains(Result(doc.Client!.ListAnnotationsAsync(CancellationToken.None)).Items, i => i.ToString().Contains(Note, StringComparison.Ordinal));
+        }
+    });
+
     /// <summary>La diferencia con el archivo arma exactamente el mismo documento, o no se arma ninguno.</summary>
     [Fact]
     public async Task Delta_RestoresExactlyTheSameBytes()

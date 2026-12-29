@@ -758,51 +758,101 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         try
         {
             if (_client is { IsFaulted: false }) return new Recovery(0, 0);
-            var steps = Changes.Steps;
-            int usable = steps.Length;
-            while (true)
-            {
-                RenderClient? client = null;
-                try
-                {
-                    client = await RenderClient.StartAsync(probeDirectory: null, _lifetime.Token);
-                    if (await OpenAgainAsync(client, password) is not { } info) return null;
-                    if (info.PageCount != Pages.Count) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
-                    var sizes = info.Pages.ToArray();
-                    int applied = 0;
-                    try
-                    {
-                        for (; applied < usable; applied++)
-                        {
-                            if (await client.ReplayAsync(steps[applied], _lifetime.Token) is { } turned) sizes[turned.Page] = turned.Size;
-                        }
-                    }
-                    catch (EngineErrorException)
-                    {
-                        // El motor rechazó este cambio y sigue bien: queda lo anterior.
-                    }
-                    catch (EngineFaultedException) when (applied < usable)
-                    {
-                        // Justo este cambio lo detiene: otro motor, solo con los anteriores.
-                        usable = applied;
-                        continue;
-                    }
-                    _lifetime.Token.ThrowIfCancellationRequested();
-                    Adopt(client, sizes, new Recovery(applied, steps.Length));
-                    var adopted = client;
-                    client = null;
-                    await RepeatFieldsAsync(adopted);
-                    return new Recovery(applied, steps.Length);
-                }
-                finally
-                {
-                    if (client is not null) await client.DisposeAsync();
-                }
-            }
+            return await RepeatInNewEngineAsync(password);
         }
         finally
         {
             _transition.Release();
+        }
+    }
+
+    /// <summary>Se puede pasar a otro motor sin perder nada: los cambios están completos y no hay que pedir una contraseña.</summary>
+    private bool CanMoveToNewEngine => IsLoaded && _client is { IsFaulted: false } && !IsEncrypted && !Changes.IsIncomplete && !IsTranslating && _searching == 0;
+
+    /// <summary>
+    /// Con documentos enormes, lo que el motor va juntando de una operación a otra deja sin lugar a la siguiente. Un motor nuevo abre el mismo archivo y repite los cambios; el de antes
+    /// se cierra recién cuando el nuevo tiene todo. Si algo no resulta, sigue el de antes.
+    /// </summary>
+    /// <returns>Si el documento quedó en un motor nuevo.</returns>
+    internal async Task<bool> MoveToNewEngineAsync()
+    {
+        try
+        {
+            await _transition.WaitAsync(_lifetime.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        try
+        {
+            await _renderGate.WaitAsync(() => int.MaxValue, _lifetime.Token); // ninguna página a medio dibujar
+            try
+            {
+                if (!CanMoveToNewEngine || _client is not { } old) return false;
+                if (await RepeatInNewEngineAsync(_ => null, whole: true) is null) return false;
+                await old.DisposeAsync();
+                return true;
+            }
+            finally
+            {
+                _renderGate.Release();
+            }
+        }
+        catch (Exception ex) when (IsRecoverable(ex))
+        {
+            return false;
+        }
+        finally
+        {
+            _transition.Release();
+        }
+    }
+
+    /// <param name="whole">Solo sirve con todos los cambios repetidos: si falta uno, queda el motor de antes.</param>
+    private async Task<Recovery?> RepeatInNewEngineAsync(Func<bool, string?> password, bool whole = false)
+    {
+        var steps = Changes.Steps;
+        int usable = steps.Length;
+        while (true)
+        {
+            RenderClient? client = null;
+            try
+            {
+                client = await RenderClient.StartAsync(probeDirectory: null, _lifetime.Token);
+                if (await OpenAgainAsync(client, password) is not { } info) return null;
+                if (info.PageCount != Pages.Count) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
+                var sizes = info.Pages.ToArray();
+                int applied = 0;
+                try
+                {
+                    for (; applied < usable; applied++)
+                    {
+                        if (await client.ReplayAsync(steps[applied], _lifetime.Token) is { } turned) sizes[turned.Page] = turned.Size;
+                    }
+                }
+                catch (EngineErrorException)
+                {
+                    // El motor rechazó este cambio y sigue bien: queda lo anterior.
+                }
+                catch (EngineFaultedException) when (applied < usable)
+                {
+                    // Justo este cambio lo detiene: otro motor, solo con los anteriores.
+                    usable = applied;
+                    continue;
+                }
+                _lifetime.Token.ThrowIfCancellationRequested();
+                if (whole && (applied < steps.Length || Changes.Steps.Length != steps.Length)) return null; // incompleto, o alguien cambió algo mientras tanto
+                Adopt(client, sizes, new Recovery(applied, steps.Length));
+                var adopted = client;
+                client = null;
+                await RepeatFieldsAsync(adopted);
+                return new Recovery(applied, steps.Length);
+            }
+            finally
+            {
+                if (client is not null) await client.DisposeAsync();
+            }
         }
     }
 
@@ -940,6 +990,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         RebuildRows();
     }
 
+    /// <summary>Desde qué tamaño una versión procesada se abre en un motor nuevo. Solo las pruebas lo cambian.</summary>
+    internal static long NewEngineFrom { get; set; } = 64L << 20;
+
     /// <summary>
     /// Reemplaza el contenido del documento abierto por una versión procesada (por ejemplo, con el texto del OCR),
     /// en el mismo motor y la misma pestaña. Queda como cambio pendiente: se guarda con Guardar, sin crear copias.
@@ -950,7 +1003,35 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         // Para recuperarlo si el motor cae basta con la diferencia con el archivo. Antes de abrirlo: después ya puede haber cambios.
         var file = _sourceFile is { SafeFileHandle.IsClosed: false } source ? source.SafeFileHandle : null;
         var delta = file is null || pdf.Length < 1 << 20 ? null : await Task.Run(() => FileDelta.Create(pdf, file));
-        var info = await client.OpenAsync(pdf, null, _lifetime.Token);
+        DocumentInfo info;
+        if (pdf.LongLength < NewEngineFrom)
+        {
+            info = await client.OpenAsync(pdf, null, _lifetime.Token);
+        }
+        else
+        {
+            // Uno enorme, además de lo que el motor ya tenía, no cabría: lo abre otro. Si no puede, sigue el de antes con el documento como estaba.
+            var next = await RenderClient.StartAsync(probeDirectory: null, _lifetime.Token);
+            try
+            {
+                info = await next.OpenAsync(pdf, null, _lifetime.Token);
+                await _renderGate.WaitAsync(() => int.MaxValue, _lifetime.Token); // ninguna página a medio dibujar
+            }
+            catch
+            {
+                await next.DisposeAsync();
+                throw;
+            }
+            try
+            {
+                AttachClient(next);
+                await client.DisposeAsync();
+            }
+            finally
+            {
+                _renderGate.Release();
+            }
+        }
         Changes.Rebase(pdf, delta);
         _contentIsSource = false; // el motor ya no tiene el archivo de disco, sino esta versión
         ReloadFrom(info);

@@ -1044,8 +1044,14 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Escape && (CancelTabDrag() || CancelDragWithEsc()))
+        if (e.Key == Key.Escape && _escSpent)
         {
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && CancelWithEsc())
+        {
+            _escSpent = _escWatch?.IsEnabled == true; // si sigue apretada, Windows la repite
             e.Handled = true;
             return;
         }
@@ -1308,7 +1314,7 @@ public partial class MainWindow : Window
         var window = new OcrWindow(doc.Title, doc.PageCount, Math.Clamp(doc.CurrentPage, 1, doc.PageCount),
             async () =>
             {
-                if (!doc.IsEncrypted) return await client.SaveWithChangesAsync(CancellationToken.None);
+                if (!doc.IsEncrypted) return await WithRoomAsync(doc, engine => engine.SaveWithChangesAsync(CancellationToken.None));
                 // Documento protegido: se trabaja sobre una copia sin cifrar (con la contraseña de permisos si hace falta).
                 try
                 {
@@ -1944,7 +1950,7 @@ public partial class MainWindow : Window
         if (!ConfirmExternalApp("Microsoft Word")) return;
         try
         {
-            byte[] pdf = await client.SaveWithChangesAsync(CancellationToken.None);
+            byte[] pdf = await WithRoomAsync(doc, engine => engine.SaveWithChangesAsync(CancellationToken.None));
             using var temp = TempFiles.Pdf();
             await temp.WriteAsync(pdf);
             if (!await RunOfficeJobAsync((tell, ct) => OfficeConverter.PdfToWordAsync(temp.Path, target, tell, ct), L.T("Guardar como Word"), L.T("Convirtiendo con Microsoft Word…"), target, openResult: false,
@@ -2081,10 +2087,10 @@ public partial class MainWindow : Window
         {
             byte[] pdf = await WorkAsync(L.T("Crear documento"), L.F($"generando {picks.Length} páginas en el motor aislado…"), async (show, ct) =>
             {
-                byte[] made = await client.BuildDocumentAsync(new BuildDocumentRequest(picks, keepSources), CancellationToken.None);
+                byte[] made = await WithRoomAsync(doc, engine => engine.BuildDocumentAsync(new BuildDocumentRequest(picks, keepSources), CancellationToken.None));
                 ct.ThrowIfCancellationRequested();
                 show.Finish(L.T("comprobando y guardando…"));
-                await WriteAtomicAsync(target, made, client, doc);
+                await WriteAtomicAsync(target, made, doc.Client, doc);
                 return made;
             }, owner: owner);
             ShowDone(L.F($"{doneMessage}: {target} ({picks.Length} páginas, {pdf.Length / 1024.0:N0} KB)."));
@@ -2820,7 +2826,7 @@ public partial class MainWindow : Window
             return;
         }
         if (AskTarget(doc, L.T(" - oculto"), L.T("Guardar la copia con la información oculta como")) is not { } target) return;
-        await RunFileJobAsync(() => client.RedactAsync(request, CancellationToken.None), target, L.T("Información ocultada"), doc, unlockOwner: true);
+        await RunFileJobAsync(() => WithRoomAsync(doc, engine => engine.RedactAsync(request, CancellationToken.None)), target, L.T("Información ocultada"), doc, unlockOwner: true);
         if (File.Exists(target)) doc.ClearRedactions();
     }
 
@@ -3271,14 +3277,14 @@ public partial class MainWindow : Window
         _organizing = true;
         try
         {
-            var report = await WorkAsync(L.T("Limpiar"), L.T("buscando datos ocultos…"), (_, _) => client.InspectHiddenAsync(CancellationToken.None), canCancel: false);
+            var report = await WorkAsync(L.T("Limpiar"), L.T("buscando datos ocultos…"), (_, _) => WithRoomAsync(doc, engine => engine.InspectHiddenAsync(CancellationToken.None)), canCancel: false);
             StatusText.Text = L.T("Listo.");
             if (SanitizeDialog.Ask(this, doc.Title, report, doc.CanAnnotate, doc.CanFillForms) is not { } options) return;
             if (AskTarget(doc, L.T(" - limpio"), L.T("Guardar el documento limpio como")) is not { } target) return;
             var result = await WorkAsync(L.T("Limpiar"), L.T("limpiando y verificando el resultado…"), async (_, _) =>
             {
-                var made = await client.SanitizeAsync(options, CancellationToken.None);
-                await WriteAtomicAsync(target, made.Pdf, client, doc);
+                var made = await WithRoomAsync(doc, engine => engine.SanitizeAsync(options, CancellationToken.None));
+                await WriteAtomicAsync(target, made.Pdf, doc.Client, doc);
                 return made;
             }, canCancel: false);
             bool verified = result.Verification == Verification.Complete;
@@ -3312,7 +3318,7 @@ public partial class MainWindow : Window
         }
         if (ProtectDialog.Ask(this, doc.Title) is not { } request) return;
         if (AskTarget(doc, L.T(" - protegido"), L.T("Guardar el PDF protegido como")) is not { } target) return;
-        await RunFileJobAsync(() => client.ProtectAsync(request, CancellationToken.None), target, L.T("PDF protegido guardado"), doc, unlockOwner: true);
+        await RunFileJobAsync(() => WithRoomAsync(doc, engine => engine.ProtectAsync(request, CancellationToken.None)), target, L.T("PDF protegido guardado"), doc, unlockOwner: true);
     }
 
     private async void Unprotect_Click(object sender, RoutedEventArgs e)
@@ -3327,7 +3333,7 @@ public partial class MainWindow : Window
                 L.T("Se guardará una copia sin contraseña ni restricciones; el original seguirá protegido.\n\n¿Continuar?"),
                 L.T("Quitar contraseña"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) != MessageBoxResult.Yes) return;
         if (AskTarget(doc, L.T(" - sin contraseña"), L.T("Guardar la copia sin contraseña como")) is not { } target) return;
-        await RunFileJobAsync(() => client.RemoveProtectionAsync(CancellationToken.None), target, L.T("Copia sin contraseña guardada"), doc, unlockOwner: true);
+        await RunFileJobAsync(() => WithRoomAsync(doc, engine => engine.RemoveProtectionAsync(CancellationToken.None)), target, L.T("Copia sin contraseña guardada"), doc, unlockOwner: true);
     }
 
     /// <summary>Ni «limpio» ni «ocultado»: la copia se guardó, pero no se pudo confirmar que no quede nada.</summary>

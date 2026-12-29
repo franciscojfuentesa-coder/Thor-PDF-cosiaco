@@ -93,7 +93,22 @@ public sealed partial class DocumentViewModel
             return false;
         }
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
-        await client.SaveToAsync(request, target, _lifetime.Token);
+        long start = target.CanSeek ? target.Position : 0;
+        try
+        {
+            await client.SaveToAsync(request, target, _lifetime.Token);
+        }
+        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.OutOfMemory)
+        {
+            // Guardar es lo que no puede faltar: otra vez, en un motor nuevo y con los mismos cambios.
+            if (!await MoveToNewEngineAsync() || _client is not { } fresh) throw;
+            if (target.CanSeek)
+            {
+                target.Position = start;
+                target.SetLength(start);
+            }
+            await fresh.SaveToAsync(request, target, _lifetime.Token);
+        }
         return true;
     }
 

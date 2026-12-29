@@ -58,6 +58,9 @@ public sealed class TextBoxGestureTests : ConversionWindow
 
     [Theory]
     [InlineData("Esc")]
+    [InlineData("Esc desde la búsqueda")]
+    [InlineData("Esc desde el número de página")]
+    [InlineData("Esc sin teclado")]
     [InlineData("ratón perdido")]
     [InlineData("Ctrl+Z")]
     [InlineData("rueda con Ctrl")]
@@ -114,6 +117,9 @@ public sealed class TextBoxGestureTests : ConversionWindow
 
     [Theory]
     [InlineData("Rectangle", "Esc")]
+    [InlineData("Rectangle", "Esc desde la búsqueda")]
+    [InlineData("Rectangle", "Esc desde el número de página")]
+    [InlineData("Rectangle", "Esc sin teclado")]
     [InlineData("Rectangle", "ratón perdido")]
     [InlineData("Rectangle", "zoom")]
     [InlineData("Rectangle", "herramienta")]
@@ -141,6 +147,9 @@ public sealed class TextBoxGestureTests : ConversionWindow
 
     [Theory]
     [InlineData("Esc")]
+    [InlineData("Esc desde la búsqueda")]
+    [InlineData("Esc desde el número de página")]
+    [InlineData("Esc sin teclado")]
     [InlineData("ratón perdido")]
     [InlineData("zoom")]
     [InlineData("herramienta")]
@@ -173,11 +182,23 @@ public sealed class TextBoxGestureTests : ConversionWindow
         Assert.Equal((info.X, info.Y), page.Ui(() => (page.Doc.Pages[0].TextBlocks[0].Info.X, page.Doc.Pages[0].TextBlocks[0].Info.Y)));
     }
 
+    private static void EscFrom(LivePage page, Action focus, string? where)
+    {
+        page.Ui(focus);
+        page.WaitFor(() => (Keyboard.FocusedElement as FrameworkElement)?.Name == where, "El teclado no quedó donde se quería.");
+        RealInput.Press(RealInput.Escape);
+        Thread.Sleep(150); // el segundo camino mira cada 30 ms
+    }
+
     private static void Interrupt(LivePage page, string how)
     {
         switch (how)
         {
             case "Esc": RealInput.Press(RealInput.Escape); break;
+            // El teclado puede estar en cualquier parte mientras la mano arrastra, y hasta en ninguna: entonces WPF no entrega la tecla a nadie.
+            case "Esc desde la búsqueda": EscFrom(page, () => ApplicationCommands.Find.Execute(null, page.Window), "SearchBox"); break;
+            case "Esc desde el número de página": EscFrom(page, () => ((TextBox)page.Window.FindName("PageBox")).Focus(), "PageBox"); break;
+            case "Esc sin teclado": EscFrom(page, Keyboard.ClearFocus, null); break;
             case "ratón perdido": page.Ui(() => { Mouse.Capture(null); }); break; // como al aparecer otra ventana
             case "Ctrl+Z": RealInput.WithControl(RealInput.Z); break;
             case "rueda con Ctrl": RealInput.Wheel(up: true, control: true); break;

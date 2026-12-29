@@ -32,6 +32,7 @@ internal sealed partial class PdfEngine
         RequireFullPermissions();
         if (!QpdfNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró qpdf junto al motor.");
         foreach (var a in request.Areas) RequirePage(a.PageIndex);
+        RequireRoom();
         // El texto que había bajo las zonas, para comprobar después que no quede en ninguna otra parte del archivo.
         var phrases = TextUnderAreas(request.Areas, out bool allText);
 

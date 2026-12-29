@@ -957,10 +957,11 @@ internal sealed partial class PdfEngine : IDisposable
             RequireDocument();
             RequireAssemblyAllowed();
             if (request.Pages.Any(p => !p.IsBlank && p.Shape is { } s && (s.Crops || s.Resizes))) RequireModifyAllowed(); // recortar o agrandar cambia la página
+            RequirePicks(request.Pages);
+            RequireRoom((double)request.Pages.Count(p => !p.IsBlank && p.Source == 0) / FPDF_GetPageCount(_document));
             PrepareProtection();
             PurgeAnnotations();
             OwnObjects();
-            RequirePicks(request.Pages);
 
             IntPtr dest = FPDF_CreateNewDocument();
             if (dest == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear el documento nuevo.");

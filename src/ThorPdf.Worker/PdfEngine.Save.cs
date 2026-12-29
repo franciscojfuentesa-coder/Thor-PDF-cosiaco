@@ -58,6 +58,7 @@ internal sealed partial class PdfEngine
             throw new EngineException(WorkerErrorCode.SignatureAtRisk,
                 "El autor certificó este documento y no permite cambiarlo así: si se guarda, los lectores mostrarán la firma como no válida.");
         }
+        RequireRoom(0.85); // menos de lo que se reserva de todos modos: nunca se niega un guardado que habría cabido
         PurgeAnnotations();
         OwnObjects();
         if (request.QuarterTurns == 0) return SaveCurrent(signed, request.AllowSignatureLoss);

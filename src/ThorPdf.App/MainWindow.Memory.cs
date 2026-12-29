@@ -34,6 +34,7 @@ public partial class MainWindow
         // Un temporizador en marcha y un aviso compartido conservan viva la ventana cerrada, que seguía revisando la memoria y recogiéndola después de cada trabajo grande.
         Closed += (_, _) =>
         {
+            StopWatchingEsc();
             AfterLargeWork -= recover;
             _memoryTimer.Stop();
             _collectTimer.Stop();

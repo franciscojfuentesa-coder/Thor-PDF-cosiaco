@@ -24,6 +24,7 @@ internal sealed partial class PdfEngine
     public HiddenDataReport InspectHidden()
     {
         RequireDocument();
+        RequireRoom();
         PurgeAnnotations();
         var fields = new List<string>();
         foreach (var (tag, label) in InfoTags)
@@ -110,6 +111,7 @@ internal sealed partial class PdfEngine
         // Fijar el formulario y convertir en imagen las páginas con capas también tocan los comentarios.
         if ((request.RemoveComments || request.RasterizeLayerPages || request.Form == FormCleanup.Flatten) && !_ownerUnlocked) RequireAnnotationsAllowed();
         if (request.Form != FormCleanup.Keep && !_ownerUnlocked) RequireFormsAllowed();
+        RequireRoom();
         PrepareProtection();
         PurgeAnnotations();
         if (!QpdfNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró qpdf junto al motor.");

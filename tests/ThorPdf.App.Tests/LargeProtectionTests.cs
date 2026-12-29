@@ -130,7 +130,7 @@ public sealed class LargeProtectionTests : IDisposable
     }
 
     /// <summary>Una operación, con el momento en que empieza, cómo termina y la memoria del motor antes, durante y después. También si falla: entonces es cuando más hace falta.</summary>
-    private static async Task<T> StageAsync<T>(string name, RenderClient engine, Func<Task<T>> job)
+    internal static async Task<T> StageAsync<T>(string name, RenderClient engine, Func<Task<T>> job)
     {
         int id = engine.ProcessId;
         double before = LargeConversionTests.Peak.Committed(id)?.Now ?? 0;
@@ -157,9 +157,10 @@ public sealed class LargeProtectionTests : IDisposable
     }
 
     /// <summary>Páginas con una imagen de ruido, que no se puede comprimir, escritas de a una para no armar el archivo en memoria.</summary>
-    private static void WriteLarge(string path)
+    internal static void WriteLarge(string path, int megabytes = Megabytes)
     {
-        const int Width = 1024, Height = Megabytes * 1024 / Pages / 3;
+        const int Width = 1024;
+        int Height = megabytes * 1024 / Pages / 3;
         var noise = new byte[Width * Height * 3];
         var random = new Random(20261229);
         var offsets = new List<long>();

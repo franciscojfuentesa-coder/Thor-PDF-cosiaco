@@ -90,6 +90,7 @@ internal sealed partial class PdfEngine
     public NativeBuffer RemoveProtectionNative()
     {
         RequireDocument();
+        RequireRoom();
         if (!IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Este documento no está protegido.");
         RequireFullPermissions();
         return SaveDecrypted();
@@ -101,6 +102,7 @@ internal sealed partial class PdfEngine
     public NativeBuffer ProtectNative(ProtectRequest request)
     {
         RequireDocument();
+        RequireRoom();
         RequireFullPermissions();
         if (!QpdfNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró qpdf junto al motor.");
 

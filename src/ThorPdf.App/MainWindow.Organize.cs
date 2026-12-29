@@ -48,29 +48,30 @@ public partial class MainWindow
     {
         if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         CreateOrganizer(doc, client).ShowDialog();
-        await ForgetSourcesAsync(client);
+        await ForgetSourcesAsync(doc.Client ?? client);
     }
 
     internal OrganizerWindow CreateOrganizer(DocumentViewModel doc, RenderClient client)
     {
         _sources.Clear();
         _pasted.Clear();
+        RenderClient Engine() => doc.Client ?? client; // guardar un documento enorme puede haberle dado otro
         return new OrganizerWindow(doc, new OrganizerActions(
             Save: (owner, picks) => BuildAndSaveAsync(doc, picks, L.T(" - organizado"), L.T("Documento organizado"), owner, keepSources: true),
-            FromFile: owner => InsertingAsync(owner, () => ChooseFileAsync(client, owner)),
-            FromTab: owner => InsertingAsync(owner, () => FromTabAsync(doc, client, owner)),
+            FromFile: owner => InsertingAsync(owner, () => ChooseFileAsync(Engine(), owner)),
+            FromTab: owner => InsertingAsync(owner, () => FromTabAsync(doc, Engine(), owner)),
             Copy: async (owner, picks) =>
             {
                 bool done = false;
                 await InsertingAsync(owner, async () =>
                 {
-                    CopiedPages.Current = await CopyPagesAsync(client, picks, doc, owner) ?? CopiedPages.Current;
+                    CopiedPages.Current = await CopyPagesAsync(Engine(), picks, doc, owner) ?? CopiedPages.Current;
                     done = CopiedPages.Current?.Count == picks.Length;
                     return null;
                 });
                 return done;
             },
-            Paste: owner => InsertingAsync(owner, async () => CopiedPages.Current is { } copied ? (await LoadCopiedAsync(client, copied), copied.Name) : null),
+            Paste: owner => InsertingAsync(owner, async () => CopiedPages.Current is { } copied ? (await LoadCopiedAsync(Engine(), copied), copied.Name) : null),
             Copied: () => CopiedPages.Current is { } c ? L.F($"Copiadas de «{c.Name}» ({c.Count} páginas)") : null)
             {
                 MayShape = owner =>
@@ -164,7 +165,7 @@ public partial class MainWindow
             var used = picks.Where(p => p.Source > 0).Select(p => _sources.FirstOrDefault(s => s.SourceId == p.Source)).OfType<SourceInfo>().Distinct().ToList();
             bool own = picks.Any(p => p.Source == 0);
             var losses = await client.InspectLossesAsync(picks, CancellationToken.None);
-            byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks, KeepSources: true), CancellationToken.None);
+            byte[] pdf = await WithRoomAsync(doc, engine => engine.BuildDocumentAsync(new BuildDocumentRequest(picks, KeepSources: true), CancellationToken.None));
             if (pdf.Length > CopiedPages.MaxBytes)
             {
                 Array.Clear(pdf);
@@ -245,13 +246,13 @@ public partial class MainWindow
             cancel.ThrowIfCancellationRequested();
             // Lo terminado son las páginas que ya están en un archivo: también vale cuando no se sabe cuántos archivos serán.
             show.Say(L.F($"archivo {written.Count + 1}, desde la página {part.From + 1} de {doc.PageCount}"), written.Sum(w => w.Part.Count), doc.PageCount);
-            return client.BuildDocumentAsync(new BuildDocumentRequest([.. Enumerable.Range(part.From, part.Count).Select(i => new PagePick(0, i, 0))]), CancellationToken.None);
+            return WithRoomAsync(doc, engine => engine.BuildDocumentAsync(new BuildDocumentRequest([.. Enumerable.Range(part.From, part.Count).Select(i => new PagePick(0, i, 0))]), CancellationToken.None));
         }
         async Task Write(SplitPart part, byte[] pdf, bool tooBig, CancellationToken cancel)
         {
             cancel.ThrowIfCancellationRequested();
             string target = Target(written.Count, part.Title);
-            await WriteAtomicAsync(target, pdf, client, doc);
+            await WriteAtomicAsync(target, pdf, doc.Client, doc);
             written.Add((Path.GetFileName(target), pdf.Length, part, tooBig));
         }
         try

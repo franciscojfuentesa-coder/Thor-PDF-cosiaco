@@ -24,6 +24,7 @@ public partial class MainWindow
     private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         _focusFromMouse = true;
+        if (e.ChangedButton == MouseButton.Left) WatchEsc();
         StopGlide(); // un clic detiene el desplazamiento: si no, la página seguiría moviéndose bajo el mouse
         if (HandleSideButton(e.ChangedButton)) e.Handled = true;
     }

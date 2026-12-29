@@ -27,23 +27,23 @@ public partial class MainWindow
 
     internal async Task CompressAsync()
     {
-        if (OrganizableDocument(modify: true) is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
+        if (OrganizableDocument(modify: true) is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is null) return;
         if (!await AcceptPlainResultAsync(doc, this, AllPages(doc))) return;
         CompressChoice? choice = null;
         do
         {
-            choice = AskCompress is { } ask ? ask(doc) : CompressDialog.Ask(this, doc.Title, doc.FileSize, r => client.EstimateCompressionAsync(r, CancellationToken.None), choice);
+            choice = AskCompress is { } ask ? ask(doc) : CompressDialog.Ask(this, doc.Title, doc.FileSize, r => doc.Client!.EstimateCompressionAsync(r, CancellationToken.None), choice);
         }
-        while (choice is not null && await CompressOnceAsync(doc, client, choice));
+        while (choice is not null && await CompressOnceAsync(doc, choice));
     }
 
     /// <returns>True si la persona prefirió volver a elegir los valores.</returns>
-    private async Task<bool> CompressOnceAsync(DocumentViewModel doc, RenderClient client, CompressChoice choice)
+    private async Task<bool> CompressOnceAsync(DocumentViewModel doc, CompressChoice choice)
     {
         _organizing = true;
         try
         {
-            var result = await WorkAsync(L.T("Comprimir PDF"), L.T("preparando…"), (show, ct) => client.CompressAsync(choice.Wanted, ct, p =>
+            var result = await WorkAsync(L.T("Comprimir PDF"), L.T("preparando…"), (show, ct) => WithRoomAsync(doc, engine => engine.CompressAsync(choice.Wanted, ct, p =>
             {
                 switch (p.Phase)
                 {
@@ -57,7 +57,8 @@ public partial class MainWindow
                         show.Say(L.F($"comparando el aspecto de la página {p.Done} de {p.Total}"), p.Done, p.Total, last: false);
                         break;
                 }
-            }), inMemory: true);
+            })), inMemory: true);
+            var client = doc.Client!; // pudo cambiar: es el que hizo la copia
 
             long before = doc.FileSize, after = result.Pdf.Length;
             string sizes = $"{FormatSize(before)} → {FormatSize(after)}";
