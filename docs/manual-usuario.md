@@ -263,6 +263,9 @@ Ctrl+P abre la elección de páginas, con una vista previa de lo que saldrá. De
 
 - **Páginas:** todas, la actual, las que escriba (`8,11` · `1-5` · `1-5,8,11`) o solo las que tienen comentarios. De esas, puede dejar solo las pares o las impares.
 - **Comentarios:** con ellos o sin ellos. No depende de «Ocultar comentarios», que es solo para la pantalla.
+- **Tamaño:** ajustar a la hoja (lo de siempre), tamaño real o un porcentaje. A tamaño real, 100 mm del documento miden 100 mm en el papel: sirve para planos, etiquetas y formularios. Si una
+  página no cabe, THOR avisa que saldrá cortada. Las impresoras no imprimen hasta el borde del papel.
+- **Páginas por hoja:** 1, 2, 4, 6 o 9, ajustadas y en orden. En la ventana de Windows deje sus opciones de escala y de varias páginas como vienen, para no aplicarlas dos veces.
 - **Resumen:** agrega al final hojas con el texto de los comentarios, sus respuestas y su estado.
 
 Si el autor de un PDF protegido no permite imprimir, THOR no lo imprime. Con la contraseña de permisos se puede.

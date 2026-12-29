@@ -2632,5 +2632,15 @@
  "Suelte para abrirla en otra ventana. Esc la deja donde estaba.": "Release to open it in another window. Esc leaves it where it was.",
  "Es la única pestaña de esta ventana.": "It’s the only tab in this window.",
  "Mover a una ventana _nueva": "Move to a _new window",
- "Mover _a la ventana de": "Move to the window _with"
+ "Mover _a la ventana de": "Move to the window _with",
+ "Ajustar a la hoja": "Fit to the sheet",
+ "Otro porcentaje": "Other percentage",
+ "Porcentaje del tamaño real": "Percentage of the actual size",
+ "Páginas por hoja:": "Pages per sheet:",
+ "Escriba un porcentaje entre 10 y 400.": "Type a percentage between 10 and 400.",
+ "Con varias por hoja, cada página se ajusta a su parte.": "With several per sheet, each page is fitted to its part.",
+ "Hojas: {0}.": "Sheets: {0}.",
+ "Más grandes que el papel: {0}. Saldrán cortadas, salvo que elija un papel mayor en el paso siguiente.": "Larger than the paper: {0}. They will be cut off unless you choose larger paper in the next step.",
+ "Hoja {0} de {1}": "Sheet {0} of {1}",
+ "En el papel que eligió no caben {0} de las páginas a ese tamaño, y saldrán cortadas.\n\n¿Imprimir de todos modos?": "{0} of the pages do not fit the paper you chose at that size, and will be cut off.\n\nPrint anyway?"
 }

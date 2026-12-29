@@ -2,6 +2,10 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.1-beta.2] — en preparación
+
+- **Imprimir a tamaño real,** con un porcentaje o varias páginas por hoja (2, 4, 6 o 9). A tamaño real, 100 mm del documento miden 100 mm en el papel. Si una página no cabe, se avisa antes.
+
 ## [1.4.1-beta.1] — en preparación
 
 - **Una pestaña en su propia ventana,** para usar dos pantallas: arrástrela fuera de la barra o use su menú del botón derecho. Pasa el mismo documento, con sus cambios sin guardar, su historial y su lugar; no se abre

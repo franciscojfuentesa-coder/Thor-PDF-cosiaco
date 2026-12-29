@@ -262,6 +262,9 @@ Ctrl+P opens the choice of pages, with a preview of what will come out. Windows 
 
 - **Pages:** all, the current one, the ones you type (`8,11` · `1-5` · `1-5,8,11`) or only those with comments. Of those, you can keep just the even or the odd ones.
 - **Comments:** with or without them. It doesn't depend on “Hide comments”, which is for the screen only.
+- **Size:** fit to the sheet (as always), actual size or a percentage. At actual size, 100 mm in the document measure 100 mm on paper: useful for plans, labels and forms. If a page does
+  not fit, THOR warns that it will be cut off. Printers cannot print right up to the edge of the paper.
+- **Pages per sheet:** 1, 2, 4, 6 or 9, fitted and in order. In the Windows dialog leave its own scaling and multiple-page options as they are, so they are not applied twice.
 - **Summary:** adds sheets at the end with the text of the comments, their replies and their state.
 
 If the author of a protected PDF doesn't allow printing, THOR won't print it. With the permissions password you can.

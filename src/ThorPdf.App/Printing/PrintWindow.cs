@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using ThorPdf.App.Engine;
 using ThorPdf.Core;
+using ThorPdf.Core.Printing;
 
 namespace ThorPdf.App.Printing;
 
@@ -11,7 +12,14 @@ namespace ThorPdf.App.Printing;
 /// <param name="Pages">Desde 0, en el orden en que salen.</param>
 /// <param name="Comments">Las páginas llevan sus comentarios dibujados. No depende de si en pantalla están ocultos.</param>
 /// <param name="Summary">Al final, hojas con el texto de los comentarios de esas páginas.</param>
-public sealed record PrintChoice(int[] Pages, bool Comments, bool Summary);
+public sealed record PrintChoice(int[] Pages, bool Comments, bool Summary)
+{
+    /// <summary>De qué tamaño salen y cuántas van en cada hoja.</summary>
+    public PrintLayout Layout { get; init; } = new();
+
+    /// <summary>Las hojas con páginas, sin contar el resumen.</summary>
+    public int PageSheets => Layout.SheetsFor(Pages.Length);
+}
 
 /// <summary>
 /// Qué páginas imprimir, con o sin comentarios, y cómo queda cada hoja. La impresora, las copias y las dos caras se eligen después, en la ventana de Windows, que no
@@ -24,6 +32,7 @@ public sealed class PrintWindow : Window
 
     private readonly Func<PrintChoice, int, Task<ImageSource>> _preview;
     private readonly Func<PrintChoice, int> _sheets;
+    private readonly Func<PrintChoice, int>? _cut;
     private readonly int _pageCount, _current;
     private readonly RadioButton _all = Page(L.T("Todas")), _this, _some = Page(L.T("Estas:")), _commented = Page(L.T("Solo las que tienen comentarios"));
     private readonly TextBox _range = new() { Width = 190 };
@@ -32,7 +41,11 @@ public sealed class PrintWindow : Window
     private readonly RadioButton _without = new() { GroupName = "comments", Content = L.T("Sin comentarios"), Margin = new Thickness(0, 8, 0, 0) };
     private readonly CheckBox _summary = new() { Content = L.T("Agregar al final un resumen con su texto"), Margin = new Thickness(0, 12, 0, 0) };
     private readonly TextBlock _error = PageDialogParts.Error(), _count = new() { Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap };
-    private readonly Image _sheet = new() { Stretch = Stretch.Uniform, Height = 440, Width = 340 };
+    private readonly ComboBox _size = new() { Width = 170 }, _perSheet = new() { Width = 80 };
+    private readonly TextBox _percent = PageDialogParts.Number("100", 3, 3);
+    private readonly StackPanel _percentRow = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly TextBlock _warning = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 356, Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
+    private readonly Image _sheet = new() { Stretch = Stretch.Uniform, Height = 400, Width = 340 };
     private readonly TextBlock _where = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 10, 0) };
     private readonly Button _previous = new() { Content = L.T("Anterior") }, _next = new() { Content = L.T("Siguiente") };
     private readonly Button _go = new() { Content = L.T("Continuar…"), IsDefault = true };
@@ -46,14 +59,16 @@ public sealed class PrintWindow : Window
     internal ImageSource? Sheet => _sheet.Source;
     internal string Where => _where.Text;
     internal string Problem => _error.Text;
+    internal string Warning => _warning.Visibility == Visibility.Visible ? _warning.Text : "";
 
     /// <param name="preview">Una hoja, dibujada por lo mismo que imprime (<see cref="PdfPaginator.PreviewAsync"/>).</param>
     /// <param name="sheets">Cuántas hojas saldrían.</param>
+    /// <param name="cut">Cuántas de esas páginas no caben en el papel a ese tamaño.</param>
     /// <param name="currentPage">Desde 0.</param>
     /// <param name="hiddenOnScreen">En pantalla los comentarios están ocultos: se aclara que aquí se decide aparte.</param>
-    public PrintWindow(Func<PrintChoice, int, Task<ImageSource>> preview, Func<PrintChoice, int> sheets, int pages, int currentPage, bool hiddenOnScreen)
+    public PrintWindow(Func<PrintChoice, int, Task<ImageSource>> preview, Func<PrintChoice, int> sheets, int pages, int currentPage, bool hiddenOnScreen, Func<PrintChoice, int>? cut = null)
     {
-        (_preview, _sheets, _pageCount, _current) = (preview, sheets, pages, currentPage);
+        (_preview, _sheets, _pageCount, _current, _cut) = (preview, sheets, pages, currentPage, cut);
         PageDialogParts.Prepare(this, L.T("Imprimir"));
         _this = Page(L.F($"La página actual ({currentPage + 1})"));
         _all.IsChecked = true;
@@ -78,6 +93,19 @@ public sealed class PrintWindow : Window
         _parity.SelectionChanged += (_, _) => Update();
         foreach (var option in new[] { _all, _this, _some, _commented, _with, _without }) option.Checked += (_, _) => Update();
         _summary.Click += (_, _) => Update();
+        foreach (string option in new[] { L.T("Ajustar a la hoja"), L.T("Tamaño real"), L.T("Otro porcentaje") }) _size.Items.Add(option);
+        foreach (int option in PrintLayout.PerSheetOptions) _perSheet.Items.Add(option);
+        (_size.SelectedIndex, _perSheet.SelectedIndex) = (0, 0);
+        AutomationProperties.SetName(_size, L.T("Tamaño"));
+        AutomationProperties.SetName(_percent, L.T("Porcentaje del tamaño real"));
+        AutomationProperties.SetLiveSetting(_warning, AutomationLiveSetting.Polite);
+        _warning.SetResourceReference(TextBlock.ForegroundProperty, "Thor.Danger");
+        ToolTipService.SetShowOnDisabled(_size, true);
+        _percentRow.Children.Add(_percent);
+        _percentRow.Children.Add(new TextBlock { Text = "%", Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        _size.SelectionChanged += (_, _) => Update();
+        _perSheet.SelectionChanged += (_, _) => Update();
+        _percent.TextChanged += (_, _) => Update();
         _previous.Click += (_, _) => Show(_at - 1);
         _next.Click += (_, _) => Show(_at + 1);
 
@@ -108,12 +136,18 @@ public sealed class PrintWindow : Window
         var frame = new Border { BorderThickness = new Thickness(1), Padding = new Thickness(8), Child = _sheet };
         frame.SetResourceReference(Border.BorderBrushProperty, "Thor.Border");
         frame.SetResourceReference(Border.BackgroundProperty, "Thor.Canvas");
+        var perSheet = PageDialogParts.Row(L.T("Páginas por hoja:"), _perSheet);
+        perSheet.Margin = new Thickness(0, 8, 0, 12);
+        var sizes = new StackPanel
+        {
+            Children = { Heading(L.T("Tamaño")), new StackPanel { Orientation = Orientation.Horizontal, Children = { _size, _percentRow } }, perSheet, _warning },
+        };
         Content = new StackPanel
         {
             Margin = new Thickness(20),
             Children =
             {
-                new StackPanel { Orientation = Orientation.Horizontal, Children = { choices, new StackPanel { Children = { frame, turn } } } },
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { choices, new StackPanel { Children = { sizes, frame, turn } } } },
                 PageDialogParts.Buttons(_go, cancel),
             },
         };
@@ -167,13 +201,29 @@ public sealed class PrintWindow : Window
             error = L.T("Con esa elección no queda ninguna página que imprimir.");
             return null;
         }
-        return new PrintChoice(pages, _without.IsChecked != true, _summary.IsChecked == true && _commentRows.Visibility == Visibility.Visible);
+        int perSheet = PrintLayout.PerSheetOptions[Math.Max(0, _perSheet.SelectedIndex)];
+        double? scale = _size.SelectedIndex switch { 1 => 1, 2 => 0, _ => null };
+        if (perSheet > 1) scale = null; // cada una se ajusta a su parte de la hoja
+        if (scale == 0)
+        {
+            if (!int.TryParse(_percent.Text.Trim(), out int percent) || percent is < (int)(PrintLayout.MinScale * 100) or > (int)(PrintLayout.MaxScale * 100))
+            {
+                error = L.T("Escriba un porcentaje entre 10 y 400.");
+                return null;
+            }
+            scale = percent / 100.0;
+        }
+        return new PrintChoice(pages, _without.IsChecked != true, _summary.IsChecked == true && _commentRows.Visibility == Visibility.Visible) { Layout = new PrintLayout(scale, perSheet) };
     }
 
     private void Update()
     {
         if (!IsInitializedYet) return;
-        int seen = Choice is { } before && _at < before.Pages.Length ? before.Pages[_at] : _current;
+        int seen = Choice is { } before && _at < before.PageSheets ? before.Pages[_at * before.Layout.PerSheet] : _current;
+        bool several = _perSheet.SelectedIndex > 0;
+        _size.IsEnabled = !several;
+        _size.ToolTip = several ? L.T("Con varias por hoja, cada página se ajusta a su parte.") : null;
+        _percentRow.Visibility = _size.SelectedIndex == 2 && !several ? Visibility.Visible : Visibility.Collapsed;
         Choice = Read(out string error);
         _parity.IsEnabled = _this.IsChecked != true;
         _error.Text = _some.IsChecked == true && _range.Text.Trim().Length == 0 ? "" : error; // todavía no escribe nada: no es un error
@@ -183,13 +233,18 @@ public sealed class PrintWindow : Window
         {
             _asked++;
             _sheet.Source = null;
+            _warning.Visibility = Visibility.Collapsed;
             _where.Text = _count.Text = "";
             _previous.IsEnabled = _next.IsEnabled = false;
             return;
         }
         int sheets = _sheets(choice);
-        _count.Text = sheets == choice.Pages.Length ? L.F($"Páginas que se imprimirán: {sheets}") : L.F($"Páginas que se imprimirán: {choice.Pages.Length}, más {sheets - choice.Pages.Length} de resumen");
-        Show(Math.Max(0, Array.IndexOf(choice.Pages, seen))); // la misma que se estaba mirando, si sigue
+        _count.Text = sheets == choice.PageSheets ? L.F($"Páginas que se imprimirán: {choice.Pages.Length}") : L.F($"Páginas que se imprimirán: {choice.Pages.Length}, más {sheets - choice.PageSheets} de resumen");
+        if (choice.Layout.PerSheet > 1) _count.Text += " " + L.F($"Hojas: {sheets}.");
+        int cut = _cut?.Invoke(choice) ?? 0;
+        _warning.Text = L.F($"Más grandes que el papel: {cut}. Saldrán cortadas, salvo que elija un papel mayor en el paso siguiente.");
+        _warning.Visibility = cut > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Show(Math.Max(0, Array.IndexOf(choice.Pages, seen)) / choice.Layout.PerSheet); // la misma que se estaba mirando, si sigue
     }
 
     /// <summary>Marcar la primera opción ya avisa, antes de que exista lo demás.</summary>
@@ -204,7 +259,10 @@ public sealed class PrintWindow : Window
         _at = Math.Clamp(sheet, 0, sheets - 1);
         _previous.IsEnabled = _at > 0;
         _next.IsEnabled = _at < sheets - 1;
-        _where.Text = _at < choice.Pages.Length ? L.F($"Hoja {_at + 1} de {sheets}: página {choice.Pages[_at] + 1}") : L.F($"Hoja {_at + 1} de {sheets}: resumen");
+        int each = choice.Layout.PerSheet;
+        _where.Text = _at >= choice.PageSheets ? L.F($"Hoja {_at + 1} de {sheets}: resumen")
+            : each == 1 ? L.F($"Hoja {_at + 1} de {sheets}: página {choice.Pages[_at] + 1}")
+            : L.F($"Hoja {_at + 1} de {sheets}");
         try
         {
             var image = await _preview(choice, _at);
@@ -230,4 +288,12 @@ public sealed class PrintWindow : Window
     }
 
     internal void Turn(int sheet) => Show(sheet);
+
+    /// <param name="percent">Null, ajustar; 100, tamaño real.</param>
+    internal void Size(int? percent, int perSheet = 1)
+    {
+        _perSheet.SelectedItem = perSheet;
+        if (percent is { } wanted and not 100) _percent.Text = wanted.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _size.SelectedIndex = percent switch { null => 0, 100 => 1, _ => 2 };
+    }
 }

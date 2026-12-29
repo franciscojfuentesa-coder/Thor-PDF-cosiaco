@@ -3427,7 +3427,7 @@ public partial class MainWindow : Window
     internal static Printing.PrintWindow CreatePrintWindow(DocumentViewModel doc, RenderClient client, Size sheet, bool mayHaveComments, List<CommentThread> threads)
     {
         var window = new Printing.PrintWindow((choice, n) => PaginatorFor(doc, client, choice, sheet, threads, null).PreviewAsync(n, Printing.PrintWindow.PreviewDpi),
-            choice => choice.Pages.Length + SummaryOf(doc, choice, sheet, threads).Count, doc.PageCount, doc.CurrentPage - 1, doc.HideComments);
+            choice => choice.PageSheets + SummaryOf(doc, choice, sheet, threads).Count, doc.PageCount, doc.CurrentPage - 1, doc.HideComments, choice => CutBy(doc, choice, sheet));
         if (mayHaveComments)
         {
             window.Loaded += async (_, _) =>
@@ -3440,6 +3440,12 @@ public partial class MainWindow : Window
         return window;
     }
 
+    /// <summary>Cuántas de esas páginas no caben en el papel al tamaño elegido.</summary>
+    internal static int CutBy(DocumentViewModel doc, Printing.PrintChoice choice, Size paper) =>
+        choice.Layout is { Scale: not null, PerSheet: 1 } layout
+            ? choice.Pages.Count(i => layout.Place(paper.Width * 72 / 96, paper.Height * 72 / 96, [(doc.Pages[i].WidthPt, doc.Pages[i].HeightPt)])[0].Cut)
+            : 0;
+
     private static List<Drawing> SummaryOf(DocumentViewModel doc, Printing.PrintChoice choice, Size sheet, List<CommentThread> threads)
     {
         if (!choice.Summary) return [];
@@ -3448,17 +3454,22 @@ public partial class MainWindow : Window
     }
 
     private static Printing.PdfPaginator PaginatorFor(DocumentViewModel doc, RenderClient client, Printing.PrintChoice choice, Size sheet, List<CommentThread> threads, Action<int, int>? progress) =>
-        new(client, doc.Pages, choice.Pages, sheet, progress, choice.Comments, SummaryOf(doc, choice, sheet, threads), doc.CanPrintSharp ? Printing.PdfPaginator.PrintDpi : 150);
+        new(client, doc.Pages, choice.Pages, sheet, progress, choice.Comments, SummaryOf(doc, choice, sheet, threads), doc.CanPrintSharp ? Printing.PdfPaginator.PrintDpi : 150, choice.Layout);
 
     private void PrintDocument(DocumentViewModel doc, RenderClient client, bool askComments)
     {
         var dialog = new PrintDialog(); // las páginas ya se eligieron: aquí, la impresora, las copias y las dos caras
         var threads = new List<CommentThread>();
-        var window = CreatePrintWindow(doc, client, PaperOf(dialog), askComments, threads);
+        var expected = PaperOf(dialog);
+        var window = CreatePrintWindow(doc, client, expected, askComments, threads);
         window.Owner = this;
         if (window.ShowDialog() != true || window.Choice is not { } choice || dialog.ShowDialog() != true) return;
 
         var paper = new Size(dialog.PrintableAreaWidth, dialog.PrintableAreaHeight);
+        // Con el papel de la vista previa ya se avisó; con otro, lo que se corta puede ser distinto.
+        if (CutBy(doc, choice, paper) is > 0 and var cut && cut > CutBy(doc, choice, expected) &&
+            MessageBox.Show(this, L.F($"En el papel que eligió no caben {cut} de las páginas a ese tamaño, y saldrán cortadas.\n\n¿Imprimir de todos modos?"), L.T("Imprimir"),
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         var paginator = PaginatorFor(doc, client, choice, paper, threads, (n, total) => StatusText.Text = L.F($"Preparando la hoja {n} de {total} para imprimir…"));
         try
         {
