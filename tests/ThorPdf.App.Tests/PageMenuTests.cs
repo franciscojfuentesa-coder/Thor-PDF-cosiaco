@@ -160,7 +160,8 @@ public sealed class PageMenuTests : ConversionWindow
     public void TheRealButtonAndTheRealKey_OpenIt()
     {
         using var page = new LivePage(_dir, Sample());
-        RealInput.RightClick(page.At(0.5, 0.8));
+        // A media hoja: más abajo queda fuera de una pantalla de 768 puntos, y el clic iría a la barra de tareas.
+        RealInput.RightClick(page.At(0.5, 0.45));
         page.WaitFor(() => page.Window.PageMenu is { IsOpen: true }, "El botón derecho no abrió el menú.");
         Assert.Equal(PlacementMode.MousePoint, page.Ui(() => page.Window.PageMenu!.Placement));
         RealInput.Press(RealInput.Escape);
@@ -176,7 +177,7 @@ public sealed class PageMenuTests : ConversionWindow
         // Con una herramienta elegida, el botón derecho no abre nada.
         var last = page.Window.PageMenu;
         page.ChooseTool("Rectangle");
-        RealInput.RightClick(page.At(0.5, 0.8));
+        RealInput.RightClick(page.At(0.5, 0.45));
         Thread.Sleep(300);
         Assert.Same(last, page.Ui(() => page.Window.PageMenu));
         page.ChooseTool("None");
