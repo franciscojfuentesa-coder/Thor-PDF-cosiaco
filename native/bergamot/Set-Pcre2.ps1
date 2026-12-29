@@ -13,7 +13,8 @@ $ErrorActionPreference = 'Stop'
 $pcre2 = (Get-Content (Join-Path $PSScriptRoot 'bergamot.lock.json') -Raw | ConvertFrom-Json).pcre2
 if ($pcre2.version -notmatch '^\d+\.\d+$' -or $pcre2.sha256 -notmatch '^[0-9a-f]{64}$') { throw 'bergamot.lock.json: falta la versión o el SHA-256 de PCRE2.' }
 
-$file = Join-Path $Inference '3rd_party/ssplit-cpp/cmake/FindPCRE2.cmake'
+# Ruta completa: .NET no sigue la carpeta de PowerShell, y con una relativa leería un archivo y escribiría en otra parte.
+$file = (Resolve-Path (Join-Path $Inference '3rd_party/ssplit-cpp/cmake/FindPCRE2.cmake')).Path
 $text = Get-Content $file -Raw
 $changes = [ordered]@{
     'set(PCRE2_VERSION "10.39")'      = "set(PCRE2_VERSION `"$($pcre2.version)`")"
