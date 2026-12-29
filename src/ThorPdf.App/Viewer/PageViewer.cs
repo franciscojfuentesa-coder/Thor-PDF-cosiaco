@@ -356,7 +356,6 @@ internal sealed partial class PageViewer(Dispatcher dispatcher, Func<ItemsContro
         _move++;
         _settling = null;
         var fixedAt = at ?? new Point(scroller.ViewportWidth / 2, scroller.ViewportHeight / 2);
-        double aside = (scroller.HorizontalOffset + fixedAt.X - scroller.ExtentWidth / 2) / doc.Zoom;
         // Sin mover el cursor es el mismo punto; si se movió, se mide de nuevo.
         if ((before is { } held && _heldAt == fixedAt ? held with { Move = _move } : At(fixedAt.Y)) is not { } keep)
         {
@@ -367,12 +366,23 @@ internal sealed partial class PageViewer(Dispatcher dispatcher, Func<ItemsContro
         host.UpdateLayout();
         double Inside(double height) => keep.Part * height - fixedAt.Y;
         ScrollToRow(doc, host, scroller, keep.Row, Inside);
-        Across(keep.Aside);
+        Across();
         if (doc.PlaceShown) doc.Place = CapturePlace(doc);
         (_held, _heldAt, _settling) = (keep, fixedAt, (doc, _move));
-        Settle(doc, _move, keep.Row, Inside);
+        Settle(doc, _move, keep.Row, Inside, Across);
 
-        void Across(double from) => scroller.ScrollToHorizontalOffset(Math.Max(0, scroller.ExtentWidth / 2 + from * doc.Zoom - fixedAt.X));
+        // Se mira dónde quedó la página, y no el ancho total: al achicar, WPF sigue contando un rato el de antes.
+        void Across()
+        {
+            for (int attempt = 0; attempt < 4 && RowCenter(host, scroller, keep.Row) is { } center; attempt++)
+            {
+                double off = center - (fixedAt.X - keep.Aside * doc.Zoom), was = scroller.HorizontalOffset;
+                if (Math.Abs(off) < 0.5) break;
+                scroller.ScrollToHorizontalOffset(Math.Max(0, was + off));
+                host.UpdateLayout();
+                if (scroller.HorizontalOffset == was) break; // cabe entera, o es el borde
+            }
+        }
 
         Held? At(double y)
         {
@@ -380,7 +390,7 @@ internal sealed partial class PageViewer(Dispatcher dispatcher, Func<ItemsContro
             int row = shown.Row;
             while (row > 0 && ShownArea(host, scroller, row) is { } here && here.Top > y && ShownArea(host, scroller, row - 1) is not null) row--;
             while (row + 1 < doc.Rows.Count && ShownArea(host, scroller, row) is { } here && here.Top + here.Height < y && ShownArea(host, scroller, row + 1) is not null) row++;
-            return ShownArea(host, scroller, row) is { } area ? new Held(_move, row, (y - area.Top) / area.Height, aside) : null;
+            return ShownArea(host, scroller, row) is { } area && RowCenter(host, scroller, row) is { } axis ? new Held(_move, row, (y - area.Top) / area.Height, (fixedAt.X - axis) / doc.Zoom) : null;
         }
     }
 

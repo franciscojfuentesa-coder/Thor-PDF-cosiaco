@@ -52,6 +52,12 @@ internal sealed partial class PageViewer
             ? (top + RowMargin, container.ActualHeight - 2 * RowMargin)
             : null;
 
+    /// <summary>El eje de una fila, donde van centradas sus páginas, respecto del borde izquierdo del visor.</summary>
+    private static double? RowCenter(ItemsControl host, ScrollViewer scroller, int row) =>
+        host.ItemContainerGenerator.ContainerFromIndex(row) is FrameworkElement { ActualWidth: > 0 } container && scroller.IsAncestorOf(container)
+            ? container.TransformToAncestor(scroller).Transform(new Point(container.ActualWidth / 2, 0)).X
+            : null;
+
     /// <summary>
     /// Igual, solo si se ve en pantalla. Las filas que WPF dejó de mostrar siguen armadas un momento y las pone a continuación de las visibles,
     /// no en su lugar: esas posiciones no dicen dónde están.
@@ -92,14 +98,16 @@ internal sealed partial class PageViewer
     /// Después de un salto, WPF arma en segundo plano las páginas cercanas y, si miden distinto de lo que suponía, corre la vista. Se vuelve a
     /// poner en su lugar, salvo que entre medio la persona se haya movido.
     /// </summary>
-    private void Settle(DocumentViewModel doc, int move, int row, Func<double, double> inside, int times = 3) => Dispatcher.InvokeAsync(() =>
+    /// <param name="across">Lo mismo hacia los lados, si importa.</param>
+    private void Settle(DocumentViewModel doc, int move, int row, Func<double, double> inside, Action? across = null, int times = 3) => Dispatcher.InvokeAsync(() =>
     {
         if (move != _move || doc != Current || !doc.IsLoaded || row >= doc.Rows.Count || Host is not { } host || Scroller is not { } scroller) return;
         ScrollToRow(doc, host, scroller, row, inside);
+        across?.Invoke();
         PageShown?.Invoke();
         if (times > 1)
         {
-            Settle(doc, move, row, inside, times - 1);
+            Settle(doc, move, row, inside, across, times - 1);
             return;
         }
         _settling = null;
