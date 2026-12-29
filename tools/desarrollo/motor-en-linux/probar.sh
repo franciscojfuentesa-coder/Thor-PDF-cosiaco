@@ -2,7 +2,7 @@
 # Ejecuta las pruebas del motor en Linux, en segundos, antes de gastar una compilación en GitHub. Uso: tools/desarrollo/motor-en-linux/probar.sh [filtro]
 # No reemplaza al CI: no prueba el aislamiento, la ventana, las imágenes de Windows (WIC) ni las fuentes de Windows. Fallo conocido por falta de
 # arial.ttf: ReplaceTextBlock_UsesAStandardFont_WhenLettersAreMissing.
-# Necesita: SDK de .NET 10, acceso a nuget.org y qpdf (apt install qpdf).
+# Necesita: SDK de .NET 10, y acceso a nuget.org y github.com.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd); work=${THOR_LINUX:-/tmp/thor-linux}
 mkdir -p "$work"/{worker,pruebas,pdfium}
@@ -11,11 +11,16 @@ if [ ! -f "$work/pdfium/$(basename "$tag")" ]; then
   curl -fsSL "https://github.com/bblanchon/pdfium-binaries/releases/download/${tag/\//%2F}/pdfium-linux-x64.tgz" | tar -xz -C "$work/pdfium"
   touch "$work/pdfium/$(basename "$tag")"
 fi
-# qpdf del sistema en vez de la DLL, y sin los códecs de imagen de Windows.
-python3 -I - "$root/src/ThorPdf.Worker/QpdfNative.cs" "$work/worker/QpdfNative.cs" <<'P'
+# La misma versión de qpdf que en Windows, compilada para Linux por sus autores, y sin los códecs de imagen de Windows.
+qpdf=$(python3 -I -c "import json,sys;print(json.load(open(sys.argv[1],encoding='utf-8-sig'))['tag'])" "$root"/native/qpdf/*.lock.json)
+if [ ! -d "$work/qpdf-$qpdf" ]; then
+  curl -fsSL -o "$work/qpdf.zip" "https://github.com/qpdf/qpdf/releases/download/$qpdf/qpdf-${qpdf#v}-bin-linux-x86_64.zip"
+  python3 -I -m zipfile -e "$work/qpdf.zip" "$work/qpdf-$qpdf" && rm "$work/qpdf.zip"
+fi
+python3 -I - "$root/src/ThorPdf.Worker/QpdfNative.cs" "$work/worker/QpdfNative.cs" "$work/qpdf-$qpdf/lib" <<'P'
 import re, sys
 text = open(sys.argv[1], encoding='utf-8-sig').read()
-text, a = re.subn(r'internal static string\? FindLibrary\(\)\s*\{.*?\n    \}', 'internal static string? FindLibrary() => Directory.GetFiles("/usr/lib/x86_64-linux-gnu", "libqpdf.so.*").OrderBy(f => f.Length).First();', text, flags=re.S)
+text, a = re.subn(r'internal static string\? FindLibrary\(\)\s*\{.*?\n    \}', 'internal static string? FindLibrary() => Directory.GetFiles("' + sys.argv[3] + '", "libqpdf.so.*").OrderBy(f => f.Length).Last();', text, flags=re.S)
 text, b = re.subn(r'LoadLibraryExW\(file,[^;]*?\);', 'NativeLibrary.Load(file);', text)
 assert a == b == 1, 'QpdfNative.cs cambió: revise este reemplazo.'
 open(sys.argv[2], 'w', encoding='utf-8').write(text)
