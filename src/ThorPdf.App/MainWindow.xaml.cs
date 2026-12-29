@@ -510,6 +510,8 @@ public partial class MainWindow : Window
 
     private void Window_DpiChanged(object sender, DpiChangedEventArgs e)
     {
+        // Cada imagen avisa también, por el mismo evento, la primera vez que se mide, con una escala que puede no ser la de la ventana: solo manda ella.
+        if (e.OriginalSource != this) return;
         foreach (var d in _documents) d.SetScale(e.NewDpi.DpiScaleX);
     }
 
