@@ -269,7 +269,11 @@ public partial class MainWindow
     private void ShowHistoryButtons()
     {
         var shown = Current is { History: { } history } && (history.CanGoBack || history.CanGoForward) ? Visibility.Visible : Visibility.Collapsed;
-        if (PageBarBack.Visibility != shown) PageBarBack.Visibility = PageBarForward.Visibility = shown;
+        if (PageBarBack.Visibility != shown)
+        {
+            PageBarBack.Visibility = PageBarForward.Visibility = shown;
+            PlacePageBar(); // con el panel abierto en una ventana angosta ya no hay más sitio hacia la derecha: su tamaño no cambia y nadie la correría
+        }
         CommandManager.InvalidateRequerySuggested();
     }
 
