@@ -107,6 +107,9 @@ internal static class RealInput
         while (!window.Dispatcher.Invoke(() =>
         {
             window.Topmost = true;
+            // Windows solo deja ponerse delante a quien recibió o envió la última entrada: si la tuvo otro programa (en GitHub, la terminal del equipo), «Activate» no hace nada. Un
+            // movimiento de cero píxeles basta, y no cambia nada.
+            Send(new Input { Type = 0 });
             return (window.Activate() | window.IsActive) && ActiveProcess() == Environment.ProcessId;
         }))
         {
