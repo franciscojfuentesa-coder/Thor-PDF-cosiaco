@@ -151,16 +151,19 @@ internal sealed partial class PdfEngine
             _maxBytes = request.MaxBytes;
             if (_maxBytes > 0 && engine.KeepsProtection) _maxBytes -= Math.Min(_maxBytes / 2, 16 * 1024 + _maxBytes / 100); // lo que agrega cifrarla al final
             Progress = new(CompressPhase.Reading, 0, engine._pageCount);
+            engine.ReleaseRead();
             // PDFium guarda también lo que quedó sin uso: copiar las páginas a un documento limpio deja solo lo que se usa.
             IntPtr dest = FPDF_CreateNewDocument();
             if (dest == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear el documento nuevo.");
             try
             {
                 int[] all = [.. Enumerable.Range(0, engine._pageCount)];
+                engine.DrawFields(engine._document, all);
                 fixed (int* p = all)
                 {
                     if (FPDF_ImportPagesByIndex(dest, engine._document, p, (uint)all.Length, 0) == 0) throw new EngineException(WorkerErrorCode.PageError, "PDFium no pudo copiar las páginas.");
                 }
+                engine.ReleaseRead(); // la copia tiene lo suyo: lo que se leyó del original ya no hace falta
                 var (buffer, length) = SaveNative(dest, FPDF_NO_INCREMENTAL, (long)engine._bufferLength + Math.Max(1024 * 1024, (long)engine._bufferLength / 20));
                 _base = new NativeBuffer(buffer, length);
             }
@@ -252,6 +255,8 @@ internal sealed partial class PdfEngine
                         var (change, zones) = VisibleChange(_engine._document, built, pages[i]);
                         if (change <= 1) seen[pages[i]] = change;
                         else blamed.UnionWith(Blame(built, pages[i], zones, useful));
+                        _engine._read += useful.Where(image => image.Places.Any(u => u.Page == pages[i])).Sum(image => (long)image.Bytes);
+                        _engine.ReleaseBetweenPages();
                         Progress = new(CompressPhase.Checking, i + 1, pages.Count);
                         yield return true;
                     }

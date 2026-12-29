@@ -962,6 +962,7 @@ internal sealed partial class PdfEngine : IDisposable
             PrepareProtection();
             PurgeAnnotations();
             OwnObjects();
+            ReleaseRead();
 
             IntPtr dest = FPDF_CreateNewDocument();
             if (dest == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear el documento nuevo.");
@@ -969,6 +970,7 @@ internal sealed partial class PdfEngine : IDisposable
             {
                 var pages = request.Pages;
                 ImportPages(dest, pages);
+                ReleaseRead(); // la copia tiene lo suyo: lo que se leyó del original ya no hace falta
 
                 var scaled = new Dictionary<int, FS_MATRIX>();
                 for (int i = 0; i < pages.Length; i++)
@@ -992,7 +994,7 @@ internal sealed partial class PdfEngine : IDisposable
                 var built = WithOutlineAndInfoNative(buffer, length, pages);
                 try
                 {
-                    RequireSameContents([.. pages.Select(p => p.IsBlank ? null : ContentsOf(p.Source == 0 ? _document : _sources[p.Source - 1].Document, p.PageIndex).Contents)], ContentsOf(built),
+                    RequireSameContents([.. pages.Select(p => p.IsBlank ? null : p.Source == 0 ? ContentsOfOpen(p.PageIndex) : ContentsOf(_sources[p.Source - 1].Document, p.PageIndex).Contents)], ContentsOf(built),
                         edited: i => scaled.ContainsKey(i) || pages[i].Source == 0 && _changedPages.Contains(pages[i].PageIndex), resized: i => pages[i].Shape is not null);
                 }
                 catch
@@ -1315,6 +1317,7 @@ internal sealed partial class PdfEngine : IDisposable
         _pageCount = 0;
         _openedWithPassword = false;
         _changedPages.Clear();
+        _read = 0;
         _expected = null;
         _recentCopies.Clear();
         ForgetNotes();

@@ -206,14 +206,18 @@ internal sealed partial class PdfEngine
     /// El documento con sus cambios, para que qpdf lo reescriba después solo con lo que se usa. Agregarlos al final no obliga a PDFium a cargar el documento entero, como sí hace
     /// escribirlo completo: con uno de 420 MB eran otros tantos, y ocultar no cabía en el motor cuando además estaba abierto desde la memoria (tras un OCR o crear campos).
     /// </summary>
-    private NativeBuffer SaveForRewriting()
+    /// <param name="whole">Es la copia entera de PDFium, y no el documento con los cambios al final.</param>
+    private NativeBuffer SaveForRewriting(out bool whole)
     {
-        if (IsEncrypted) return SaveDecrypted(); // sin cifrar no hay cómo agregarlo al final
+        whole = IsEncrypted;
+        if (whole) return SaveDecrypted(); // sin cifrar no hay cómo agregarlo al final
         if (OpenWithChanges() is { } open) return open;
         PurgeAnnotations();
         OwnObjects();
         long limit = IncrementalLimit(signed: false);
-        return Append(_document, _bufferLength, limit, limit, signed: false, encrypted: false) ?? SaveDecrypted();
+        if (Append(_document, _bufferLength, limit, limit, signed: false, encrypted: false) is { } appended) return appended;
+        whole = true;
+        return SaveDecrypted();
     }
 
     /// <summary>

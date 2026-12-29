@@ -33,7 +33,8 @@ internal sealed partial class PdfEngine
             if (value.Length > 0) fields.Add($"{label}: {value}");
         }
         var list = new List<AnnotationInfo>();
-        for (int p = 0; p < _pageCount && list.Count < Limits.MaxListedAnnotations; p++) CollectAnnotations(p, list);
+        for (int p = 0; p < _pageCount && list.Count < Limits.MaxListedAnnotations; p++, ReleaseBetweenPages()) CollectAnnotations(p, list);
+        ReleaseRead();
 
         var notes = new List<string>();
         StructureReport? structure = null;
@@ -42,8 +43,15 @@ internal sealed partial class PdfEngine
             NativeBuffer? plain = null;
             try
             {
-                plain = SaveDecrypted();
+                plain = SaveForRewriting(out bool whole);
                 structure = InspectStructure(plain, ScanLimit);
+                if (structure.Warnings > 0 && !whole)
+                {
+                    plain.Wipe();
+                    NoteWholeCopy("revisar", "qpdf tuvo que reparar algo");
+                    plain = SaveDecrypted();
+                    structure = InspectStructure(plain, ScanLimit);
+                }
             }
             catch (EngineException ex)
             {
@@ -115,12 +123,13 @@ internal sealed partial class PdfEngine
         PrepareProtection();
         PurgeAnnotations();
         if (!QpdfNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró qpdf junto al motor.");
-        var plain = OpenWithChanges() ?? SaveDecrypted();
+        ReleaseRead();
+        var plain = SaveForRewriting(out bool whole);
         NativeBuffer? prepared = null, result = null;
         try
         {
             var before = InspectStructure(plain, ScanLimit);
-            if (before.Warnings > 0 && plain.Borrowed is not null)
+            if (before.Warnings > 0 && !whole)
             {
                 // qpdf tuvo que reparar algo: la copia entera de PDFium queda con una estructura nueva.
                 plain.Wipe();
@@ -132,7 +141,7 @@ internal sealed partial class PdfEngine
             if (request.RemoveComments)
             {
                 var list = new List<AnnotationInfo>();
-                for (int p = 0; p < _pageCount && list.Count < Limits.MaxListedAnnotations; p++) CollectAnnotations(p, list);
+                for (int p = 0; p < _pageCount && list.Count < Limits.MaxListedAnnotations; p++, ReleaseBetweenPages()) CollectAnnotations(p, list);
                 comments = list.Count;
             }
             bool hadInfo = InfoTags.Any(t => ReadUtf16((buf, len) => FPDF_GetMetaText(_document, t.Tag, buf, len)).Trim().Length > 0);
@@ -148,7 +157,7 @@ internal sealed partial class PdfEngine
                 plain = WithOwnAttributes(plain, Enumerable.Range(0, _pageCount).Except(rasterized));
                 bool hadFields = false;
                 if (rasterized.Length > 0) (prepared, hadFields) = PrepareWithPdfium(plain, rasterized, request.Form == FormCleanup.Flatten, request.RemoveComments);
-                else plain = Flattened(plain, AnnotatedPages(plain, repaired: true)!, request.RemoveComments ? RemoveCommentsFrom : null); // por partes: entero no cabía con 420 MB
+                else plain = WithoutForms(() => Flattened(plain, AnnotatedPages(plain, repaired: true)!, request.RemoveComments ? RemoveCommentsFrom : null)); // por partes: entero no cabía con 420 MB
                 removeForm = request.Form == FormCleanup.Flatten || hadFields;
                 if (hadFields && request.Form != FormCleanup.Flatten)
                 {
@@ -264,7 +273,7 @@ internal sealed partial class PdfEngine
     /// </summary>
     private (NativeBuffer Pdf, bool HadFields) PrepareWithPdfium(NativeBuffer plain, int[] rasterize, bool flatten, bool removeComments)
     {
-        IntPtr temp = IntPtr.Zero;
+        IntPtr temp = IntPtr.Zero, form = IntPtr.Zero, info = IntPtr.Zero;
         try
         {
             temp = FPDF_LoadMemDocument64(plain.Pointer, plain.Length, (byte[]?)null);
@@ -276,6 +285,8 @@ internal sealed partial class PdfEngine
             {
                 var done = new HashSet<int>(rasterize);
                 int count = FPDF_GetPageCount(temp);
+                ExitForms(); // dibujar las páginas con capas necesitaba el del documento abierto; desde aquí, el de la copia
+                (form, info) = StartForms(temp);
                 for (int i = 0; i < count; i++)
                 {
                     if (done.Contains(i)) continue;
@@ -283,8 +294,7 @@ internal sealed partial class PdfEngine
                     if (page == IntPtr.Zero) continue;
                     try
                     {
-                        if (removeComments) RemoveCommentsFrom(page);
-                        _ = FPDFPage_Flatten(page, FLAT_NORMALDISPLAY);
+                        Flatten(page, form, removeComments ? RemoveCommentsFrom : null);
                     }
                     finally
                     {
@@ -296,7 +306,9 @@ internal sealed partial class PdfEngine
         }
         finally
         {
+            EndForms(ref form, ref info);
             if (temp != IntPtr.Zero) FPDF_CloseDocument(temp);
+            if (_form == IntPtr.Zero) InitForms();
         }
     }
 

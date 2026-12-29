@@ -17,7 +17,8 @@ internal sealed partial class PdfEngine
     internal sealed record PageContents(float Width, float Height, int Texts, int Images, int Others, string[] Fonts);
 
     /// <summary>Lo que tiene cada página de un documento guardado. Nulo donde no se puede leer.</summary>
-    internal static PageContents?[] ContentsOf(NativeBuffer pdf)
+    /// <param name="password">Con la que se abre, si la tiene.</param>
+    internal static PageContents?[] ContentsOf(NativeBuffer pdf, string? password = null)
     {
         IntPtr document = IntPtr.Zero;
         try
@@ -46,7 +47,7 @@ internal sealed partial class PdfEngine
         IntPtr Open()
         {
             document = IntPtr.Zero;
-            IntPtr opened = FPDF_LoadMemDocument64(pdf.Pointer, pdf.Length, (byte[]?)null);
+            IntPtr opened = LoadWithPassword(pdf.Pointer, pdf.Length, string.IsNullOrEmpty(password) ? null : password);
             return opened != IntPtr.Zero ? opened : throw LostContent();
         }
     }
@@ -119,8 +120,20 @@ internal sealed partial class PdfEngine
     }
 
     /// <summary>La copia entera que escribió PDFium del documento abierto, o de otro.</summary>
-    private void RequireSameAsOpen(NativeBuffer copy) =>
-        RequireSameContents([.. Enumerable.Range(0, _pageCount).Select(i => ContentsOf(_document, i).Contents)], ContentsOf(copy), edited: _changedPages.Contains);
+    private void RequireSameAsOpen(NativeBuffer copy)
+    {
+        ReleaseRead(); // también lo que se leyó para escribir la copia
+        RequireSameContents([.. Enumerable.Range(0, _pageCount).Select(ContentsOfOpen)], ContentsOf(copy), edited: _changedPages.Contains);
+    }
+
+    /// <summary>Lo que tiene una página del documento abierto, sin ir juntando lo que se lee.</summary>
+    private PageContents? ContentsOfOpen(int index)
+    {
+        ReleaseBetweenPages();
+        var (contents, bytes) = ContentsOf(_document, index);
+        _read += bytes;
+        return contents;
+    }
 
     private static EngineException LostContent(int? page = null) => new(WorkerErrorCode.VerificationFailed, page is { } index
         ? $"No se guardó: a la página {index + 1} de la copia le faltaría contenido. El original no cambió."

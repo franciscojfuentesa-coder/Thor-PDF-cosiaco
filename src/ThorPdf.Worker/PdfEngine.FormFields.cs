@@ -279,22 +279,36 @@ internal sealed partial class PdfEngine
             }
             finally
             {
+                CountRead(page);
                 FPDF_ClosePage(page);
             }
+            ReleaseBetweenPages();
         }
 
-        using var current = SoundWithChanges() ?? SaveNativeWithChanges(new SaveDocumentRequest(AllowSignatureLoss: true)); // qpdf lo reescribe entero; la ventana ya avisó
+        ReleaseRead();
+        using var current = SoundForRewriting(out bool whole); // qpdf lo reescribe entero; la ventana ya avisó de las firmas
         IntPtr q = QpdfNative.qpdf_init();
         try
         {
             QpdfNative.qpdf_silence_errors(q);
             Check(q, QpdfNative.qpdf_read_memory(q, Z("documento"), current.Pointer, current.Length, null), "leer el documento");
             new AcroFormBuilder(q).Add(request, rects);
-            return WriteWithQpdf(q, current.Rewritten, "escribir el documento");
+            var result = WriteWithQpdf(q, current.Rewritten, "escribir el documento");
+            QpdfNative.qpdf_cleanup(ref q);
+            try
+            {
+                if (!whole) RequireSameContents(ContentsOf(current), ContentsOf(result)); // como al proteger
+                return result;
+            }
+            catch
+            {
+                result.Wipe();
+                throw;
+            }
         }
         finally
         {
-            QpdfNative.qpdf_cleanup(ref q);
+            if (q != IntPtr.Zero) QpdfNative.qpdf_cleanup(ref q);
         }
     }
 
