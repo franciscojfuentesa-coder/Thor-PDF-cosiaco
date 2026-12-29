@@ -56,7 +56,8 @@ public sealed record ContentLink(float X0, float Y0, float X1, float Y1, string 
 public sealed record PageContent(float Width, float Height, ContentStyle[] Styles, ContentWord[] Words, ContentShape[] Shapes, ContentLink[] Links, int Covered = 0, bool Truncated = false);
 
 /// <summary>Dibujar una parte de la página (en 0..1), con o sin texto y sin fondo. Es lo que se ve: nada recortado ni tapado se recupera.</summary>
-public sealed record RenderPartRequest(int PageIndex, float X0, float Y0, float X1, float Y1, int PixelWidth, int PixelHeight, bool WithText);
+/// <param name="Reading">Solo para mirarla, como al comparar dos documentos: no sale del programa, así que no exige permiso para copiar.</param>
+public sealed record RenderPartRequest(int PageIndex, float X0, float Y0, float X1, float Y1, int PixelWidth, int PixelHeight, bool WithText, bool Reading = false);
 
 public static partial class MessageCodec
 {
@@ -140,12 +141,12 @@ public static partial class MessageCodec
 
     public static byte[] Encode(RenderPartRequest m) => Write(w =>
     {
-        w.Write(m.PageIndex); w.Write(m.X0); w.Write(m.Y0); w.Write(m.X1); w.Write(m.Y1); w.Write(m.PixelWidth); w.Write(m.PixelHeight); w.Write(m.WithText);
+        w.Write(m.PageIndex); w.Write(m.X0); w.Write(m.Y0); w.Write(m.X1); w.Write(m.Y1); w.Write(m.PixelWidth); w.Write(m.PixelHeight); w.Write(m.WithText); w.Write(m.Reading);
     });
 
     public static RenderPartRequest DecodeRenderPart(byte[] payload) => Read(payload, r =>
     {
-        var m = new RenderPartRequest(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean());
+        var m = new RenderPartRequest(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), r.ReadBoolean());
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Índice de página fuera de rango.");
         Require(IsUnit(m.X0) && IsUnit(m.Y0) && IsUnit(m.X1) && IsUnit(m.Y1) && m.X1 > m.X0 && m.Y1 > m.Y0, "Zona inválida.");
         Require(IsValidBitmapSize(m.PixelWidth, m.PixelHeight), "Tamaño de mapa de bits fuera de rango.");

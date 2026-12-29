@@ -189,6 +189,154 @@ public sealed class ComparisonWindowTests(ITestOutputHelper output) : IDisposabl
         });
     }
 
+    private static void Click(ComparisonWindow w, string name)
+    {
+        var button = (System.Windows.Controls.Primitives.ButtonBase)w.FindName(name);
+        Assert.True(button.IsEnabled, $"«{name}» está apagado: {button.ToolTip}");
+        if (button is CheckBox box) box.IsChecked = box.IsChecked != true;
+        button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        WpfThread.Wait(w.Work, 90);
+        Settle();
+    }
+
+    private static bool Enabled(ComparisonWindow w, string name) => ((UIElement)w.FindName(name)).IsEnabled;
+
+    /// <summary>Con otra fecha arriba y otro total abajo en todas las páginas, y una frase distinta.</summary>
+    private (string Old, string New) Dated(int pages = 8)
+    {
+        string[] Page(int p, int year, bool changed) =>
+            [$"Contrato {year}", .. Enumerable.Range(1, 26).Select(i => changed && p == 5 && i == 9 ? "=1+1 frase nueva en su lugar" : $"clausula {p * 100 + i} del texto {p * 613 + i * 17} que sigue igual")];
+        return (Sample("antes.pdf", pages, p => Page(p, 2026, false)), Sample("despues.pdf", pages, p => Page(p, 2027, true)));
+    }
+
+    [Fact]
+    public void IgnoringHeaders_LeavesTheRest_AndSaysHowMany()
+    {
+        var (old, @new) = Dated();
+        With(old, @new, w =>
+        {
+            Assert.Equal(2, w.Entries.Count);
+            w.Step(1);
+            var chosen = w.Selected!.Change;
+            Click(w, "IgnoreRunning");
+            Assert.Same(chosen, Assert.Single(w.Entries).Change);
+            Assert.Same(chosen, w.Selected!.Change); // sigue en el que se miraba
+            Assert.Contains("Se ignoró 1 cambio en encabezados o pies.", w.Told.Summary, StringComparison.Ordinal);
+            Assert.All(w.Sides.New.Document!.Pages, p => Assert.True(p.Index == 4 || p.Marks.Count == 0, $"Quedó una marca en la página {p.Number}."));
+            Click(w, "IgnoreRunning");
+            Assert.Equal(2, w.Entries.Count);
+            Assert.DoesNotContain("ignor", w.Told.Summary, StringComparison.Ordinal);
+            Assert.False(Enabled(w, "PicturesButton")); // no tienen
+            Assert.Equal("Ninguno de los dos documentos tiene imágenes.", ((Button)w.FindName("PicturesButton")).ToolTip);
+        });
+    }
+
+    [Fact]
+    public void ComparingThePictures_AddsThemToTheList_AndMarksThem() => With(Pair("figuras-base"), Pair("figuras-cambiadas"), w =>
+    {
+        Assert.Empty(w.Entries);
+        Assert.Equal("No hay diferencias en el texto que se pudo comparar.", w.Told.Summary);
+        var clock = Stopwatch.StartNew();
+        Click(w, "PicturesButton");
+        DocumentNoticesTests.Report($"Comparar 16 imágenes: {clock.ElapsedMilliseconds} ms");
+        Assert.Equal(7, w.Entries.Count);
+        Assert.Equal("7 cambios: 7 imágenes cambiadas", w.Told.Summary);
+        Assert.Contains("Una imagen se ve igual, pero no lo es punto por punto", w.Told.Notes, StringComparison.Ordinal);
+        foreach (var entry in w.Entries)
+        {
+            Assert.Contains(w.Sides.Old.Document!.Pages[entry.OldPage].Marks, m => m.H > 0);
+            Assert.Contains(w.Sides.New.Document!.Pages[entry.NewPage].Marks, m => m.H > 0);
+        }
+        w.Step(2);
+        Settle();
+        SaveProblemDialogTests.Picture(w, "comparador-imagenes");
+        Assert.False(Enabled(w, "PicturesButton"));
+        Assert.False(Enabled(w, "IgnoreRunning"));
+        Assert.True(Enabled(w, "ReportButton"));
+    });
+
+    [Fact]
+    public void ACopy_HasTheSameTextAndPictures() => With(Pair("figuras-iguales-1"), Pair("figuras-iguales-1"), w =>
+    {
+        Click(w, "PicturesButton");
+        Assert.Empty(w.Entries);
+        // Tiene páginas sin texto: lo que se pudo comparar es igual, y no se dice más que eso.
+        Assert.Equal("No se ven diferencias en el texto ni en las imágenes que se pudieron comparar.", w.Told.Summary);
+    });
+
+    [Fact]
+    public void CancellingThePictures_KeepsTheRest() => With(Pair("figuras-base"), Pair("figuras-iguales-2"), w =>
+    {
+        ((Button)w.FindName("PicturesButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        WpfThread.PumpUntil(() => ((ProgressBar)w.FindName("Progress")).Value >= 1, "No empezó a mirar.");
+        ((Button)w.FindName("CancelButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        WpfThread.Wait(w.Work, 60);
+        Assert.StartsWith("Se canceló la comparación de imágenes.", w.Told.Notes, StringComparison.Ordinal);
+        Assert.NotNull(w.Result);
+        Click(w, "PicturesButton"); // y se puede pedir otra vez
+        Assert.NotNull(w.Result!.Figures);
+    });
+
+    /// <summary>El informe lleva lo mismo que se ve, y un texto que empieza con «=» sigue siendo texto.</summary>
+    [Fact]
+    public void TheReport_HasTheSameChanges_AndRunsNothing()
+    {
+        var (old, @new) = Dated();
+        string target = Path.Combine(_dir, "informe.xlsx"), said = "";
+        With(old, @new, w =>
+        {
+            w.AskFile = name => { Assert.Equal("Cambios en despues.xlsx", name); return target; };
+            w.Informed = what => said = what;
+            Click(w, "ReportButton");
+            Assert.StartsWith("Informe guardado: ", said, StringComparison.Ordinal);
+            string sheet = Sheet(target);
+            foreach (string text in new[] { "Documento anterior: antes.pdf", "Documento nuevo: despues.pdf", "2 cambios: ", "Contrato 2026", "Contrato 2027", "=1+1 frase nueva", ">1-8<" }) Assert.Contains(text, sheet, StringComparison.Ordinal);
+            Assert.DoesNotContain("<f>", sheet, StringComparison.Ordinal);
+            Assert.DoesNotContain(_dir, sheet, StringComparison.OrdinalIgnoreCase); // la carpeta no va
+
+            Click(w, "IgnoreRunning");
+            Click(w, "ReportButton");
+            sheet = Sheet(target);
+            Assert.Contains("Se ignoró 1 cambio en encabezados o pies.", sheet, StringComparison.Ordinal);
+            Assert.DoesNotContain("Contrato 2027", sheet, StringComparison.Ordinal);
+
+            using var busy = File.Open(target, FileMode.Open, FileAccess.Read, FileShare.None); // como si estuviera abierto en Excel
+            Click(w, "ReportButton");
+            Assert.StartsWith("No se guardó el informe: ", said, StringComparison.Ordinal);
+        });
+
+        static string Sheet(string path)
+        {
+            using var zip = System.IO.Compression.ZipFile.OpenRead(path);
+            using var reader = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+            return reader.ReadToEnd();
+        }
+    }
+
+    /// <summary>Mirar qué cambió está permitido siempre; llevarse el texto en un archivo, solo si el autor de los dos lo permite.</summary>
+    [Fact]
+    public void ARestrictedDocument_CanBeCompared_ButNotTakenInAReport()
+    {
+        string locked = Path.Combine(_dir, "restringido.pdf");
+        WpfThread.Run(() =>
+        {
+            var client = WpfThread.Wait(ThorPdf.App.Engine.RenderClient.StartAsync(probeDirectory: null, CancellationToken.None));
+            WpfThread.Wait(client.OpenAsync(File.ReadAllBytes(Pair("figuras-base")), null, CancellationToken.None));
+            File.WriteAllBytes(locked, WpfThread.Wait(client.ProtectAsync(new ThorPdf.Core.Ipc.ProtectRequest("", "permisos", true, false, true, true, true, true), CancellationToken.None)));
+            WpfThread.Wait(client.DisposeAsync().AsTask());
+        });
+        With(locked, Pair("figuras-cambiadas"), w =>
+        {
+            Click(w, "PicturesButton");
+            Assert.Equal(7, w.Entries.Count);
+            Assert.False(Enabled(w, "ReportButton"));
+            Assert.Contains("no permite copiar", (string)((Button)w.FindName("ReportButton")).ToolTip, StringComparison.Ordinal);
+            w.AskFile = _ => throw new InvalidOperationException("No debía preguntar dónde guardar.");
+            ((Button)w.FindName("ReportButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            WpfThread.Wait(w.Work);
+        });
+    }
+
     [Fact]
     public void ADamagedFile_IsExplained()
     {

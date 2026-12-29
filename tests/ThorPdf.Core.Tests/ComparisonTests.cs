@@ -137,6 +137,22 @@ public sealed class ComparisonTests(ITestOutputHelper output)
         Assert.Equal([3], Assert.Single(Compare(Pages(3), Pages(-1)).Changes).Missing);
     }
 
+    /// <summary>Se saca de la lista solo si se pide, y se cuenta: un importe al pie puede ser justo lo que importa.</summary>
+    [Fact]
+    public void IgnoringHeadersAndFooters_CountsWhatItLeavesOut()
+    {
+        var story = Story();
+        var changed = story.ToList();
+        changed[20] += " Frase nueva al final de este párrafo.";
+        var result = Compare(Flowing(story, "Contrato 2026", "Total 1.500 · #"), Flowing(changed, "Contrato 2027", "Total 1.800 · #"));
+        Assert.Equal((2, 0), (result.Count(ChangeKind.Running), result.Ignored));
+        var less = result.WithoutRunning();
+        Assert.Equal((0, 2), (less.Count(ChangeKind.Running), less.Ignored));
+        Assert.Equal(result.Changes.Where(c => c.Kind != ChangeKind.Running), less.Changes);
+        Assert.Equal(2, less.WithoutRunning().Ignored);
+        for (int i = 0; i < result.Old.Words.Count; i += 97) Assert.Equal(result.Partner(i, fromOld: true), less.Partner(i, fromOld: true)); // siguen moviéndose juntos
+    }
+
     /// <summary>Un importe al pie que es distinto en cada página no se repite: es texto, y si cambia se ve.</summary>
     [Fact]
     public void AnAmountAtTheFootOfOnePage_IsStillSeen()

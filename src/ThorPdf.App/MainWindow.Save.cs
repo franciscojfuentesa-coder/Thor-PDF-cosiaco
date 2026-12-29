@@ -131,7 +131,8 @@ public partial class MainWindow
                     () =>
                     {
                         if (!recreate && doc.HasLost(path)) throw new OriginalMissingException();
-                    }));
+                    },
+                    doc.FilePath));
                 Mouse.OverrideCursor = null;
                 if (!verify)
                 {

@@ -34,6 +34,9 @@ internal sealed class ComparisonSide : IAsyncDisposable
     public ComparedText? Text { get; private set; }
     public ChangeMarks? Marks { get; set; }
 
+    /// <summary>Cómo se ve cada figura de <see cref="Text"/>; null hasta que se pida comparar las imágenes.</summary>
+    public IReadOnlyList<FigureLook?>? Looks { get; private set; }
+
     /// <summary>Abre el PDF y lo muestra. Si tiene contraseña la pide; no se guarda.</summary>
     /// <returns>False si la persona no la dio.</returns>
     public async Task<bool> OpenAsync(Window owner, CancellationToken ct)
@@ -101,6 +104,30 @@ internal sealed class ComparisonSide : IAsyncDisposable
         }
         await Task.Run(text.Finish, ct);
         Text = text;
+    }
+
+    /// <summary>Dibuja cada imagen, sello o dibujo, de a uno. Cancelar se atiende entre uno y otro, y no pierde lo leído.</summary>
+    public async Task LookAsync(Action<int> seen, CancellationToken ct)
+    {
+        if (Looks is not null) return;
+        var figures = Text!.Figures;
+        var looks = new FigureLook?[figures.Count];
+        for (int i = 0; i < looks.Length; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var client = Document?.Client ?? throw new EngineFaultedException(L.T("El motor aislado de este documento se detuvo."));
+                var drawn = await client.RenderPartAsync(figures[i].Request(), CancellationToken.None);
+                looks[i] = await Task.Run(() => FigureLook.From(drawn.Pixels.AsSpan(drawn.Offset, FigureLook.Side * FigureLook.Side * 4)), CancellationToken.None);
+            }
+            catch (EngineErrorException)
+            {
+                // Una que no se puede dibujar no impide mirar las demás; se cuenta y se dice.
+            }
+            seen(i + 1);
+        }
+        Looks = looks;
     }
 
     public async ValueTask DisposeAsync()

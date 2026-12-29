@@ -42,7 +42,20 @@
             </Grid.ColumnDefinitions>
             <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" ResizeBehavior="PreviousAndNext" Background="{DynamicResource Thor.Border}" AutomationProperties.Name="{local:T 'Ancho de los documentos'}" />
             <GridSplitter Grid.Column="3" Width="6" HorizontalAlignment="Center" ResizeBehavior="PreviousAndNext" Background="{DynamicResource Thor.Border}" AutomationProperties.Name="{local:T 'Ancho de la lista'}" />
-            <ListBox x:Name="Changes" Grid.Column="4" SelectionChanged="Changes_SelectionChanged" BorderThickness="0" Background="{DynamicResource Thor.Surface}" Foreground="{DynamicResource Thor.Text}"
+            <DockPanel Grid.Column="4" Background="{DynamicResource Thor.Surface}">
+            <Border x:Name="Options" DockPanel.Dock="Top" IsEnabled="False" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,0,0,1" Padding="12,10">
+                <StackPanel>
+                    <CheckBox x:Name="IgnoreRunning" Content="{local:T 'Ignorar encabezados y pies'}" Click="IgnoreRunning_Click" ToolTipService.ShowOnDisabled="True"
+                              ToolTip="{local:T 'Deja fuera lo que cambió arriba o abajo de las páginas, como la fecha o la numeración. Arriba se dice cuántos cambios se ignoraron.'}" />
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button x:Name="PicturesButton" Content="{local:T 'Comparar imágenes'}" Click="Pictures_Click" Margin="0,0,8,4" ToolTipService.ShowOnDisabled="True"
+                                ToolTip="{local:T 'Busca también imágenes, sellos y dibujos agregados, eliminados o cambiados. Puede demorar.'}" />
+                        <Button x:Name="ReportButton" Content="{local:T 'Guardar informe…'}" Click="Report_Click" Margin="0,0,0,4" ToolTipService.ShowOnDisabled="True"
+                                ToolTip="{local:T 'Guarda esta lista de cambios en un archivo de Excel.'}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+            <ListBox x:Name="Changes" SelectionChanged="Changes_SelectionChanged" BorderThickness="0" Background="{DynamicResource Thor.Surface}" Foreground="{DynamicResource Thor.Text}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
                      AutomationProperties.Name="{local:T 'Cambios'}">
                 <ListBox.ItemContainerStyle>
@@ -65,6 +78,7 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+            </DockPanel>
         </Grid>
     </DockPanel>
 </Window>

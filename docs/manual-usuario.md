@@ -187,7 +187,11 @@ Herramientas → **Comparar**. Elija el documento anterior y el nuevo; si ya tie
 - Se ven lado a lado, con los cambios señalados y en una lista a la derecha. Lo agregado va en verde y subrayado, lo eliminado en rojo y tachado, lo modificado en ámbar y lo que cambió de lugar en azul.
 - **F8** va al cambio siguiente y **Mayús+F8** al anterior, o haga clic en la lista.
 - **Mover juntos:** al desplazar un documento, el otro muestra la misma parte del texto, aunque esté en otra página.
-- Se compara **solo el texto**, no las imágenes ni el formato. Una página escaneada no tiene texto: THOR dice cuáles quedaron sin comparar. Si les reconoce el texto (OCR) antes, puede compararlas, pero los
+- **Ignorar encabezados y pies:** deja fuera lo que cambió arriba o abajo de las páginas, como la fecha o la numeración. El resumen dice cuántos cambios se ignoraron.
+- **Comparar imágenes:** busca también imágenes, sellos y dibujos agregados, eliminados, cambiados o en otro lugar. La misma imagen guardada por otro programa no cuenta como cambio. Si se ve igual pero no es
+  idéntica, THOR lo dice: un detalle muy pequeño, como una cifra en una hoja escaneada, puede no notarse.
+- **Guardar informe:** deja la lista de cambios en un archivo de Excel, con la página y el texto de antes y de después. Los dos PDF deben permitir copiar su contenido.
+- Al comienzo se compara **solo el texto**, y el formato no se compara nunca. Una página escaneada no tiene texto: THOR dice cuáles quedaron sin comparar. Si les reconoce el texto (OCR) antes, puede compararlas, pero los
   errores del reconocimiento también parecerán cambios.
 - Los archivos no cambian y nada sale de su equipo. Un documento largo demora: se puede cancelar.
 

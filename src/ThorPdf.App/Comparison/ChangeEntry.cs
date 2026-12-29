@@ -21,15 +21,22 @@ internal sealed class ChangeEntry
             ChangeKind.PageAdded => (L.T("Página agregada"), "+"),
             ChangeKind.PageRemoved => (L.T("Página eliminada"), "−"),
             ChangeKind.PageMoved => (L.T("Página movida"), "⇄"),
+            ChangeKind.FigureAdded => (L.T("Imagen agregada"), "+"),
+            ChangeKind.FigureRemoved => (L.T("Imagen eliminada"), "−"),
+            ChangeKind.FigureModified => (L.T("Imagen cambiada"), "≠"),
+            ChangeKind.FigureMoved => (L.T("Imagen que cambió de lugar"), "⇄"),
             _ => (L.T("Encabezado o pie"), "≠"),
         };
         (Fill, Line) = ChangePaints.Of(change.Kind == ChangeKind.Running
             ? change.OldRunning is null ? ChangeKind.Added : change.NewRunning is null ? ChangeKind.Removed : ChangeKind.Modified
             : change.Kind);
-        OldPage = PageOf(result.Old, change.Old, change.OldRunning, change.NewRunning is null ? change.Missing : []);
-        NewPage = PageOf(result.New, change.New, change.NewRunning, change.OldRunning is null ? change.Missing : []);
+        OldPage = change.IsFigure ? change.OldPage : PageOf(result.Old, change.Old, change.OldRunning, change.NewRunning is null ? change.Missing : []);
+        NewPage = change.IsFigure ? change.NewPage : PageOf(result.New, change.New, change.NewRunning, change.OldRunning is null ? change.Missing : []);
         Where = change.Kind switch
         {
+            _ when change.IsFigure && FigurePages(change) is > 1 and var many => L.F($"en {many} páginas"),
+            ChangeKind.FigureAdded => L.F($"pág. {NewPage + 1}"),
+            ChangeKind.FigureRemoved => L.F($"pág. {OldPage + 1} del anterior"),
             ChangeKind.Added or ChangeKind.PageAdded => L.F($"pág. {NewPage + 1}"),
             ChangeKind.Removed or ChangeKind.PageRemoved => L.F($"pág. {OldPage + 1} del anterior"),
             ChangeKind.Running => Places(change),
@@ -37,6 +44,10 @@ internal sealed class ChangeEntry
         };
         Text = change.Kind switch
         {
+            ChangeKind.FigureAdded => change.Missing.Count > 0 ? L.T("En esas páginas no estaba.") : L.T("Una imagen, un sello o un dibujo que no estaba."),
+            ChangeKind.FigureRemoved => change.Missing.Count > 0 ? L.T("En esas páginas ya no está.") : L.T("Una imagen, un sello o un dibujo que ya no está."),
+            ChangeKind.FigureModified => L.T("En su lugar hay otra, o la misma con cambios."),
+            ChangeKind.FigureMoved => L.T("Es la misma, en otra parte del documento."),
             ChangeKind.Added => Quote(result.New, change.New),
             ChangeKind.Removed or ChangeKind.Moved => Quote(result.Old, change.Old),
             ChangeKind.Modified => Quote(result.Old, change.Old) + " → " + Quote(result.New, change.New),
@@ -62,6 +73,9 @@ internal sealed class ChangeEntry
     /// <summary>Para el lector de pantalla y al buscar escribiendo en la lista.</summary>
     public string AccessibleName => $"{Number}. {Kind}, {Where}. {Text}";
     public override string ToString() => AccessibleName;
+
+    private static int FigurePages(DocumentChange change) => change.Missing.Count > 0 ? change.Missing.Count
+        : Math.Max(change.OldFigures.Select(f => f.Page).Distinct().Count(), change.NewFigures.Select(f => f.Page).Distinct().Count());
 
     private static int PageOf(ComparedText text, WordSpan span, RunningLine? line, IReadOnlyList<int> missing)
     {
@@ -118,9 +132,9 @@ internal static class ChangePaints
 
     public static (Brush Fill, Brush Line) Of(ChangeKind kind) => kind switch
     {
-        ChangeKind.Added or ChangeKind.PageAdded => Green,
-        ChangeKind.Removed or ChangeKind.PageRemoved => Red,
-        ChangeKind.Moved or ChangeKind.PageMoved => Blue,
+        ChangeKind.Added or ChangeKind.PageAdded or ChangeKind.FigureAdded => Green,
+        ChangeKind.Removed or ChangeKind.PageRemoved or ChangeKind.FigureRemoved => Red,
+        ChangeKind.Moved or ChangeKind.PageMoved or ChangeKind.FigureMoved => Blue,
         _ => Amber,
     };
 
@@ -146,7 +160,11 @@ internal sealed class ChangeMarks
         foreach (var entry in entries)
         {
             var pages = new SortedSet<int>();
-            if (entry.Change.Kind == ChangeKind.Running)
+            if (entry.Change.IsFigure)
+            {
+                foreach (var figure in Figures(entry)) pages.Add(figure.Page);
+            }
+            else if (entry.Change.Kind == ChangeKind.Running)
             {
                 foreach (var (page, _) in Line(entry)?.Places ?? []) pages.Add(page);
             }
@@ -166,11 +184,19 @@ internal sealed class ChangeMarks
 
     private WordSpan Span(ChangeEntry entry) => _old ? entry.Change.Old : entry.Change.New;
 
+    private IReadOnlyList<ComparedFigure> Figures(ChangeEntry entry) => _old ? entry.Change.OldFigures : entry.Change.NewFigures;
+
     private RunningLine? Line(ChangeEntry entry) => _old ? entry.Change.OldRunning : entry.Change.NewRunning;
 
     /// <summary>El recuadro del cambio en su primera página, o el punto en que iría si aquí no está. De 0 a 1.</summary>
     public (int Page, double Top)? Place(ChangeEntry entry)
     {
+        if (entry.Change.IsFigure)
+        {
+            var (here, there) = _old ? (entry.Change.OldFigures, entry.Change.NewFigures) : (entry.Change.NewFigures, entry.Change.OldFigures);
+            int page = Math.Clamp(_old ? entry.OldPage : entry.NewPage, 0, Math.Max(0, _text.PageCount - 1));
+            return (page, (here.Count > 0 ? here : there)[0].Y); // donde no está, el lugar en que estaría
+        }
         if (entry.Change.Kind == ChangeKind.Running)
         {
             if ((Line(entry) ?? (_old ? entry.Change.NewRunning : entry.Change.OldRunning)) is not { } line) return null;
@@ -188,6 +214,17 @@ internal sealed class ChangeMarks
         foreach (var entry in entries)
         {
             bool strong = entry == current;
+            if (entry.Change.IsFigure)
+            {
+                // Solo el borde: teñirla cambiaría sus colores, que es justo lo que se quiere mirar.
+                foreach (var f in Figures(entry))
+                {
+                    if (f.Page != page.Index) continue;
+                    yield return new ChangeMark(f.X * 1000, f.Y * 1000, f.W * 1000, f.H * 1000, System.Windows.Media.Brushes.Transparent, strong ? ChangePaints.Focus : entry.Line);
+                    foreach (var side in Frame(f, strong ? 6 : 3)) yield return side with { Fill = entry.Line };
+                }
+                continue;
+            }
             if (entry.Change.Kind == ChangeKind.Running)
             {
                 foreach (var (at, span) in Line(entry)!.Places)
@@ -209,6 +246,12 @@ internal sealed class ChangeMarks
             int from = Math.Max(start, all.Start), to = Math.Min(stop, all.End);
             if (from < to) foreach (var mark in Marks(_text.Words, new WordSpan(from, to - from), entry, strong)) yield return mark;
         }
+    }
+
+    private static ChangeMark[] Frame(ComparedFigure f, double thick)
+    {
+        double x = f.X * 1000, y = f.Y * 1000, w = f.W * 1000, h = f.H * 1000, across = Math.Min(thick, w), down = Math.Min(thick, h);
+        return [new(x, y, w, down, null!), new(x, y + h - down, w, down, null!), new(x, y, across, h, null!), new(x + w - across, y, across, h, null!)];
     }
 
     /// <summary>Un recuadro por renglón, con su raya: abajo en lo agregado, por el medio en lo eliminado.</summary>

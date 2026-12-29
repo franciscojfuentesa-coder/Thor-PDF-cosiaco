@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.0-beta.5] — en preparación
+
+- **Comparar imágenes:** en el comparador, un botón busca también imágenes, sellos y dibujos agregados, eliminados, cambiados o en otro lugar. La misma imagen guardada por otro programa no se confunde con una
+  cambiada; si se ve igual pero no es idéntica, se dice. Un logotipo que cambió en todas las páginas es un solo cambio.
+- **Ignorar encabezados y pies** al comparar, solo si se pide. El resumen dice cuántos cambios se ignoraron, y nunca da por iguales los documentos si ignoró alguno.
+- **Un PDF descargado de internet sigue marcado como tal** después de guardarlo, para que Windows y otros programas lo traten con el mismo cuidado. Una copia guardada con otro nombre lleva la marca, pero no la
+  dirección de la que se descargó. Antes se perdía al guardar.
+- **Guardar informe** de la comparación en Excel, con la página y el texto de antes y de después. Exige que los dos PDF permitan copiar, y ningún texto se ejecuta como fórmula.
+
 ## [1.4.0-beta.4] — en preparación
 
 - **Botón derecho sobre la página** (o la tecla de menú, o Mayús+F10): un menú corto según lo que haya debajo. Con texto seleccionado, copiar, resaltar, subrayar, tachar, buscarlo o traducirlo; en un comentario,

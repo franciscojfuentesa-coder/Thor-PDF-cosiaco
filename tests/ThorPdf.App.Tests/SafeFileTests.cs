@@ -146,6 +146,48 @@ public sealed class SafeFileTests : IDisposable
         Assert.DoesNotContain(Directory.GetFiles(_dir), f => f.Contains(".thor-", StringComparison.Ordinal));
     }
 
+    /// <summary>Un PDF descargado sigue siendo descargado después de guardarlo; una copia dice que vino de internet, pero no de qué dirección; y uno propio no se marca.</summary>
+    [Fact]
+    public async Task WhereItCameFrom_IsNotLost()
+    {
+        const string Mark = "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://ejemplo.invalid/informe.pdf\r\n";
+        string copy = Path.Combine(_dir, "Copia.pdf"), own = Path.Combine(_dir, "Propio.pdf"), ownCopy = Path.Combine(_dir, "Copia propia.pdf");
+        Task Write(string target, string? origin) => SafeFile.WriteAsync(target, async file => await file.WriteAsync(Mine), origin: origin);
+        string? Read(string path) => OriginMark.Read(path) is { } mark ? System.Text.Encoding.ASCII.GetString(mark) : null;
+
+        File.WriteAllText(_target + ":Zone.Identifier", Mark);
+        Assert.Equal(Mark, Read(_target));
+        await Save(known: true);
+        Assert.Equal(Mine, File.ReadAllBytes(_target));
+        Assert.Equal(Mark, Read(_target));
+
+        await Write(copy, _target);
+        Assert.Equal("[ZoneTransfer]\r\nZoneId=3\r\n", Read(copy));
+        await Write(copy, null); // guardarlo otra vez no la quita
+        Assert.Equal(3, OriginMark.ZoneOf(OriginMark.Read(copy)!));
+
+        // Por sí solo, Windows no la conserva: es lo que pasaba antes.
+        string raw = Path.Combine(_dir, "reemplazado.pdf"), next = Path.Combine(_dir, "siguiente.pdf");
+        File.WriteAllBytes(raw, Original);
+        File.WriteAllText(raw + ":Zone.Identifier", Mark);
+        File.WriteAllBytes(next, Mine);
+        File.Move(next, raw, overwrite: true);
+        Assert.Null(Read(raw));
+
+        await Write(own, null);
+        await Write(ownCopy, own);
+        Assert.Null(Read(own));
+        Assert.Null(Read(ownCopy));
+        Assert.DoesNotContain(Directory.GetFiles(_dir), f => f.Contains(".thor-", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("[ZoneTransfer]\r\nZoneId=3\r\n", 3)]
+    [InlineData("[ZoneTransfer]\nzoneid=4", 4)]
+    [InlineData("ZoneId=77", -1)]
+    [InlineData("cualquier cosa", -1)]
+    public void TheZone_IsReadWithCare(string mark, int zone) => Assert.Equal(zone, OriginMark.ZoneOf(System.Text.Encoding.ASCII.GetBytes(mark)));
+
     [Fact]
     public async Task AReadOnlyFile_IsRefusedAtOnce()
     {

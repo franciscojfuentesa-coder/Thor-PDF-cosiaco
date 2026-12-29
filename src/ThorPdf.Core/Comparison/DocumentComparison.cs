@@ -16,6 +16,12 @@ public enum ChangeKind
 
     /// <summary>Un encabezado o un pie que se repite: un solo cambio, aunque esté en todas las páginas.</summary>
     Running,
+
+    /// <summary>Una imagen, un sello o un dibujo. Solo si se pidió comparar las imágenes.</summary>
+    FigureAdded,
+    FigureRemoved,
+    FigureModified,
+    FigureMoved,
 }
 
 /// <summary>Palabras seguidas de un documento. Vacío, solo dice el lugar: ante cuál va lo que el otro tiene de más.</summary>
@@ -27,7 +33,7 @@ public readonly record struct WordSpan(int Start, int Length)
 /// <summary>Un cambio y su lugar en los dos documentos.</summary>
 public sealed record DocumentChange(ChangeKind Kind, WordSpan Old, WordSpan New)
 {
-    /// <summary>La página que se agregó, se quitó o se movió, en cada documento; −1 si el cambio no es de una página entera.</summary>
+    /// <summary>La página que se agregó, se quitó o se movió, en cada documento; −1 si el cambio no es de una página entera. En una figura, la página a la que hay que ir.</summary>
     public int OldPage { get; init; } = -1;
     public int NewPage { get; init; } = -1;
 
@@ -35,8 +41,14 @@ public sealed record DocumentChange(ChangeKind Kind, WordSpan Old, WordSpan New)
     public RunningLine? OldRunning { get; init; }
     public RunningLine? NewRunning { get; init; }
 
-    /// <summary>El renglón sigue igual, pero falta en estas páginas del documento en que es null.</summary>
+    /// <summary>El renglón, o la figura, sigue igual, pero falta en estas páginas del documento en que no está.</summary>
     public IReadOnlyList<int> Missing { get; init; } = [];
+
+    /// <summary>En una figura, dónde está en cada documento: la misma puede cambiar en muchas páginas. En <see cref="Old"/> y <see cref="New"/>, junto a qué palabra.</summary>
+    public IReadOnlyList<ComparedFigure> OldFigures { get; init; } = [];
+    public IReadOnlyList<ComparedFigure> NewFigures { get; init; } = [];
+
+    public bool IsFigure => Kind >= ChangeKind.FigureAdded;
 }
 
 /// <summary>El resultado: los cambios en el orden del documento nuevo, y lo que no se pudo comparar.</summary>
@@ -53,6 +65,26 @@ public sealed class ComparisonResult
     /// Se comparó todo lo que hay. Si no, «sin diferencias» sería falso: hay páginas sin texto, texto que no se ve o más del que se lee.
     /// </summary>
     public bool Complete => Old.PagesWithoutText.Count == 0 && New.PagesWithoutText.Count == 0 && !Old.Truncated && !New.Truncated && Old.Hidden == 0 && New.Hidden == 0;
+
+    /// <summary>Lo que se comparó de las imágenes; null si no se pidió.</summary>
+    public FigureTotals? Figures { get; init; }
+
+    /// <summary>Encabezados y pies que cambiaron y no están en la lista, porque se pidió ignorarlos.</summary>
+    public int Ignored { get; init; }
+
+    /// <summary>El mismo resultado sin los encabezados y pies. Lo que se saca se cuenta: quien lo lea tiene que saberlo.</summary>
+    public ComparisonResult WithoutRunning() => Copy([.. Changes.Where(c => c.Kind != ChangeKind.Running)], Figures, Ignored + Count(ChangeKind.Running));
+
+    /// <summary>El mismo resultado, con lo que cambió en las imágenes en su lugar de la lista.</summary>
+    internal ComparisonResult With(IEnumerable<DocumentChange> figures, FigureTotals totals)
+    {
+        var rest = Changes.Where(c => c.Kind != ChangeKind.Running && !c.IsFigure).Concat(figures).OrderBy(Page).ThenBy(c => c.New.Start).ThenBy(c => c.Old.Start).ThenBy(c => c.NewFigures.Count > 0 ? c.NewFigures[0].Y : 0);
+        int Page(DocumentChange c) => c.IsFigure ? c.NewPage : New.Words.Count == 0 ? 0 : New.Words[Math.Min(c.New.Start, New.Words.Count - 1)].Page;
+        return Copy([.. Changes.Where(c => c.Kind == ChangeKind.Running), .. rest], totals, Ignored);
+    }
+
+    private ComparisonResult Copy(IReadOnlyList<DocumentChange> changes, FigureTotals? figures, int ignored) =>
+        new() { Old = Old, New = New, Changes = changes, Unrelated = Unrelated, Kept = Kept, Figures = figures, Ignored = ignored };
 
     public int Count(ChangeKind kind) => Changes.Count(c => c.Kind == kind);
 

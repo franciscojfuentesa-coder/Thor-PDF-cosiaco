@@ -186,7 +186,11 @@ Tools → **Compare**. Choose the old document and the new one; if you already h
 - They are shown side by side, with the changes marked and in a list on the right. Added text is green and underlined, removed text is red and struck through, changed text is amber and text that moved is blue.
 - **F8** goes to the next change and **Shift+F8** to the previous one, or click the list.
 - **Move together:** when you scroll one document, the other shows the same part of the text, even if it is on another page.
-- **Only the text** is compared, not the images or the formatting. A scanned page has no text: THOR tells you which ones were not compared. If you recognize their text (OCR) first, they can be compared, but
+- **Ignore headers and footers:** leaves out what changed at the top or bottom of the pages, such as the date or the numbering. The summary says how many changes were ignored.
+- **Compare images:** also looks for images, stamps and drawings that were added, removed, changed or moved. The same image saved by another program does not count as a change. If it looks the same but is not
+  identical, THOR says so: a very small detail, such as one digit on a scanned page, may go unnoticed.
+- **Save report:** puts the list of changes in an Excel file, with the page and the text before and after. Both PDFs must allow copying their content.
+- At first **only the text** is compared, and formatting is never compared. A scanned page has no text: THOR tells you which ones were not compared. If you recognize their text (OCR) first, they can be compared, but
   recognition mistakes will look like changes too.
 - The files do not change and nothing leaves your computer. A long document takes a while: you can cancel.
 

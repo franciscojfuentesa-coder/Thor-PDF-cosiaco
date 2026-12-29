@@ -760,6 +760,7 @@ public class InteractionMessagesTests
     {
         var part = new RenderPartRequest(2, 0.1f, 0.2f, 0.9f, 1, 300, 200, true);
         Assert.Equal(part, MessageCodec.DecodeRenderPart(MessageCodec.Encode(part)));
+        Assert.Equal(part with { Reading = true }, MessageCodec.DecodeRenderPart(MessageCodec.Encode(part with { Reading = true })));
         foreach (var bad in new[]
         {
             part with { PageIndex = -1 }, part with { X0 = -0.1f }, part with { X1 = 0.1f }, part with { Y1 = float.NaN }, part with { Y1 = 1.1f },

@@ -3201,7 +3201,7 @@ public partial class MainWindow : Window
                 await file.WriteAsync(pdf);
             },
             engine is null ? null : (file, length) => engine.VerifyFileAsync(file, length, CancellationToken.None),
-            doc is null ? null : now => doc.IsAsKnownAsync(target, now));
+            doc is null ? null : now => doc.IsAsKnownAsync(target, now), origin: doc?.FilePath);
         if (pdf.Length > LargeBufferBytes) AfterLargeWork?.Invoke();
     }
 

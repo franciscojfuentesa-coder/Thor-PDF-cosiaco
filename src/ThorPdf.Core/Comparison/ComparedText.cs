@@ -35,6 +35,7 @@ public sealed class ComparedText
     private readonly List<ComparedWord> _words = [];
     private readonly List<int> _starts = [];
     private readonly List<int> _silent = [];
+    private readonly List<ComparedFigure> _figures = [];
     private readonly Dictionary<string, string> _known = new(StringComparer.Ordinal);
     private readonly List<RunningText.Candidate> _edges = [];
     private readonly List<(int Index, string Text, float X, float Y, float Size)> _edgeWords = [];
@@ -55,6 +56,15 @@ public sealed class ComparedText
 
     /// <summary>Páginas cuyo texto viene de un reconocimiento (OCR): puede tener errores que parecen cambios.</summary>
     public int RecognizedPages { get; private set; }
+
+    /// <summary>Figuras que se guardan de un documento, como máximo: comparar cómo se ven ocupa unos 20 KB por cada una.</summary>
+    public const int MaxFigures = 3000;
+
+    /// <summary>Las imágenes, sellos y dibujos, en orden. De una página con texto reconocido (OCR) no va su foto, que es ese mismo texto; de una sin texto, la página entera.</summary>
+    public IReadOnlyList<ComparedFigure> Figures => _figures;
+
+    /// <summary>Hay más figuras de las que se guardan.</summary>
+    public bool FiguresTruncated { get; private set; }
 
     /// <summary>Palabras que están en el archivo pero no se ven.</summary>
     public int Hidden { get; private set; }
@@ -138,6 +148,7 @@ public sealed class ComparedText
         var model = PageReader.Read(content, page);
         Hidden += model.Covered;
         if (model.Kind == PageKind.Recognized) RecognizedPages++;
+        AddFigures(content, page, model);
         if (_words.Count >= MaxWords)
         {
             Truncated = true;
@@ -148,6 +159,21 @@ public sealed class ComparedText
         if (!any && model.Kind != PageKind.Blank) _silent.Add(page);
         _edges.AddRange(RunningText.Edges(page, _edgeWords));
         _edgeWords.Clear();
+    }
+
+    private void AddFigures(PageContent content, int page, PageModel model)
+    {
+        foreach (var box in model.All().OfType<FigureBlock>().Select(f => f.Box).OrderBy(b => b.Y0).ThenBy(b => b.X0))
+        {
+            float x0 = Math.Clamp(box.X0 / content.Width, 0, 1), y0 = Math.Clamp(box.Y0 / content.Height, 0, 1), x1 = Math.Clamp(box.X1 / content.Width, 0, 1), y1 = Math.Clamp(box.Y1 / content.Height, 0, 1);
+            if (x1 - x0 < 0.002f || y1 - y0 < 0.002f) continue; // una raya
+            if (_figures.Count >= MaxFigures)
+            {
+                FiguresTruncated = true;
+                return;
+            }
+            _figures.Add(new ComparedFigure(page, x0, y0, x1 - x0, y1 - y0));
+        }
     }
 
     private bool AddGroup(PageContent content, int page, List<ContentWord> group)

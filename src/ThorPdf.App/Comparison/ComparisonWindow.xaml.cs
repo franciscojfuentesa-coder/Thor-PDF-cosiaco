@@ -19,10 +19,15 @@ public sealed partial class ComparisonWindow : Window
     private readonly CancellationTokenSource _stop = new();
     private readonly ComparisonSide _old, _new;
     private List<ChangeEntry> _entries = [];
-    private ComparisonResult? _result;
+    private ComparisonResult? _result, _whole;
+    private CancellationTokenSource? _stopPictures;
     private PageArea? _leader;
     private double _ratio = 1;
     private bool _zooming, _placing;
+
+    /// <summary>Las pruebas eligen aquí el archivo del informe y reciben los avisos.</summary>
+    internal Func<string, string?>? AskFile { get; set; }
+    internal Action<string>? Informed { get; set; }
 
     /// <summary>Abrir, leer y comparar. Las pruebas lo esperan.</summary>
     internal Task Work { get; private set; } = Task.CompletedTask;
@@ -60,6 +65,7 @@ public sealed partial class ComparisonWindow : Window
         Closed += async (_, _) =>
         {
             _stop.Cancel();
+            _stopPictures?.Cancel();
             try { await Work; }
             catch (OperationCanceledException) { }
             await _old.DisposeAsync();
@@ -99,8 +105,9 @@ public sealed partial class ComparisonWindow : Window
             Progress.IsIndeterminate = true;
             var (old, @new) = (_old.Text!, _new.Text!);
             var result = await Task.Run(() => DocumentComparison.Compare(old, @new, ct), ct);
-            var entries = await Task.Run(() => result.Changes.Select((c, i) => new ChangeEntry(result, c, i + 1)).ToList(), ct);
-            ShowResult(result, entries);
+            await ShowAsync(result, ct);
+            Options.IsEnabled = true;
+            ExplainOptions();
         }
         catch (OperationCanceledException)
         {
@@ -119,8 +126,18 @@ public sealed partial class ComparisonWindow : Window
         Notes.Text = L.T("Los archivos no cambiaron.");
     }
 
+    /// <summary>Muestra un resultado, con o sin los encabezados y pies según lo que se haya elegido.</summary>
+    private async Task ShowAsync(ComparisonResult whole, CancellationToken ct)
+    {
+        var result = IgnoreRunning.IsChecked == true ? whole.WithoutRunning() : whole;
+        var entries = await Task.Run(() => result.Changes.Select((c, i) => new ChangeEntry(result, c, i + 1)).ToList(), ct);
+        _whole = whole;
+        ShowResult(result, entries);
+    }
+
     private void ShowResult(ComparisonResult result, List<ChangeEntry> entries)
     {
+        var chosen = Selected?.Change;
         (_result, _entries) = (result, entries);
         _old.Marks = new ChangeMarks(result.Old, old: true, entries);
         _new.Marks = new ChangeMarks(result.New, old: false, entries);
@@ -133,7 +150,118 @@ public sealed partial class ComparisonWindow : Window
         UpdatePosition();
         _old.Area.RefreshMarks();
         _new.Area.RefreshMarks();
-        if (entries.Count > 0) Changes.SelectedIndex = 0;
+        // Al cambiar de opción se sigue en el mismo cambio, si todavía está.
+        if (entries.Count > 0) Changes.SelectedIndex = chosen is null ? 0 : Math.Max(0, entries.FindIndex(e => ReferenceEquals(e.Change, chosen)));
+        if (Selected is { } entry) Changes.ScrollIntoView(entry);
+    }
+
+    // ---------------------------------------------------------------- Opciones
+
+    /// <summary>Lo que está apagado dice por qué.</summary>
+    private void ExplainOptions()
+    {
+        if (_old.Document is not { } a || _new.Document is not { } b || _whole is not { } whole) return;
+        int figures = whole.Old.Figures.Count + whole.New.Figures.Count;
+        PicturesButton.IsEnabled = figures > 0 && whole.Figures is null;
+        if (whole.Figures is not null) PicturesButton.ToolTip = L.T("Las imágenes ya están comparadas.");
+        else if (figures == 0) PicturesButton.ToolTip = L.T("Ninguno de los dos documentos tiene imágenes.");
+        ReportButton.IsEnabled = a.CanCopy && b.CanCopy;
+        if (!ReportButton.IsEnabled) ReportButton.ToolTip = L.T("El informe lleva partes del texto, y el autor de uno de estos PDF no permite copiar su contenido.");
+        IgnoreRunning.IsEnabled = whole.Count(ChangeKind.Running) > 0;
+        if (!IgnoreRunning.IsEnabled) IgnoreRunning.ToolTip = L.T("No hay cambios en los encabezados ni en los pies.");
+    }
+
+    private void IgnoreRunning_Click(object sender, RoutedEventArgs e) => Work = After(Work, async () =>
+    {
+        if (_whole is { } whole) await ShowAsync(whole, _stop.Token);
+    });
+
+    /// <summary>De a una cosa: lo que se pide mientras otra está en marcha espera su turno.</summary>
+    private static async Task After(Task before, Func<Task> next)
+    {
+        await before;
+        try { await next(); }
+        catch (OperationCanceledException) { }
+    }
+
+    private void Pictures_Click(object sender, RoutedEventArgs e) => Work = After(Work, ComparePicturesAsync);
+
+    private async Task ComparePicturesAsync()
+    {
+        if (_whole is not { Figures: null } whole || _old.Text is null || _new.Text is null) return;
+        using var stop = _stopPictures = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        var ct = stop.Token;
+        Options.IsEnabled = false;
+        Working.Visibility = Visibility.Visible;
+        try
+        {
+            int total = whole.Old.Figures.Count + whole.New.Figures.Count, before = 0, now = 0;
+            (Progress.IsIndeterminate, Progress.Maximum) = (false, total);
+            void Show() => (Progress.Value, WorkText.Text) = (before + now, L.F($"Mirando las imágenes: {before + now} de {total}…"));
+            Show();
+            await Task.WhenAll(
+                _old.LookAsync(n => { before = n; Show(); }, ct),
+                _new.LookAsync(n => { now = n; Show(); }, ct));
+            WorkText.Text = L.T("Buscando las diferencias…");
+            Progress.IsIndeterminate = true;
+            var (a, b) = (_old.Looks!, _new.Looks!);
+            var result = await Task.Run(() => FigureComparison.Add(whole, a, b, ct), ct);
+            await ShowAsync(result, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            if (IsVisible) Notes.Text = L.T("Se canceló la comparación de imágenes. Los cambios del texto siguen en la lista.") + " " + ComparisonWords.Notes(_result!);
+        }
+        catch (Exception ex) when (ex is IOException or EngineErrorException or EngineFaultedException or ObjectDisposedException or InvalidOperationException)
+        {
+            if (IsVisible) Notes.Text = L.F($"No se pudieron comparar las imágenes: {L.M(ex.Message)}") + " " + ComparisonWords.Notes(_result!);
+        }
+        finally
+        {
+            _stopPictures = null;
+            Working.Visibility = Visibility.Collapsed;
+            Options.IsEnabled = true;
+            ExplainOptions();
+        }
+    }
+
+    // ---------------------------------------------------------------- Informe
+
+    private void Report_Click(object sender, RoutedEventArgs e) => Work = After(Work, SaveReportAsync);
+
+    private async Task SaveReportAsync()
+    {
+        // Lleva partes del texto de los dos: se mira aquí y no solo en el botón.
+        if (_result is not { } result || _old.Document is not { CanCopy: true } || _new.Document is not { CanCopy: true }) return;
+        string name = L.F($"Cambios en {Path.GetFileNameWithoutExtension(_new.Path)}") + ".xlsx";
+        string? target = AskFile is { } ask ? ask(name) : Ask(name);
+        if (target is null) return;
+        var (entries, oldName, newName) = (_entries, Path.GetFileName(_old.Path), Path.GetFileName(_new.Path));
+        try
+        {
+            byte[] book = await Task.Run(() => ComparisonReport.Write(result, entries, oldName, newName));
+            await SafeFile.WriteAsync(target, file => file.WriteAsync(book).AsTask());
+            Tell(L.F($"Informe guardado: {target}"), MessageBoxImage.Information);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OutOfMemoryException)
+        {
+            Tell(L.F($"No se guardó el informe: {L.M(ex.Message)}"), MessageBoxImage.Warning);
+        }
+    }
+
+    private void Tell(string what, MessageBoxImage image)
+    {
+        if (Informed is { } told) told(what);
+        else if (IsVisible) MessageBox.Show(this, what, Title, MessageBoxButton.OK, image);
+    }
+
+    private string? Ask(string name)
+    {
+        var save = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = L.T("Guardar informe"), Filter = L.T("Libro de Excel (*.xlsx)|*.xlsx"), FileName = name, InitialDirectory = Path.GetDirectoryName(_new.Path),
+        };
+        return save.ShowDialog(this) == true ? save.FileName : null;
     }
 
     // ---------------------------------------------------------------- Recorrer los cambios
@@ -169,7 +297,7 @@ public sealed partial class ComparisonWindow : Window
 
     private void Next_Click(object sender, RoutedEventArgs e) => Step(1);
 
-    private void Cancel_Click(object sender, RoutedEventArgs e) => _stop.Cancel();
+    private void Cancel_Click(object sender, RoutedEventArgs e) => (_stopPictures ?? _stop).Cancel();
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
