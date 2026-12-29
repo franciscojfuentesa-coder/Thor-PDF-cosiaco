@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       paquetes:
-        description: Paquetes que se guardan, por 3 días
+        description: Paquetes que se guardan (el portable, 7 días; los demás, 3)
         type: choice
         options: [ninguno, portable, prueba, todos]
         default: ninguno
@@ -218,7 +218,7 @@ jobs:
         if: steps.paquetes.outputs.portable == 'true'
         with:
           name: thor-pdf-portable
-          retention-days: 3
+          retention-days: 7
           path: |
             artifacts/*.zip
             artifacts/*-sbom.cdx.json
