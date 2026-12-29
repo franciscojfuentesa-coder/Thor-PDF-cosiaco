@@ -88,7 +88,7 @@ public sealed class MonitorScaleTests : IDisposable
     private static void AllSharp(DocumentViewModel doc, double scale)
     {
         WpfThread.PumpUntil(() => doc.Pages.Where(p => p.IsRealized).All(p => p.Image is not null && !p.IsRendering), "Las páginas no se dibujaron.");
-        Assert.NotEmpty(doc.Pages.Where(p => p.IsRealized));
+        Assert.Contains(doc.Pages, p => p.IsRealized);
         foreach (var page in doc.Pages.Where(p => p.IsRealized))
         {
             int pixels = ((BitmapSource)page.Image!).PixelWidth;

@@ -1965,10 +1965,13 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         page.Image = null;
     }
 
-    /// <summary>La miniatura salió de pantalla: pasa a la caché (pequeña) para volver a mostrarla sin dibujarla otra vez.</summary>
+    /// <summary>
+    /// La miniatura salió de pantalla: pasa a la caché (pequeña) para volver a mostrarla sin dibujarla otra vez. Solo si sigue vigente: al cambiar de monitor la lista se arma de nuevo, y la
+    /// anterior volvía, borrosa, a la caché recién vaciada.
+    /// </summary>
     public void ReleaseThumb(PageViewModel page)
     {
-        if (page.Thumb is BitmapSource thumb && page.ThumbRotation == _rotation)
+        if (page.Thumb is BitmapSource thumb && IsCurrentThumb(page))
         {
             RenderCache.Put(this, true, page.Index, 0, _rotation, thumb);
         }
@@ -1993,6 +1996,10 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private bool IsCurrentImage(PageViewModel page) =>
         page.Image is not null && Math.Abs(page.RenderedZoom - ImageZoom(page)) < 0.001 && page.RenderedRotation == _rotation && page.RenderedMode == Reading &&
         page.RenderedComments == CommentsOnPage && page.RenderedScale == DpiScale;
+
+    private (ReadingMode, CommentView, double) LookNow => (Reading, CommentsOnPage, DpiScale);
+
+    private bool IsCurrentThumb(PageViewModel page) => page.ThumbRotation == _rotation && page.ThumbLook == LookNow;
 
     /// <summary>Las miniaturas, después de cualquier página.</summary>
     private const int AfterPages = int.MaxValue - 2, AfterThumbs = int.MaxValue - 1;
@@ -2091,7 +2098,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         if (RenderCache.Take(this, true, page.Index, 0, _rotation) is { } cached)
         {
             page.Thumb = cached;
-            page.ThumbRotation = _rotation;
+            (page.ThumbRotation, page.ThumbLook) = (_rotation, LookNow);
             _ = CountPendingAsync(page);
             return;
         }
@@ -2131,7 +2138,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                     return;
                 }
                 page.Thumb = thumb;
-                page.ThumbRotation = _rotation;
+                (page.ThumbRotation, page.ThumbLook) = (_rotation, (mode, view, scale));
             }
             finally
             {

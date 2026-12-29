@@ -155,6 +155,9 @@ public sealed class PageViewModel : ObservableObject
     /// <summary>Giro con el que se dibujó la miniatura actual.</summary>
     public int ThumbRotation { get; set; }
 
+    /// <summary>Para qué modo de lectura, comentarios y monitor se dibujó la miniatura.</summary>
+    internal (Core.Ipc.ReadingMode Mode, Core.Ipc.CommentView Comments, double Scale) ThumbLook { get; set; }
+
     public string? Error
     {
         get => _error;
