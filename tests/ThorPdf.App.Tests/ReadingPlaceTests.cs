@@ -674,7 +674,8 @@ public sealed class ReadingPlaceTests : IDisposable
             WpfThread.Pump();
             var after = Under();
             Assert.True(after is { } a && before is { } b && a.Page == b.Page && Math.Abs(a.U - b.U) < 0.01 && Math.Abs(a.V - b.V) < 0.01,
-                $"{mode}, {string.Join(" → ", steps)}: estaba {before} y quedó {after}.");
+                $"{mode}, {string.Join(" → ", steps)}: estaba {before} y quedó {after}. Vista {scroller.ViewportWidth:0}×{scroller.ViewportHeight:0} en {scroller.HorizontalOffset:0}, {scroller.VerticalOffset:0} de " +
+                $"{scroller.ExtentWidth:0}×{scroller.ExtentHeight:0}; zoom {doc.Zoom}, página {doc.CurrentPage}; páginas: {string.Join("; ", viewer.Elements.Where(e => e.Key.Owner == doc).Select(e => $"{e.Key.Number} {(e.Value.IsVisible ? e.Value.TransformToAncestor(scroller).TransformBounds(new Rect(e.Value.RenderSize)).ToString(System.Globalization.CultureInfo.InvariantCulture) : "oculta")}"))}.");
         }
     });
 
