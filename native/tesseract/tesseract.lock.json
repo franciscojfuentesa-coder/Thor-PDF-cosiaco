@@ -1,0 +1,42 @@
+{
+  "version": "5.5.6",
+  "installerUrl": "https://github.com/tesseract-ocr/tesseract/releases/download/5.5.6/tesseract-ocr-w64-setup-5.5.6.20261219.exe",
+  "installerSha256": "094084a2c183be3b2d834ae5e15a942ebb85695ea164b1364e50d650c931d7e8",
+  "dlls": [
+    "libLerc.dll",
+    "libarchive-13.dll",
+    "libb2-1.dll",
+    "libbrotlicommon.dll",
+    "libbrotlidec.dll",
+    "libbz2-1.dll",
+    "libc++.dll",
+    "libcurl-4.dll",
+    "libdeflate.dll",
+    "libgif-7.dll",
+    "libiconv-2.dll",
+    "libidn2-0.dll",
+    "libintl-8.dll",
+    "libjpeg-8.dll",
+    "libleptonica-6.dll",
+    "liblz4.dll",
+    "liblzma-5.dll",
+    "libopenjp2-7.dll",
+    "libpng16-16.dll",
+    "libpsl-5.dll",
+    "libsharpyuv-0.dll",
+    "libssh2-1.dll",
+    "libtesseract-5.dll",
+    "libtiff-6.dll",
+    "libunistring-5.dll",
+    "libwebp-7.dll",
+    "libwebpmux-3.dll",
+    "libz-1.dll",
+    "libzstd.dll",
+    "zlib1.dll"
+  ],
+  "tessdataCommit": "87416418657359cb625c412a48b6e1d6d41c29bd",
+  "tessdata": {
+    "spa.traineddata": "6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464",
+    "eng.traineddata": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+  }
+}

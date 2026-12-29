@@ -1,0 +1,32 @@
+# Registro de cambios
+
+Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
+
+## [1.3.10-beta.1] — en preparación
+
+Mantenimiento, sin funciones nuevas. Todavía no se compila ni se prueba en Windows.
+
+- **Corregido: proteger un PDF muy grande** terminaba en «qpdf no pudo cifrar el documento. std::bad_alloc», desde unos 300 MB. También afectaba a Limpiar datos ocultos y a Ocultar información. El original nunca se tocaba. Si aun así falta memoria, el aviso lo dice en lenguaje común.
+- **PDFium 8218** (antes 8206), la base de la rama de Chrome 161. Topes al tamaño de fuentes e imágenes, y correcciones de memoria.
+- **PCRE2 10.50** en el traductor (antes 10.39, con avisos críticos). Su descarga ahora comprueba el SHA-256.
+- **Análisis de vulnerabilidades:** las 23 bibliotecas nativas tienen su versión identificada y 18 se revisan solas; antes, 4. Entran también las que van dentro de otras, como OpenSSL. El resumen dice cuáles hay que revisar a mano.
+- **Licencias de terceros:** avisos completos y, dentro de cada paquete, el texto de cada licencia. La compilación se detiene si una biblioteca nueva no trae la suya.
+- **Enlaces:** «Acerca de», manuales, privacidad y seguridad llevan al sitio oficial.
+- **Política de privacidad en inglés:** faltaba el párrafo sobre los cambios sin guardar, que ya estaba en español.
+
+## [1.3.9] — 2026-12-26
+
+Frente a la 1.3.6. El historial de este repositorio empieza después de esta versión.
+
+- **Conversiones rehechas:** Word con párrafos, tablas, columnas, encabezados, imágenes y vínculos; Excel con sus tablas, montos y fechas; texto en orden de lectura; imágenes hasta 600 ppp u otra resolución.
+- **Privacidad:** el texto tapado, recortado o invisible ya no pasa al convertir. **La 1.3.6 y las anteriores tienen este defecto:** conviene revisar los archivos convertidos con ellas desde un PDF así. Si el autor no permite copiar, tampoco se convierte.
+- **Edición:** cuadros de texto que se pueden cambiar después de guardar, símbolos, aviso antes de cambiar una fuente, y rehacer.
+- **Páginas e imágenes:** organizar con miniaturas, copiar entre documentos, dividir por tamaño o según el índice, intercalar; medidas, giro, recorte y transparencia de las imágenes.
+- **Compresión** hasta un tamaño, con comparación antes de guardar.
+- **Lectura:** recuerda el lugar, busca sin tildes con lista de resultados, atrás y adelante, y pestañas que se mueven y se recuperan.
+- **Comentarios:** ordenar, resolver varios, color y ocultarlos en pantalla.
+- **OCR por páginas** con resultado antes de agregar, y traducción por párrafos.
+- **Impresión** por páginas, con o sin comentarios.
+- **Trabajos largos** con avance real y cancelar.
+- **Corregido:** al organizar se podían guardar páginas del archivo equivocado; deshacer el movimiento de una imagen no la devolvía; transparencias que se perdían; palabras partidas al convertir.
+

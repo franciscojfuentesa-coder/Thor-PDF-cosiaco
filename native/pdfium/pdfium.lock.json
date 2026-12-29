@@ -1,0 +1,12 @@
+{
+  "source": "https://github.com/bblanchon/pdfium-binaries",
+  "tag": "chromium/8218",
+  "asset": "pdfium-win-x64.tgz",
+  "archiveSha256": "b2618ee0062c49b784d42457f8ec9a7fa600f2068f3a3da29abed81966eae6ec",
+  "dllSha256": "11d98455fb929224ae006ee7ff4166acd8e251a76bd258938e8baf8a4458d710",
+  "pdfiumVersion": "161.0.8218.0",
+  "buildArgs": "pdf_enable_v8 = false, pdf_enable_xfa = false",
+  "pinnedOn": "2026-12-27",
+  "chromeRevisado": "159.0.8154.107",
+  "note": "Actualizado desde chromium/8206. Es la base de la rama 161 de Chrome. Agrega un tope a las fuentes y a las imágenes JPEG 2000, y corrige memoria usada después de liberarse. Verificado: sin V8 ni XFA (args.gn), las mismas 471 funciones exportadas y las mismas DLL de Windows. chromeRevisado: última versión de Chrome cuyas correcciones de PDFium se comprobaron en este código."
+}

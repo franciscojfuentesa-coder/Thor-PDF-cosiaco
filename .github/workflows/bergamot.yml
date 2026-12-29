@@ -1,0 +1,124 @@
+# Compila el motor de traducción local (bergamot-translator, el de Firefox) como DLL para Windows y lo prueba
+# traduciendo con los modelos fijados en native/bergamot/bergamot.lock.json (verificados por SHA-256).
+name: Traductor (bergamot)
+
+on:
+  # Solo a mano, para diagnosticar: ci.yml ya lo compila cuando cambian sus fuentes, lo verifica y lo prueba. Antes se compilaba dos veces.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    env:
+      # CMake 4 rechaza proyectos antiguos (pcre2 se configura aparte y no recibe los -D de la línea de comandos).
+      CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Obtener bergamot-translator (commit fijado)
+        shell: pwsh
+        run: |
+          $lock = Get-Content native/bergamot/bergamot.lock.json -Raw | ConvertFrom-Json
+          git init src-translations
+          cd src-translations
+          git remote add origin $lock.translationsRepo
+          git fetch --depth 1 origin $lock.translationsCommit
+          git checkout --quiet FETCH_HEAD
+          $subs = @(
+            'inference/3rd_party/ssplit-cpp',
+            'inference/marian-fork/src/3rd_party/sentencepiece',
+            'inference/marian-fork/src/3rd_party/intgemm',
+            'inference/marian-fork/src/3rd_party/ruy',
+            'inference/marian-fork/src/3rd_party/simd_utils',
+            'inference/marian-fork/src/3rd_party/onnxjs',
+            'inference/marian-fork/src/3rd_party/fbgemm',
+            'inference/marian-fork/src/3rd_party/simple-websocket-server'
+          )
+          git submodule update --init --depth 1 --recursive @subs
+          New-Item -ItemType Directory inference/thor | Out-Null
+          Copy-Item ../native/bergamot/thor_bergamot.cpp, ../native/bergamot/smoke_test.cpp, ../native/bergamot/CMakeLists.txt inference/thor/
+          Add-Content inference/CMakeLists.txt "`nadd_subdirectory(thor)`n"
+          # pcre2 se enlaza estático: ssplit debe compilarse con PCRE2_STATIC (si no, busca las funciones en una DLL).
+          $third = 'inference/3rd_party/CMakeLists.txt'
+          Set-Content $third ("add_compile_definitions(PCRE2_STATIC)`n" + (Get-Content $third -Raw))
+          ../native/bergamot/Set-Pcre2.ps1 -Inference inference
+
+      - name: Configurar
+        shell: pwsh
+        run: |
+          cmake -S src-translations/inference -B build -A x64 `
+            -DUSE_WASM_COMPATIBLE_SOURCE=ON -DSSPLIT_USE_INTERNAL_PCRE2=ON -DGIT_SUBMODULE=OFF `
+            -DCOMPILE_TESTS=OFF -DBUILD_ARCH=x86-64 -DCMAKE_BUILD_TYPE=Release `
+            "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" -DCMAKE_DISABLE_FIND_PACKAGE_Doxygen=TRUE -DSMOKE_STACK=67108864
+
+      - name: Compilar
+        shell: pwsh
+        run: |
+          # pcre2 (para separar oraciones) se instala como pcre2-8-static.lib, pero ssplit lo busca como pcre2-8.lib.
+          cmake --build build --config Release --target pcre2 --parallel
+          if ($LASTEXITCODE -ne 0) { throw 'pcre2 no compiló' }
+          Copy-Item build/lib/pcre2-8-static.lib build/lib/pcre2-8.lib -Force
+          cmake --build build --config Release --target thorbergamot thorbergamot-smoke --parallel
+          if ($LASTEXITCODE -ne 0) { throw 'El traductor no compiló' }
+
+      - name: Diagnóstico de bibliotecas (si falla la compilación)
+        if: failure()
+        shell: pwsh
+        run: Get-ChildItem build -Recurse -Include *pcre2*.lib, *pcre2*.a | ForEach-Object { $_.FullName }
+
+      - name: Descargar modelos y verificar SHA-256
+        shell: pwsh
+        run: |
+          $lock = Get-Content native/bergamot/bergamot.lock.json -Raw | ConvertFrom-Json
+          New-Item -ItemType Directory models | Out-Null
+          foreach ($pair in $lock.models.PSObject.Properties) {
+            foreach ($kind in 'model', 'lex', 'vocab') {
+              $f = $pair.Value.$kind
+              $out = "models/$($pair.Name).$kind"
+              Invoke-WebRequest -Uri ($lock.attachmentsBase + $f.location) -OutFile $out -UseBasicParsing
+              $hash = (Get-FileHash $out -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($hash -ne $f.sha256) { throw "Hash distinto en $($pair.Name) $kind : $hash" }
+              Write-Host "$($pair.Name) $kind OK ($((Get-Item $out).Length) bytes)"
+            }
+          }
+
+      - name: Prueba de traducción
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter thorbergamot-smoke.exe | Select-Object -First 1
+          $dll = Get-ChildItem build -Recurse -Filter thorbergamot.dll | Select-Object -First 1
+          Copy-Item $dll.FullName $exe.DirectoryName -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory out -Force | Out-Null
+          Copy-Item $dll.FullName out/
+          Get-ChildItem build -Recurse -Filter thorbergamot.map | Select-Object -First 1 | Copy-Item -Destination out/
+          $ok = $false
+          foreach ($run in @(@('en-es', 'en', ''), @('es-en', 'es', ''))) {
+            $pair = $run[0]
+            $log = "out/smoke-$pair.txt"
+            & $exe.FullName "models/$pair.model" "models/$pair.lex" "models/$pair.vocab" $run[1] *> $log
+            $code = $LASTEXITCODE
+            Get-Content $log | ForEach-Object { Write-Host $_ }
+            Write-Host "resultado $pair = $('{0:X8}' -f $code)"
+            if ($code -eq 0) { $ok = $true }
+          }
+          if (-not $ok) { throw 'Ninguna variante tradujo' }
+
+      - name: Ubicar el fallo en el código
+        if: failure()
+        shell: pwsh
+        run: |
+          $map = Get-ChildItem build -Recurse -Filter thorbergamot.map | Select-Object -First 1
+          python native/bergamot/resolve_map.py $map.FullName out/smoke-en-es.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: thorbergamot-win-x64
+          retention-days: 3
+          path: out/

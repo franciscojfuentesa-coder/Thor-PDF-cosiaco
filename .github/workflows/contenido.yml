@@ -1,0 +1,25 @@
+# Este repositorio es público: en cada subida, también si es solo documentación, comprueba que no entre nada que no deba verse. Tarda menos de un minuto.
+name: Contenido público
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - shell: pwsh
+        run: |
+          ./tools/ci/Test-PublicContent.ps1
+          ./tools/ci/Test-Publication.ps1
+          ./tools/ci/Test-Retention.ps1

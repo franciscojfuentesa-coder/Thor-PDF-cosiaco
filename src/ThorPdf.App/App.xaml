@@ -1,0 +1,19 @@
+<Application x:Class="ThorPdf.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:ThorPdf.App"
+             ThemeMode="System"
+             ShutdownMode="OnMainWindowClose">
+    <!-- ThemeMode="System": tema Fluent claro u oscuro según Windows; ThorTheme lo cambia si se eligió otro en Preferencias. -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Estilos propios de THOR PDF (pestañas, herramientas, panel lateral) -->
+                <ResourceDictionary Source="Themes/Thor.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+            <local:EnumIndexConverter x:Key="EnumIndex" />
+            <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

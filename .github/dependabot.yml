@@ -1,0 +1,15 @@
+# Actualizaciones propuestas como pull requests (gratuito). No se compilan solas: antes de aceptar una, se inicia el CI en su rama.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci"
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "deps"

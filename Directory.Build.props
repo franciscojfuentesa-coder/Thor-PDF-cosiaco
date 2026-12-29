@@ -1,0 +1,27 @@
+﻿<Project>
+  <!-- Configuración común para todos los proyectos de THOR PDF. -->
+  <PropertyGroup>
+    <Version>1.3.10-beta.1</Version>
+    <Product>THOR PDF</Product>
+    <Company>Francisco Caudillo Fuentes</Company>
+    <Authors>Francisco Caudillo Fuentes</Authors>
+    <Copyright>© 2026 Francisco Caudillo Fuentes. Licencia Apache-2.0.</Copyright>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <!-- Archivos de bloqueo de NuGet: versiones exactas y hashes de contenido. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- En CI la restauración falla si un paquete no coincide con el bloqueo (versión o hash de contenido). Para
+         cambiar un paquete: actualizar Directory.Packages.props y los packages.lock.json en el mismo cambio. -->
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Mitigaciones del ejecutable (.NET ya activa ASLR/DEP; CET se pide explícitamente). -->
+    <CetCompat>true</CetCompat>
+    <!-- Sin telemetría de la propia compilación en los binarios. -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+</Project>

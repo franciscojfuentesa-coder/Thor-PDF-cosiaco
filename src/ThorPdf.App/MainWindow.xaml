@@ -1,0 +1,1787 @@
+﻿<Window x:Class="ThorPdf.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:ThorPdf.App"
+        Title="THOR PDF" Width="1280" Height="840" MinWidth="720" MinHeight="480"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Thor.Base}" Foreground="{DynamicResource Thor.Text}"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop"
+        Closing="Window_Closing" DpiChanged="Window_DpiChanged" KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp"
+        PreviewMouseDown="Window_PreviewMouseDown" PreviewMouseMove="Window_PreviewMouseMove"
+        StateChanged="Window_StateChanged">
+
+    <!-- Barra de título propia con las pestañas de los documentos (THOR PDF 1.1). Windows sigue moviendo, ajustando
+         y redimensionando la ventana; los botones de la barra se marcan como interactivos. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1"
+                      CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Window.CommandBindings>
+        <CommandBinding Command="ApplicationCommands.Open" Executed="Open_Executed" />
+        <CommandBinding Command="local:AppCommands.CloseTab" Executed="CloseTab_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="NavigationCommands.IncreaseZoom" Executed="ZoomIn_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="NavigationCommands.DecreaseZoom" Executed="ZoomOut_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.FitWidth" Executed="FitWidth_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.FitPage" Executed="FitPage_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.ActualSize" Executed="ActualSize_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="NavigationCommands.NextPage" Executed="NextPage_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="NavigationCommands.PreviousPage" Executed="PreviousPage_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="NavigationCommands.FirstPage" Executed="FirstPage_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="NavigationCommands.LastPage" Executed="LastPage_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.CopyPageText" Executed="CopyPageText_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Security" Executed="Security_Executed" />
+        <CommandBinding Command="local:AppCommands.Preferences" Executed="Preferences_Executed" />
+        <CommandBinding Command="local:AppCommands.About" Executed="About_Executed" />
+        <CommandBinding Command="local:AppCommands.Shortcuts" Executed="Shortcuts_Executed" />
+        <CommandBinding Command="local:AppCommands.GoToPage" Executed="GoToPage_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Back" Executed="Back_Executed" CanExecute="Back_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Forward" Executed="Forward_Executed" CanExecute="Forward_CanExecute" />
+        <CommandBinding Command="local:AppCommands.RotateRight" Executed="RotateRight_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.RotateLeft" Executed="RotateLeft_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Properties" Executed="Properties_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Highlight" Executed="Markup_Executed" CanExecute="Markup_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Underline" Executed="Markup_Executed" CanExecute="Markup_CanExecute" />
+        <CommandBinding Command="local:AppCommands.StrikeOut" Executed="Markup_Executed" CanExecute="Markup_CanExecute" />
+        <CommandBinding Command="local:AppCommands.StickyNote" Executed="StickyNote_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Draw" Executed="Draw_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="ApplicationCommands.Undo" Executed="UndoAnnotation_Executed" CanExecute="UndoAnnotation_CanExecute" />
+        <CommandBinding Command="ApplicationCommands.Redo" Executed="Redo_Executed" CanExecute="Redo_CanExecute" />
+        <CommandBinding Command="local:AppCommands.ReopenTab" Executed="ReopenTab_Executed" CanExecute="ReopenTab_CanExecute" />
+        <CommandBinding Command="local:AppCommands.MoveTabLeft" Executed="MoveTabLeft_Executed" CanExecute="MoveTab_CanExecute" />
+        <CommandBinding Command="local:AppCommands.MoveTabRight" Executed="MoveTabRight_Executed" CanExecute="MoveTab_CanExecute" />
+        <CommandBinding Command="ApplicationCommands.Save" Executed="SaveAnnotated_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="ApplicationCommands.SaveAs" Executed="SaveAs_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.OrganizePages" Executed="OrganizerView_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.ToggleSidePanel" Executed="ToggleSidePanel_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="ApplicationCommands.Find" Executed="Find_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.FindNext" Executed="FindNext_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.FindPrevious" Executed="FindPrevious_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="ApplicationCommands.Print" Executed="Print_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="ApplicationCommands.Copy" Executed="Copy_Executed" CanExecute="Copy_CanExecute" />
+        <CommandBinding Command="local:AppCommands.FullScreen" Executed="FullScreen_Executed" />
+    </Window.CommandBindings>
+
+    <Window.InputBindings>
+        <KeyBinding Command="ApplicationCommands.SaveAs" Key="S" Modifiers="Ctrl+Shift" />
+        <KeyBinding Command="ApplicationCommands.Redo" Key="Z" Modifiers="Ctrl+Shift" />
+        <KeyBinding Command="NavigationCommands.IncreaseZoom" Key="OemPlus" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.IncreaseZoom" Key="Add" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.DecreaseZoom" Key="OemMinus" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.DecreaseZoom" Key="Subtract" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.NextPage" Key="PageDown" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.PreviousPage" Key="PageUp" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.FirstPage" Key="Home" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.LastPage" Key="End" Modifiers="Ctrl" />
+    </Window.InputBindings>
+
+    <Window.Resources>
+        <!-- Plantilla de una página: imagen, resaltados, selección y enlaces -->
+        <DataTemplate x:Key="PageTemplate">
+            <Border Margin="16,6" HorizontalAlignment="Center" Background="{DynamicResource Thor.Page}"
+                    Width="{Binding DisplayWidth}" Height="{Binding DisplayHeight}"
+                    BorderBrush="#33000000" BorderThickness="1"
+                    AutomationProperties.Name="{Binding AccessibleName}"
+                    Loaded="Page_Loaded" Unloaded="Page_Unloaded" Cursor="IBeam"
+                    MouseLeftButtonDown="Page_MouseDown" MouseMove="Page_MouseMove" MouseLeftButtonUp="Page_MouseUp"
+                    LostMouseCapture="Page_LostMouseCapture" SizeChanged="Page_SizeChanged">
+                <Grid>
+                    <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <!-- Resaltados de búsqueda y selección en un lienzo de 1000 x 1000 estirado sobre la página -->
+                    <Viewbox Stretch="Fill" IsHitTestVisible="False">
+                        <Grid Width="1000" Height="1000">
+                            <ItemsControl ItemsSource="{Binding Highlights}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="{Binding Brush}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <!-- Zonas marcadas para ocultar: negro translúcido con borde rojo (aún no aplicadas) -->
+                            <ItemsControl ItemsSource="{Binding RedactionRects}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="#AA000000" Stroke="#E0322D" StrokeThickness="1.5" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <!-- El comentario elegido en el panel -->
+                            <Canvas DataContext="{Binding CommentFocus}">
+                                <Rectangle Canvas.Left="{Binding X}" Canvas.Top="{Binding Y}" Width="{Binding W}" Height="{Binding H}" RadiusX="5" RadiusY="5"
+                                           Stroke="{DynamicResource Thor.Accent}" StrokeThickness="2.5">
+                                    <Rectangle.Style>
+                                        <Style TargetType="Rectangle">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Rectangle.Style>
+                                </Rectangle>
+                            </Canvas>
+                            <ItemsControl ItemsSource="{Binding SelectionRects}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="#553399FF" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </Viewbox>
+                    <!-- Enlaces: zonas activas transparentes. Los externos piden confirmación. -->
+                    <Viewbox Stretch="Fill">
+                        <ItemsControl ItemsSource="{Binding Links}" Width="1000" Height="1000">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <Canvas />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                    <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="Transparent" Cursor="Hand"
+                                               ToolTip="{Binding ToolTip}" MouseLeftButtonUp="Link_MouseUp" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Viewbox>
+                    <!-- Campos propuestos al identificar un formulario (recuadros azules mientras se revisan) -->
+                    <ItemsControl ItemsSource="{Binding FieldProposals}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                                <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Width="{Binding Width}" Height="{Binding Height}" Opacity="{Binding Opacity}" Cursor="Hand"
+                                      Background="#142457D6" ToolTip="{Binding Chip}" MouseLeftButtonDown="FieldProposal_MouseDown">
+                                    <Rectangle x:Name="Frame" Stroke="#2457D6" StrokeThickness="1.5" StrokeDashArray="4 2" RadiusX="2" RadiusY="2" />
+                                    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-18,-4,0" Background="#2457D6"
+                                            CornerRadius="3" Padding="5,1" IsHitTestVisible="False">
+                                        <TextBlock Text="{Binding Chip}" Foreground="White" FontSize="10" FontWeight="SemiBold"
+                                                   MaxWidth="260" TextTrimming="CharacterEllipsis" />
+                                    </Border>
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                        <Setter TargetName="Frame" Property="StrokeDashArray" Value="{x:Null}" />
+                                        <Setter TargetName="Frame" Property="StrokeThickness" Value="2.5" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <!-- Imágenes movibles (Editar → Imágenes): arrastrar para mover; esquinas para cambiar el tamaño -->
+                    <ItemsControl ItemsSource="{Binding ImageOverlays}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                                <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Width="{Binding Width}" Height="{Binding Height}">
+                                    <Rectangle x:Name="Frame" Stroke="#2457D6" StrokeThickness="1.5" StrokeDashArray="4 2" Fill="#102457D6"
+                                               Cursor="SizeAll" Tag="move" ToolTip="{local:T 'Imagen · arrastre para mover · esquinas: tamaño (Mayús: libre) · flechas: ajuste fino'}"
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" LostMouseCapture="ImageOverlay_LostMouseCapture" />
+                                    <Rectangle Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-5" Fill="White"
+                                               Stroke="#2457D6" StrokeThickness="1.5" Cursor="SizeNWSE" Tag="nw" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" LostMouseCapture="ImageOverlay_LostMouseCapture" />
+                                    <Rectangle Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="-5" Fill="White"
+                                               Stroke="#2457D6" StrokeThickness="1.5" Cursor="SizeNESW" Tag="ne" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" LostMouseCapture="ImageOverlay_LostMouseCapture" />
+                                    <Rectangle Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-5" Fill="White"
+                                               Stroke="#2457D6" StrokeThickness="1.5" Cursor="SizeNESW" Tag="sw" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" LostMouseCapture="ImageOverlay_LostMouseCapture" />
+                                    <Rectangle Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="-5" Fill="White"
+                                               Stroke="#2457D6" StrokeThickness="1.5" Cursor="SizeNWSE" Tag="se" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" LostMouseCapture="ImageOverlay_LostMouseCapture" />
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                        <Setter TargetName="Frame" Property="StrokeDashArray" Value="{x:Null}" />
+                                        <Setter TargetName="Frame" Property="StrokeThickness" Value="2" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <!-- Párrafos editables (Editar texto): punteados; al hacer clic, cuadro para escribir con el texto acomodado -->
+                    <ItemsControl ItemsSource="{Binding TextBlocks}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                                <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid x:Name="Root" Width="{Binding Width}" MinHeight="{Binding Height}">
+                                    <Rectangle x:Name="Frame" Stroke="#8A93A6" StrokeThickness="1" StrokeDashArray="3 2" Fill="#01FFFFFF"
+                                               Cursor="IBeam" ToolTip="{local:T 'Clic para editar este párrafo'}" MouseLeftButtonDown="TextBlock_MouseDown" />
+                                    <!-- Asa para mover el párrafo: aparece al pasar el mouse (zona invisible pegada al borde) -->
+                                    <Border x:Name="GripArea" Width="20" Height="24" Margin="-20,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                            Background="#01FFFFFF" Cursor="SizeAll" ToolTip="{local:T 'Arrastre para mover el párrafo: se alinea solo con los demás (Alt: libre)'}"
+                                            MouseLeftButtonDown="TextGrip_MouseDown" MouseMove="TextGrip_MouseMove" MouseLeftButtonUp="TextGrip_MouseUp"
+                                            LostMouseCapture="TextGrip_LostMouseCapture">
+                                        <Border x:Name="Grip" Width="16" Height="22" HorizontalAlignment="Left" CornerRadius="3" Background="#2457D6" Visibility="Hidden">
+                                            <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xE7C2;" Foreground="White" FontSize="11"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                    </Border>
+                                    <TextBox x:Name="Editor" Style="{x:Null}" Visibility="Collapsed" Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
+                                             FontFamily="{Binding PreviewFont}" FontSize="{Binding PreviewFontSize}" FontWeight="{Binding PreviewWeight}"
+                                             FontStyle="{Binding PreviewStyle}" Foreground="{Binding Foreground}" Background="White"
+                                             BorderBrush="#2457D6" BorderThickness="1.5" Padding="1,0" TextWrapping="Wrap" AcceptsReturn="True"
+                                             VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
+                                             AutomationProperties.Name="{local:T 'Texto del párrafo'}"
+                                             PreviewKeyDown="TextEditor_PreviewKeyDown" IsVisibleChanged="TextEditor_IsVisibleChanged" />
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <Trigger SourceName="Root" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Grip" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding IsDragging}" Value="True">
+                                        <Setter TargetName="Grip" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="Frame" Property="Stroke" Value="#2457D6" />
+                                        <Setter TargetName="Frame" Property="StrokeDashArray" Value="{x:Null}" />
+                                        <Setter TargetName="Frame" Property="Fill" Value="#142457D6" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                        <Setter TargetName="Editor" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="Frame" Property="Visibility" Value="Collapsed" />
+                                        <Setter TargetName="GripArea" Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <!-- Guías de alineación al mover o agregar texto o imágenes -->
+                    <ItemsControl ItemsSource="{Binding Guides}" Focusable="False" IsHitTestVisible="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Line X1="{Binding X1}" Y1="{Binding Y1}" X2="{Binding X2}" Y2="{Binding Y2}" Stroke="#E0457B"
+                                      StrokeThickness="1" StrokeDashArray="4 3" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding Error}" Foreground="#B00020" TextWrapping="Wrap" Margin="16"
+                               VerticalAlignment="Center" HorizontalAlignment="Center"
+                               Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Barra de título: logo, pestañas de documentos y botones de la ventana -->
+        <Grid x:Name="TitleBar" Grid.Row="0" Height="44" Background="{DynamicResource Thor.Base}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,12,0">
+                <Image Source="pack://application:,,,/ThorPdf;component/Assets/thor-logo-64.png" Width="20" Height="20"
+                       RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="THOR PDF" />
+                <TextBlock Text="THOR PDF" Margin="8,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+            <!-- «+» primero en el código: así las pestañas se reparten lo que queda. A la derecha, espacio para mover la ventana. -->
+            <DockPanel Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,48,0">
+                <Button DockPanel.Dock="Right" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE710;" Margin="2,0,0,4" Width="30" Height="30"
+                        Click="NewTab_Click" ToolTip="{local:T 'Inicio: archivos recientes y abrir un PDF (Ctrl+T)'}" AutomationProperties.Name="{local:T 'Inicio: archivos recientes y abrir un PDF'}"
+                        WindowChrome.IsHitTestVisibleInChrome="True" />
+                <Grid>
+                <ListBox x:Name="DocTabStrip" Style="{StaticResource Thor.StripList}" ItemContainerStyle="{StaticResource Thor.DocTab}"
+                         SelectedItem="{Binding SelectedItem, ElementName=Tabs, Mode=TwoWay}"
+                         PreviewMouseDown="DocTabStrip_PreviewMouseDown" PreviewMouseUp="DocTabStrip_PreviewMouseUp" PreviewKeyDown="DocTabStrip_PreviewKeyDown"
+                         ContextMenuOpening="DocTabStrip_ContextMenuOpening" PreviewMouseMove="DocTabStrip_PreviewMouseMove" LostMouseCapture="DocTabStrip_LostMouseCapture"
+                         WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="{local:T 'Documentos abiertos'}">
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="{local:T '_Cerrar'}" InputGestureText="Ctrl+W" Click="TabMenuClose_Click" />
+                            <MenuItem x:Name="TabMenuCloseOthers" Header="{local:T 'Cerrar las _otras'}" Click="TabMenuCloseOthers_Click" />
+                            <MenuItem Header="{local:T 'Cerrar _todas'}" Click="TabMenuCloseAll_Click" />
+                            <Separator />
+                            <MenuItem x:Name="TabMenuLeft" Header="{local:T 'Mover a la _izquierda'}" InputGestureText="{local:T 'Ctrl+Mayús+RePág'}" Click="TabMenuMoveLeft_Click" />
+                            <MenuItem x:Name="TabMenuRight" Header="{local:T 'Mover a la _derecha'}" InputGestureText="{local:T 'Ctrl+Mayús+AvPág'}" Click="TabMenuMoveRight_Click" />
+                            <Separator />
+                            <MenuItem x:Name="TabMenuReopen" Header="{local:T '_Volver a abrir la pestaña cerrada'}" InputGestureText="{local:T 'Ctrl+Mayús+T'}" Click="TabMenuReopen_Click" />
+                            <Separator />
+                            <MenuItem Header="{local:T 'Copiar _ruta del archivo'}" Click="TabMenuCopyPath_Click" />
+                            <MenuItem Header="{local:T 'Abrir _ubicación del archivo'}" Click="TabMenuReveal_Click" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <local:TabStripPanel />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel ToolTip="{Binding TabToolTip}">
+                                <Button x:Name="CloseTab" DockPanel.Dock="Right" Style="{StaticResource Thor.IconButton}" Width="26" Height="26" Margin="6,0,0,0"
+                                        local:Ui.Glyph="&#xE711;" FontSize="10" Click="TabCloseButton_Click" Tag="{Binding}"
+                                        ToolTip="{local:T 'Cerrar (Ctrl+W)'}" AutomationProperties.Name="{local:T 'Cerrar pestaña'}" Focusable="False" />
+                                <!-- Antes del nombre: el ícono del documento o, con cambios sin guardar, un punto (nunca queda cortado) -->
+                                <Grid DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="DocIcon" Text="&#xE8A5;" FontFamily="{StaticResource Thor.IconFont}" FontSize="13" />
+                                    <Ellipse x:Name="Unsaved" Width="9" Height="9" Margin="2" Fill="{DynamicResource Thor.Accent}" Visibility="Collapsed" />
+                                </Grid>
+                                <local:TabName Text="{Binding Title}" Shared="{Binding SharedTitleStart}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DataTemplate.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding (local:Ui.IsCompact), RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True" />
+                                        <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter TargetName="CloseTab" Property="Visibility" Value="Collapsed" />
+                                </MultiDataTrigger>
+                                <DataTrigger Binding="{Binding (local:Ui.IsCompact), RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                    <Setter TargetName="DocIcon" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding HasUnsavedChanges}" Value="True">
+                                    <Setter TargetName="DocIcon" Property="Visibility" Value="Collapsed" />
+                                    <Setter TargetName="Unsaved" Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                    <!-- Dónde quedaría la pestaña que se está arrastrando -->
+                    <Border x:Name="TabDropMark" Width="3" CornerRadius="1.5" Margin="0,6,0,4" HorizontalAlignment="Left" Background="{DynamicResource Thor.Accent}" Visibility="Collapsed" IsHitTestVisible="False" />
+                </Grid>
+            </DockPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+                <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE713;" Command="local:AppCommands.Preferences" Margin="0,0,6,0"
+                        ToolTip="{local:T 'Preferencias (Ctrl+,)'}" AutomationProperties.Name="{local:T 'Preferencias'}" />
+                <Button x:Name="MinimizeButton" Style="{StaticResource Thor.CaptionButton}" local:Ui.Glyph="&#xE921;"
+                        Click="Minimize_Click" ToolTip="{local:T 'Minimizar'}" AutomationProperties.Name="{local:T 'Minimizar'}" />
+                <Button x:Name="MaximizeButton" Style="{StaticResource Thor.CaptionButton}" local:Ui.Glyph="&#xE922;"
+                        Click="MaximizeRestore_Click" ToolTip="{local:T 'Maximizar'}" AutomationProperties.Name="{local:T 'Maximizar'}" />
+                <Button Style="{StaticResource Thor.CloseButton}" Click="CloseWindow_Click" ToolTip="{local:T 'Cerrar'}" AutomationProperties.Name="{local:T 'Cerrar'}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Herramientas en siete pestañas por tarea. Todas las funciones de los menús anteriores siguen aquí,
+             con los mismos atajos de teclado; Alt + la letra subrayada abre cada pestaña. -->
+        <StackPanel x:Name="ToolBars" Grid.Row="1" SizeChanged="ToolBars_SizeChanged" Background="{DynamicResource Thor.Surface}">
+            <DockPanel Margin="10,4,10,0">
+                <Button x:Name="FindButton" DockPanel.Dock="Right" Command="ApplicationCommands.Find" Width="280" Height="30" Cursor="IBeam"
+                        ToolTip="{local:T 'Buscar en el documento (Ctrl+F)'}" AutomationProperties.Name="{local:T 'Buscar en el documento'}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" CornerRadius="6" Background="{DynamicResource Thor.Field}" Padding="10,0"
+                                    BorderThickness="1" BorderBrush="Transparent">
+                                <DockPanel VerticalAlignment="Center">
+                                    <TextBlock DockPanel.Dock="Left" Text="&#xE721;" FontFamily="{StaticResource Thor.IconFont}" FontSize="13" Margin="0,0,8,0"
+                                               Foreground="{DynamicResource Thor.SubText}" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Right" Text="Ctrl+F" Foreground="{DynamicResource Thor.SubText}" FontSize="12" />
+                                    <TextBlock Text="{local:T 'Buscar en el documento'}" Foreground="{DynamicResource Thor.SubText}" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Border}" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="Bd" Property="Opacity" Value="0.5" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+                <StackPanel x:Name="RibbonTabs" Orientation="Horizontal" HorizontalAlignment="Left" AutomationProperties.Name="{local:T 'Pestañas de herramientas'}">
+                    <RadioButton x:Name="RibbonHome" Style="{StaticResource Thor.RibbonTab}" Content="{local:T '_Inicio'}" IsChecked="True" />
+                    <RadioButton x:Name="RibbonEdit" Style="{StaticResource Thor.RibbonTab}" Content="{local:T '_Editar'}" />
+                    <RadioButton x:Name="RibbonComment" Style="{StaticResource Thor.RibbonTab}" Content="{local:T '_Comentar'}" />
+                    <RadioButton x:Name="RibbonOrganize" Style="{StaticResource Thor.RibbonTab}" Content="{local:T '_Organizar'}" />
+                    <RadioButton x:Name="RibbonProtect" Style="{StaticResource Thor.RibbonTab}" Content="{local:T '_Proteger'}" />
+                    <RadioButton x:Name="RibbonConvert" Style="{StaticResource Thor.RibbonTab}" Content="{local:T 'Con_vertir'}" />
+                    <RadioButton x:Name="RibbonTools" Style="{StaticResource Thor.RibbonTab}" Content="{local:T '_Herramientas'}" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Inicio -->
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonHome, Converter={StaticResource BoolToVisibility}}">
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8E5;" Content="{local:T 'Abrir'}" Command="ApplicationCommands.Open" ToolTip="{local:T 'Abrir (Ctrl+O)'}" />
+                <!-- Guardar y, en la flecha, las otras formas de guardar -->
+                <StackPanel Orientation="Horizontal" Margin="1,0">
+                    <Button x:Name="SaveButton" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74E;" Content="{local:T 'Guardar'}" Command="ApplicationCommands.Save"
+                            local:Tool.Needs="Document" Margin="0" Padding="8,0,4,0"
+                            ToolTip="{local:T 'Guarda el documento con sus cambios como un archivo nuevo, o reemplaza el original si lo elige (Ctrl+S)'}" />
+                    <Button x:Name="SaveMoreButton" Style="{StaticResource Thor.IconButton}" Width="24" Height="36" Margin="0" Click="DropDown_Click"
+                            local:Tool.Needs="Document" ToolTip="{local:T 'Guardar como otro archivo o formato'}" AutomationProperties.Name="{local:T 'Otras formas de guardar'}">
+                        <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="-7,0,0,0" />
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{local:T '_Guardar'}" InputGestureText="Ctrl+S" Command="ApplicationCommands.Save" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="{local:T 'Guardar _como…'}" InputGestureText="{local:T 'Ctrl+Mayús+S'}" Command="ApplicationCommands.SaveAs" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          ToolTip="{local:T 'PDF, Word, Excel, PowerPoint, texto o imágenes, en un solo paso (Ctrl+Mayús+S)'}" />
+                                <MenuItem Header="{local:T 'Guardar una co_pia…'}" Click="SaveCopy_Click"
+                                          ToolTip="{local:T 'Guarda el documento como un archivo nuevo. Si la vista está girada, el giro se aplica a la copia.'}" />
+                                <MenuItem Header="{local:T 'Guardar una copia más _liviana…'}" Click="Compress_Click"
+                                          ToolTip="{local:T 'Comprime las fotos de la copia. Guardar nunca las comprime por su cuenta.'}" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                </StackPanel>
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE749;" Content="{local:T 'Imprimir'}" Command="ApplicationCommands.Print" ToolTip="{local:T 'Imprimir (Ctrl+P)'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C8;" Content="{local:T 'Copiar texto'}" Command="local:AppCommands.CopyPageText" ToolTip="{local:T 'Copiar el texto de la página actual (Ctrl+Mayús+C)'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE9A6;" Click="DropDown_Click" ToolTip="{local:T 'Ajustar al ancho, a la página o tamaño real'}" AutomationProperties.Name="{local:T 'Ajustar'}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{local:T 'Ajustar'}" />
+                        <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="{local:T 'Al _ancho'}" Command="local:AppCommands.FitWidth" InputGestureText="Ctrl+2" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                            <MenuItem Header="{local:T 'A la _página'}" Command="local:AppCommands.FitPage" InputGestureText="Ctrl+0" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                            <MenuItem Header="{local:T '_Tamaño real'}" Command="local:AppCommands.ActualSize" InputGestureText="Ctrl+1" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7AD;" Click="DropDown_Click" ToolTip="{local:T 'Girar la página actual (se guarda con Guardar) o la vista de todas las páginas (solo para leer)'}" AutomationProperties.Name="{local:T 'Girar'}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{local:T 'Girar'}" />
+                        <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="{local:T 'Esta página a la _izquierda'}" Click="RotateCurrentPage_Click" Tag="-1"
+                                      ToolTip="{local:T 'Gira solo la página actual. Queda pendiente (•) hasta que pulse Guardar; no crea copias.'}" />
+                            <MenuItem Header="{local:T 'Esta página a la _derecha'}" Click="RotateCurrentPage_Click" Tag="1"
+                                      ToolTip="{local:T 'Gira solo la página actual. Queda pendiente (•) hasta que pulse Guardar; no crea copias.'}" />
+                            <Separator />
+                            <MenuItem Header="{local:T 'Vista de todas las páginas a la i_zquierda'}" Command="local:AppCommands.RotateLeft" InputGestureText="{local:T 'Ctrl+Mayús+R'}" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                      ToolTip="{local:T 'Solo para leer: el archivo no cambia'}" />
+                            <MenuItem Header="{local:T 'Vista de todas las páginas a la de_recha'}" Command="local:AppCommands.RotateRight" InputGestureText="Ctrl+R" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                      ToolTip="{local:T 'Solo para leer: el archivo no cambia'}" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE736;" Click="DropDown_Click" ToolTip="{local:T 'Aspecto de las páginas en pantalla. El PDF, la impresión y lo que exporte no cambian.'}" AutomationProperties.Name="{local:T 'Lectura'}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{local:T 'Lectura'}" />
+                        <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.ContextMenu>
+                        <ContextMenu Opened="ReadingMenu_Opened">
+                            <MenuItem Header="{local:T '_Original'}" Click="Reading_Click" Tag="Original" />
+                            <MenuItem Header="{local:T '_Sepia'}" Click="Reading_Click" Tag="Sepia" />
+                            <MenuItem Header="{local:T 'Os_curo'}" Click="Reading_Click" Tag="Dark" />
+                            <MenuItem Header="{local:T '_Gris suave'}" Click="Reading_Click" Tag="Gray" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A0;" Content="{local:T 'Panel lateral'}" Command="local:AppCommands.ToggleSidePanel" ToolTip="{local:T 'Miniaturas, índice, comentarios, formulario, adjuntos y traducción (F4)'}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE740;" Content="{local:T 'Pantalla completa'}" Command="local:AppCommands.FullScreen" ToolTip="{local:T 'Pantalla completa (F11)'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE946;" Content="{local:T 'Propiedades'}" Command="local:AppCommands.Properties" ToolTip="{local:T 'Propiedades del documento (Ctrl+D)'}" />
+            </local:ToolRow>
+
+            <!-- Editar -->
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonEdit, Converter={StaticResource BoolToVisibility}}">
+                <Button local:Tool.Needs="Edit" local:Tool.Id="texto" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8AC;" Content="{local:T 'Editar texto'}" Click="EditText_Click"
+                        ToolTip="{local:T 'Haga clic en un párrafo y escriba: el texto se acomoda solo dentro del mismo ancho'}" />
+                <Button local:Tool.Needs="Edit" local:Tool.Id="imagenes" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="{local:T 'Imágenes'}" Click="EditImages_Click"
+                        ToolTip="{local:T 'Mover las imágenes de la página y cambiar su tamaño'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button local:Tool.Needs="Edit" local:Tool.Id="campos" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7C3;" Content="{local:T 'Identificar formularios'}" Click="IdentifyForms_Click"
+                        ToolTip="{local:T 'Convierte los cuadros, casillas y círculos dibujados en la página en campos rellenables. Usted revisa cada uno antes de crearlos.'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Deshacer'}" local:Tool.Needs="Undo" Command="ApplicationCommands.Undo" ToolTip="{local:T 'Deshacer (Ctrl+Z)'}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A6;" Content="{local:T 'Rehacer'}" local:Tool.Needs="Redo" Command="ApplicationCommands.Redo" ToolTip="{local:T 'Rehacer lo que se deshizo (Ctrl+Y)'}" />
+            </local:ToolRow>
+
+            <!-- Comentar -->
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonComment, Converter={StaticResource BoolToVisibility}}">
+                <Button local:Tool.Needs="Selection" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7E6;" Content="{local:T 'Resaltar'}" Command="local:AppCommands.Highlight"
+                        ToolTip="{local:T 'Resaltar el texto seleccionado (Ctrl+Mayús+H)'}" />
+                <Button local:Tool.Needs="Annotate" Style="{StaticResource Thor.ToolButton}" Click="DropDown_Click" Padding="6,0" ToolTip="{local:T 'Color de los comentarios'}" AutomationProperties.Name="{local:T 'Color de los comentarios'}">
+                    <StackPanel Orientation="Horizontal">
+                        <Border x:Name="CurrentColorSwatch" Width="14" Height="14" CornerRadius="3" Background="#FFE600" BorderBrush="#55000000" BorderThickness="1" />
+                        <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem x:Name="ColorYellow" Header="{local:T '_Amarillo'}" IsCheckable="True" IsChecked="True" Click="AnnotColor_Click" Tag="FFE600" />
+                            <MenuItem x:Name="ColorGreen" Header="{local:T '_Verde'}" IsCheckable="True" Click="AnnotColor_Click" Tag="7CDB4B" />
+                            <MenuItem x:Name="ColorBlue" Header="{local:T 'A_zul'}" IsCheckable="True" Click="AnnotColor_Click" Tag="5AB4FF" />
+                            <MenuItem x:Name="ColorPink" Header="{local:T 'R_osado'}" IsCheckable="True" Click="AnnotColor_Click" Tag="FF7EB6" />
+                            <MenuItem x:Name="ColorRed" Header="{local:T '_Rojo'}" IsCheckable="True" Click="AnnotColor_Click" Tag="E0322D" />
+                            <MenuItem x:Name="ColorBlack" Header="{local:T '_Negro'}" IsCheckable="True" Click="AnnotColor_Click" Tag="000000" />
+                            <MenuItem x:Name="ColorNone" Header="{local:T '_Transparente (quita resaltado, subrayado o tachado)'}" IsCheckable="True" Click="AnnotColor_Click" Tag="none" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <Button local:Tool.Needs="Selection" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8DC;" Content="{local:T 'Subrayar'}" Command="local:AppCommands.Underline" ToolTip="{local:T 'Subrayar el texto seleccionado (Ctrl+Mayús+U)'}" />
+                <Button local:Tool.Needs="Selection" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE738;" Content="{local:T 'Tachar'}" Command="local:AppCommands.StrikeOut" ToolTip="{local:T 'Tachar el texto seleccionado (Ctrl+Mayús+X)'}" />
+                <Button local:Tool.Needs="Selection" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE75C;" Content="{local:T 'Quitar marcado'}" Click="EraseHighlight_Click"
+                        ToolTip="{local:T 'Quita el resaltado, subrayado o tachado del texto seleccionado'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="nota" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE70B;" Content="{local:T 'Nota'}" Command="local:AppCommands.StickyNote"
+                        ToolTip="{local:T 'Nota adhesiva: luego haga clic en la página (Ctrl+Mayús+N)'}" />
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="cuadro" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="{local:T 'Texto'}" Click="Tool_Click" Tag="FreeText"
+                        ToolTip="{local:T 'Cuadro de texto: luego haga clic en la página'}" />
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="dibujo" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE70F;" Content="{local:T 'Dibujo'}" Command="local:AppCommands.Draw"
+                        ToolTip="{local:T 'Dibujo a mano alzada (Ctrl+Mayús+D)'}" />
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="formas" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE739;" Click="DropDown_Click" ToolTip="{local:T 'Rectángulo, elipse, flecha o línea'}" AutomationProperties.Name="{local:T 'Formas'}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{local:T 'Formas'}" />
+                        <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="{local:T '_Rectángulo'}" Click="Tool_Click" Tag="Rectangle" />
+                            <MenuItem Header="{local:T '_Elipse'}" Click="Tool_Click" Tag="Ellipse" />
+                            <MenuItem Header="{local:T '_Flecha'}" Click="Tool_Click" Tag="Arrow" />
+                            <MenuItem Header="{local:T '_Línea'}" Click="Tool_Click" Tag="Line" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="sello" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8EC;" Click="DropDown_Click" ToolTip="{local:T 'Aprobado, revisado, confidencial, borrador, rechazado o urgente'}" AutomationProperties.Name="{local:T 'Sello'}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{local:T 'Sello'}" />
+                        <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="{local:T '_Aprobado'}" Click="Tool_Click" Tag="stamp:Approved" />
+                            <MenuItem Header="{local:T '_Revisado'}" Click="Tool_Click" Tag="stamp:Reviewed" />
+                            <MenuItem Header="{local:T '_Confidencial'}" Click="Tool_Click" Tag="stamp:Confidential" />
+                            <MenuItem Header="{local:T '_Borrador'}" Click="Tool_Click" Tag="stamp:Draft" />
+                            <MenuItem Header="{local:T 'Re_chazado'}" Click="Tool_Click" Tag="stamp:Rejected" />
+                            <MenuItem Header="{local:T '_Urgente'}" Click="Tool_Click" Tag="stamp:Urgent" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="firma" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8FB;" Content="{local:T 'Firmar'}" Click="Sign_Click" ToolTip="{local:T 'Firmar con su firma guardada'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Deshacer'}" local:Tool.Needs="Undo" Command="ApplicationCommands.Undo" ToolTip="{local:T 'Deshacer el último comentario (Ctrl+Z)'}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A6;" Content="{local:T 'Rehacer'}" local:Tool.Needs="Redo" Command="ApplicationCommands.Redo" ToolTip="{local:T 'Rehacer lo que se deshizo (Ctrl+Y)'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button local:Tool.Needs="Document" local:Tool.Id="sin-comentarios" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xED1A;" Content="{local:T 'Ocultar comentarios'}" Click="HideComments_Click"
+                        ToolTip="{local:T 'Deja de verlos en la página, y al pulsar otra vez se vuelven a ver. No se eliminan: siguen en el PDF, al imprimir y al compartirlo. Para quitarlos use Proteger → Limpiar datos ocultos.'}" />
+            </local:ToolRow>
+
+            <!-- Organizar -->
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonOrganize, Converter={StaticResource BoolToVisibility}}">
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A9;" Content="{local:T 'Organizar con miniaturas'}" Click="OrganizerView_Click"
+                        ToolTip="{local:T 'Reordenar arrastrando, girar, recortar, duplicar, eliminar e insertar páginas (Ctrl+Mayús+O)'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8CB;" Content="{local:T 'Extraer o reordenar'}" Click="Organize_Click"
+                        ToolTip="{local:T 'Guarda en un PDF nuevo las páginas que elija, en el orden que indique'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;" Content="{local:T 'Eliminar páginas'}" Click="OrganizeDelete_Click"
+                        ToolTip="{local:T 'Guarda una copia sin las páginas que elija; el original no cambia'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7AD;" Content="{local:T 'Girar de forma permanente'}" Click="OrganizeRotate_Click"
+                        ToolTip="{local:T 'Guarda una copia con las páginas giradas para siempre, no solo en pantalla'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C6;" Content="{local:T 'Dividir'}" Click="OrganizeSplit_Click"
+                        ToolTip="{local:T 'Separa el documento en varios PDF: por cantidad de páginas, por tamaño o según su índice'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE710;" Content="{local:T 'Combinar con otros PDF'}" Click="Merge_Click"
+                        ToolTip="{local:T 'Une este documento con otros en un solo PDF nuevo'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8AB;" Content="{local:T 'Intercalar'}" Click="Interleave_Click"
+                        ToolTip="{local:T 'Alterna las páginas de este documento con las de otro: sirve para juntar anversos y reversos escaneados por separado'}" />
+            </local:ToolRow>
+
+            <!-- Proteger -->
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonProtect, Converter={StaticResource BoolToVisibility}}">
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE72E;" Content="{local:T 'Poner contraseña'}" Click="Protect_Click"
+                        ToolTip="{local:T 'Guarda una copia cifrada que pide contraseña para abrirla o para cambiarla'}" />
+                <Button local:Tool.Needs="Encrypted" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE785;" Content="{local:T 'Quitar contraseña'}" Click="Unprotect_Click"
+                        ToolTip="{local:T 'Guarda una copia sin contraseña ni restricciones'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button local:Tool.Needs="Document" local:Tool.Id="ocultar" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A8;" Content="{local:T 'Marcar zonas'}" Click="RedactTool_Click"
+                        ToolTip="{local:T 'Ocultar información (redacción): dibuje rectángulos sobre lo que debe desaparecer'}" />
+                <Button local:Tool.Needs="Selection" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="{local:T 'Marcar texto'}" Click="RedactSelection_Click"
+                        ToolTip="{local:T 'Marca para ocultar el texto que tiene seleccionado'}" />
+                <Button local:Tool.Needs="Marks" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Quitar última'}" Click="RedactUndo_Click"
+                        ToolTip="{local:T 'Quita la última zona marcada'}" />
+                <Button local:Tool.Needs="Marks" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;" Content="{local:T 'Quitar todas'}" Click="RedactClear_Click"
+                        ToolTip="{local:T 'Quita todas las zonas marcadas'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <TextBlock Style="{StaticResource Thor.GroupLabel}" Text="{local:T 'Definitivo'}" />
+                <Button local:Tool.Needs="Marks" local:Tool.IsFinal="True" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74E;" Content="{local:T 'Aplicar ocultación…'}" Click="RedactApply_Click"
+                        ToolTip="{local:T 'Borra para siempre lo que está bajo las zonas marcadas, en una copia nueva. En esa copia no se puede recuperar.'}" />
+                <Button local:Tool.Needs="Document" local:Tool.IsFinal="True" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE75C;" Content="{local:T 'Limpiar datos ocultos'}" Click="Sanitize_Click"
+                        ToolTip="{local:T 'Quita autor, comentarios, adjuntos y otros datos que no se ven, en una copia nueva. En esa copia no se pueden recuperar.'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEA18;" Content="{local:T 'Seguridad y autoprueba'}" Command="local:AppCommands.Security"
+                        ToolTip="{local:T 'Cómo está aislado el motor y una prueba para comprobarlo'}" />
+            </local:ToolRow>
+
+            <!-- Convertir -->
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonConvert, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Style="{StaticResource Thor.GroupLabel}" Text="{local:T 'Exportar a'}" />
+                <Button local:Tool.Needs="Convert" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="Word" Click="ExportWord_Click"
+                        ToolTip="{local:T 'Documento de Word (.docx): con Microsoft Word si está instalado; si no, con la conversión integrada'}" />
+                <Button local:Tool.Needs="Convert" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="Excel" Click="ExportExcel_Click"
+                        ToolTip="{local:T 'Libro de Excel (.xlsx): una hoja por página; las tablas se reconstruyen por columnas. No necesita Office.'}" />
+                <Button local:Tool.Needs="Convert" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="PowerPoint" Click="ExportPowerPoint_Click"
+                        ToolTip="{local:T 'Presentación (.pptx): una diapositiva por página con su apariencia exacta y el texto en las notas. No necesita Office.'}" />
+                <Button local:Tool.Needs="Convert" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="{local:T 'Texto'}" Click="ExportText_Click" ToolTip="{local:T 'Texto (.txt)'}" />
+                <Button local:Tool.Needs="Convert" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="{local:T 'Imágenes'}" Click="ExportImages_Click" ToolTip="{local:T 'Páginas como imágenes (PNG o JPEG)'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <TextBlock Style="{StaticResource Thor.GroupLabel}" Text="{local:T 'Crear un PDF'}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="{local:T 'Desde imágenes'}" Click="ImagesToPdf_Click"
+                        ToolTip="{local:T 'Crear un PDF desde imágenes JPG o PNG; después puede reconocer su texto (OCR)'}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B5;" Content="{local:T 'Desde Office'}" Click="OfficeToPdf_Click"
+                        ToolTip="{local:T 'Word, Excel o PowerPoint a PDF, con Microsoft Office o LibreOffice (gratuito) instalado en este equipo'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7B8;" Content="{local:T 'Comprimir PDF'}" Click="Compress_Click"
+                        ToolTip="{local:T 'Guarda una copia que ocupa menos; el original no cambia'}" />
+            </local:ToolRow>
+
+            <!-- Herramientas -->
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonTools, Converter={StaticResource BoolToVisibility}}">
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE890;" Content="{local:T 'Reconocer texto (OCR)'}" Click="Ocr_Click"
+                        ToolTip="{local:T 'Reconoce el texto de páginas escaneadas para poder buscarlo y copiarlo, sin internet'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C1;" Content="{local:T 'Traducir'}" Click="OpenTranslatePanel_Click"
+                        ToolTip="{local:T 'Abre el panel de traducción (inglés ↔ español, sin internet)'}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B7;" Content="{local:T 'Procesar varios archivos'}" Click="Batch_Click"
+                        ToolTip="{local:T 'Gira, extrae, divide, combina o comprime muchos archivos de una vez'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE9D9;" Content="{local:T 'Medir rendimiento'}" Click="Performance_Click"
+                        ToolTip="{local:T 'Tiempos, memoria y CPU de THOR y de sus motores en este equipo'}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE713;" Content="{local:T 'Preferencias'}" Command="local:AppCommands.Preferences"
+                        ToolTip="{local:T 'Idioma, tema, color y archivos recientes (Ctrl+,)'}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE765;" Content="{local:T 'Atajos de teclado'}" Command="local:AppCommands.Shortcuts"
+                        ToolTip="{local:T 'Consultar los atajos de teclado (Ctrl+F1)'}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE946;" Content="{local:T 'Acerca de THOR PDF'}" Command="local:AppCommands.About" ToolTip="{local:T 'Acerca de THOR PDF (F1)'}" />
+            </local:ToolRow>
+            <!-- Revisión de «Identificar formularios» -->
+            <Border x:Name="FormReviewBar" Visibility="Collapsed" Background="{DynamicResource Thor.AccentSoft}" Padding="16,6,12,6"
+                    BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="SearchAllPagesButton" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A9;" Content="{local:T 'Buscar en todas las páginas'}"
+                                Click="SearchAllPages_Click" ToolTip="{local:T 'Revisa el documento completo y agrega los campos de cada página a la lista'}" />
+                        <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE710;" Content="{local:T 'Dibujar campo'}" Click="DrawField_Click"
+                                ToolTip="{local:T 'Arrastre sobre la página para agregar un campo que no se identificó'}" />
+                        <Button Style="{StaticResource Thor.ToolButton}" Content="{local:T 'Cancelar'}" Click="CancelFormReview_Click" ToolTip="{local:T 'Salir sin crear campos (Esc)'}" />
+                        <Button x:Name="CreateFieldsButton" Style="{StaticResource Thor.PrimaryButton}" Content="{local:T 'Crear campos'}" Click="CreateFields_Click" Margin="6,0,0,0" />
+                    </StackPanel>
+                    <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xE7C3;" FontSize="16" VerticalAlignment="Center"
+                               Foreground="{DynamicResource Thor.AccentText}" />
+                    <TextBlock x:Name="FormReviewText" Margin="10,0,12,0" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Thor.AccentText}" />
+                </DockPanel>
+            </Border>
+            <!-- Mover imágenes -->
+            <Border x:Name="ImageEditBar" Visibility="Collapsed" Background="{DynamicResource Thor.Surface}" Padding="16,6,12,6"
+                    BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="{local:T 'Terminar'}" Click="EndImageEdit_Click" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE7A6;" VerticalAlignment="Center" AutomationProperties.Name="{local:T 'Rehacer'}"
+                                Command="ApplicationCommands.Redo" CommandTarget="{Binding ElementName=RootGrid}" ToolTip="{local:T 'Rehacer (Ctrl+Y)'}" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Deshacer'}"
+                                Command="ApplicationCommands.Undo" CommandTarget="{Binding ElementName=RootGrid}" ToolTip="{local:T 'Deshacer el último cambio (Ctrl+Z)'}" />
+                        <CheckBox x:Name="ImagePushBelowCheck" DockPanel.Dock="Right" Content="{local:T 'Correr lo de abajo'}" IsChecked="True" VerticalAlignment="Center" Margin="8,0,8,0"
+                                  ToolTip="{local:T 'Al agregar una imagen, lo que sigue debajo en su columna se corre según el alto de la imagen'}" />
+                        <Button x:Name="DeleteImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;"
+                                Content="{local:T 'Eliminar'}" Click="DeleteImage_Click" IsEnabled="False" ToolTip="{local:T 'Quitar la imagen seleccionada (Supr)'}" />
+                        <Button x:Name="ReplaceImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B5;"
+                                Content="{local:T 'Reemplazar…'}" Click="ReplaceImage_Click" IsEnabled="False"
+                                ToolTip="{local:T 'Poner otra imagen (JPG, PNG…) en el mismo lugar, sin deformarla'}" />
+                        <Button x:Name="AddImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE710;"
+                                Content="{local:T 'Agregar imagen…'}" Click="AddImage_Click"
+                                ToolTip="{local:T 'Elegir una imagen y hacer clic donde va: se acomoda entre los párrafos y lo de abajo se corre'}" />
+                        <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xEB9F;" FontSize="16" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ImageEditInfo" Margin="10,0,10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Text="{local:T 'Imágenes: arrastre una imagen para moverla; las esquinas cambian su tamaño (con Mayús, sin mantener la proporción).'}" />
+                    </DockPanel>
+                    <WrapPanel x:Name="ImageToolsRow" Margin="0,6,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                            <TextBlock Text="{local:T 'Ancho'}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="ImageWidthBox" Width="72" TextWrapping="WrapWithOverflow" MaxLength="8" VerticalAlignment="Center" TextAlignment="Right" IsEnabled="False"
+                                     KeyDown="ImageBox_KeyDown" LostKeyboardFocus="ImageBox_LostFocus" GotKeyboardFocus="ImageBox_GotFocus"
+                                     AutomationProperties.Name="{local:T 'Ancho de la imagen en milímetros'}" ToolTip="{local:T 'Ancho del marco. Enter lo aplica; la esquina de arriba a la izquierda no se mueve'}" />
+                            <TextBlock Text="{local:T 'Alto'}" VerticalAlignment="Center" Margin="10,0,6,0" />
+                            <TextBox x:Name="ImageHeightBox" Width="72" TextWrapping="WrapWithOverflow" MaxLength="8" VerticalAlignment="Center" TextAlignment="Right" IsEnabled="False"
+                                     KeyDown="ImageBox_KeyDown" LostKeyboardFocus="ImageBox_LostFocus" GotKeyboardFocus="ImageBox_GotFocus"
+                                     AutomationProperties.Name="{local:T 'Alto de la imagen en milímetros'}" ToolTip="{local:T 'Alto del marco. Enter lo aplica; la esquina de arriba a la izquierda no se mueve'}" />
+                            <TextBlock Text="mm" VerticalAlignment="Center" Margin="6,0,4,0" />
+                            <ToggleButton x:Name="ImageLockRatio" Style="{StaticResource Thor.MiniToggle}" local:Ui.Glyph="&#xE72E;" IsChecked="True" VerticalAlignment="Center"
+                                          ToolTip="{local:T 'Conservar la proporción. Apagado, el ancho y el alto cambian por separado'}" AutomationProperties.Name="{local:T 'Conservar la proporción'}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                            <TextBlock Text="{local:T 'Giro'}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="ImageAngleBox" Width="72" TextWrapping="WrapWithOverflow" MaxLength="8" VerticalAlignment="Center" TextAlignment="Right" IsEnabled="False"
+                                     KeyDown="ImageBox_KeyDown" LostKeyboardFocus="ImageBox_LostFocus" GotKeyboardFocus="ImageBox_GotFocus"
+                                     AutomationProperties.Name="{local:T 'Giro de la imagen en grados'}" ToolTip="{local:T 'Grados, como las agujas del reloj. 0 la endereza'}" />
+                            <TextBlock Text="°" VerticalAlignment="Center" Margin="3,0,4,0" />
+                            <Button x:Name="ImageTurnLeftButton" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE7A7;" Click="ImageTurnLeft_Click" IsEnabled="False" VerticalAlignment="Center"
+                                    ToolTip="{local:T 'Girar la imagen un cuarto de vuelta a la izquierda'}" AutomationProperties.Name="{local:T 'Girar la imagen a la izquierda'}" />
+                            <Button x:Name="ImageTurnRightButton" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE7AD;" Click="ImageTurnRight_Click" IsEnabled="False" VerticalAlignment="Center"
+                                    ToolTip="{local:T 'Girar la imagen un cuarto de vuelta a la derecha'}" AutomationProperties.Name="{local:T 'Girar la imagen a la derecha'}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                            <TextBlock Text="{local:T 'Transparencia'}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="ImageTransparencyBox" Width="56" TextWrapping="WrapWithOverflow" MaxLength="8" VerticalAlignment="Center" TextAlignment="Right" IsEnabled="False"
+                                     KeyDown="ImageBox_KeyDown" LostKeyboardFocus="ImageBox_LostFocus" GotKeyboardFocus="ImageBox_GotFocus"
+                                     AutomationProperties.Name="{local:T 'Transparencia de la imagen, en porcentaje'}" ToolTip="{local:T '0 se ve entera; mientras más alto, más se ve lo de atrás'}" />
+                            <TextBlock Text="%" VerticalAlignment="Center" Margin="3,0,0,0" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                            <Button x:Name="ImageCropButton" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE7A8;" Content="{local:T 'Recortar'}" Click="ImageCrop_Click" IsEnabled="False"
+                                    VerticalAlignment="Center" ToolTip="{local:T 'Dejar a la vista solo una parte de la imagen, sin mover lo demás. La parte quitada puede seguir dentro del archivo'}" />
+                            <Button x:Name="ImageCropCancel" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE711;" Content="{local:T 'Cancelar'}" Click="ImageCropCancel_Click" Visibility="Collapsed"
+                                    VerticalAlignment="Center" />
+                            <Button x:Name="ImageCopyButton" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE8C8;" Content="{local:T 'Copiar'}" Click="ImageCopy_Click" IsEnabled="False"
+                                    VerticalAlignment="Center" ToolTip="{local:T 'Copiar la imagen para pegarla en otra página o documento abierto (Ctrl+C)'}" />
+                            <Button x:Name="ImagePasteButton" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE77F;" Content="{local:T 'Pegar'}" Click="ImagePaste_Click" IsEnabled="False"
+                                    VerticalAlignment="Center" ToolTip="{local:T 'Pegar en esta página la imagen copiada (Ctrl+V)'}" />
+                        </StackPanel>
+                        <CheckBox x:Name="ImageGuidesCheck" Content="{local:T 'Alinear al mover'}" IsChecked="True" VerticalAlignment="Center" Checked="ImageGuides_Changed" Unchecked="ImageGuides_Changed"
+                                  ToolTip="{local:T 'Al arrastrar, los bordes y el centro se acomodan con los de otras imágenes, los párrafos y el centro de la página (Alt: libre por un momento)'}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+            <!-- Editar texto -->
+            <Border x:Name="TextEditBar" Visibility="Collapsed" Background="{DynamicResource Thor.Surface}" Padding="16,6,12,6"
+                    BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="TextCancelButton" Style="{StaticResource Thor.ToolButton}" Content="{local:T 'Cancelar (Esc)'}" Click="TextCancel_Click" Visibility="Collapsed" />
+                        <Button x:Name="TextApplyButton" Style="{StaticResource Thor.PrimaryButton}" Content="{local:T 'Aplicar (Ctrl+Enter)'}" Click="TextApply_Click"
+                                Visibility="Collapsed" Margin="6,0,6,0" />
+                        <Button x:Name="AddTextButton" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE710;" Content="{local:T 'Agregar texto'}"
+                                Click="AddText_Click" Margin="0,0,6,0"
+                                ToolTip="{local:T 'Hacer clic donde quiere escribir: se alinea con los párrafos y usa la letra del texto cercano'}" />
+                        <CheckBox x:Name="PushBelowCheck" Content="{local:T 'Correr lo de abajo'}" IsChecked="True" VerticalAlignment="Center" Margin="0,0,12,0"
+                                  ToolTip="{local:T 'Si el párrafo crece o se achica, lo que está debajo en su columna se corre para que no se encime (si cabe en la página)'}" />
+                        <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Deshacer'}" Margin="0,0,6,0"
+                                Command="ApplicationCommands.Undo" CommandTarget="{Binding ElementName=RootGrid}" ToolTip="{local:T 'Deshacer el último cambio (Ctrl+Z)'}" />
+                        <Button Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE7A6;" VerticalAlignment="Center" Margin="0,0,6,0" AutomationProperties.Name="{local:T 'Rehacer'}"
+                                Command="ApplicationCommands.Redo" CommandTarget="{Binding ElementName=RootGrid}" ToolTip="{local:T 'Rehacer (Ctrl+Y)'}" />
+                        <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="{local:T 'Terminar edición'}" Click="EndTextEdit_Click" />
+                    </StackPanel>
+                    <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xE8AC;" FontSize="16" VerticalAlignment="Center" />
+                    <TextBlock x:Name="TextEditInfo" Margin="10,0,10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Border x:Name="TextFontChip" CornerRadius="13" Padding="10,3" VerticalAlignment="Center" HorizontalAlignment="Left"
+                            Background="{DynamicResource Thor.OkSoft}" Visibility="Collapsed">
+                        <TextBlock x:Name="TextFontChipText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Thor.Ok}" />
+                    </Border>
+                </DockPanel>
+            </Border>
+            <Border Height="1" Background="{DynamicResource Thor.Border}" />
+        </StackPanel>
+
+        <Grid x:Name="ViewerArea" Grid.Row="2" Background="{DynamicResource Thor.Canvas}" SizeChanged="ViewerArea_SizeChanged">
+            <!-- Sin documentos abiertos -->
+            <ScrollViewer x:Name="EmptyState" VerticalScrollBarVisibility="Auto" SizeChanged="EmptyState_SizeChanged">
+                <StackPanel x:Name="HomePanel" MaxWidth="880" Margin="24,32" VerticalAlignment="Center">
+                    <Border CornerRadius="16" Background="{DynamicResource Thor.Surface}" BorderBrush="{DynamicResource Thor.Border}"
+                            BorderThickness="1.5" Padding="28,24">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Image Source="pack://application:,,,/ThorPdf;component/Assets/thor-logo-256.png" Width="64" Height="64" VerticalAlignment="Center"
+                                   RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="THOR PDF" />
+                            <StackPanel Grid.Column="1" Margin="22,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="{local:T 'Abra un PDF para comenzar'}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{local:T 'Arrastre un archivo a esta ventana o elija uno desde su equipo.'}" Margin="0,6,0,0" FontSize="14"
+                                           Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
+                                <WrapPanel Margin="-4,8,0,0">
+                                    <Border CornerRadius="12" Background="{DynamicResource Thor.OkSoft}" Padding="10,3" Margin="4">
+                                        <TextBlock Text="{local:T 'Sin internet'}" Foreground="{DynamicResource Thor.Ok}" FontWeight="SemiBold" FontSize="12" />
+                                    </Border>
+                                    <Border CornerRadius="12" Background="{DynamicResource Thor.OkSoft}" Padding="10,3" Margin="4">
+                                        <TextBlock Text="{local:T 'Motor aislado'}" Foreground="{DynamicResource Thor.Ok}" FontWeight="SemiBold" FontSize="12" />
+                                    </Border>
+                                    <Border CornerRadius="12" Background="{DynamicResource Thor.OkSoft}" Padding="10,3" Margin="4">
+                                        <TextBlock Text="{local:T 'Sin cuentas ni telemetría'}" Foreground="{DynamicResource Thor.Ok}" FontWeight="SemiBold" FontSize="12" />
+                                    </Border>
+                                </WrapPanel>
+                            </StackPanel>
+                            <Button Grid.Column="2" Style="{StaticResource Thor.PrimaryButton}" local:Ui.Glyph="&#xE8E5;" Content="{local:T '_Abrir PDF…   Ctrl+O'}"
+                                    Command="ApplicationCommands.Open" VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+
+                    <UniformGrid Columns="3" Margin="-6,12,-6,0">
+                        <Button Style="{StaticResource Thor.CardButton}" local:Ui.Glyph="&#xEB9F;" Click="ImagesToPdf_Click" AutomationProperties.Name="{local:T 'Imágenes a PDF'}">
+                            <StackPanel>
+                                <TextBlock Text="{local:T 'Imágenes a PDF'}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{local:T 'JPG o PNG en un solo PDF'}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource Thor.CardButton}" local:Ui.Glyph="&#xE8B5;" Click="OfficeToPdf_Click" AutomationProperties.Name="{local:T 'Convertir Office a PDF'}">
+                            <StackPanel>
+                                <TextBlock Text="{local:T 'Convertir Office a PDF'}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{local:T 'Word, Excel o PowerPoint'}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource Thor.CardButton}" local:Ui.Glyph="&#xE8B7;" Click="Batch_Click" AutomationProperties.Name="{local:T 'Procesar varios archivos'}">
+                            <StackPanel>
+                                <TextBlock Text="{local:T 'Procesar varios archivos'}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{local:T 'Comprimir, combinar o dividir en lote'}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Button>
+                    </UniformGrid>
+
+                    <!-- Archivos recientes: solo en este equipo (ruta y fecha), sin miniaturas -->
+                    <Border x:Name="RecentPanel" CornerRadius="12" Background="{DynamicResource Thor.Surface}" BorderBrush="{DynamicResource Thor.Border}"
+                            BorderThickness="1" Margin="0,16,0,0">
+                        <StackPanel>
+                            <Grid Height="50" Margin="18,0,10,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{local:T 'Recientes'}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Border Grid.Column="1" CornerRadius="11" Background="{DynamicResource Thor.Field}" Padding="9,2" Margin="10,0,0,0"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xE72E;" FontSize="11" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource Thor.SubText}" />
+                                        <TextBlock Text="{local:T 'Solo en este equipo · sin miniaturas'}" FontSize="12" Margin="5,0,0,0"
+                                                   Foreground="{DynamicResource Thor.SubText}" />
+                                    </StackPanel>
+                                </Border>
+                                <!-- Busca en este equipo entre los recordados; lo escrito no se guarda -->
+                                <Grid x:Name="RecentSearchBox" Grid.Column="2" Width="230" Margin="10,0,6,0" VerticalAlignment="Center">
+                                    <TextBox x:Name="RecentSearch" Padding="30,5,8,6" MaxLength="200" TextChanged="RecentSearch_TextChanged" KeyDown="RecentSearch_KeyDown"
+                                             ToolTip="{local:T 'Busca por nombre o carpeta entre los últimos 20 archivos. Lo que escriba no se guarda.'}"
+                                             AutomationProperties.Name="{local:T 'Buscar en los recientes'}" />
+                                    <TextBlock Text="&#xE721;" FontFamily="{StaticResource Thor.IconFont}" FontSize="13" Margin="10,0,0,0" HorizontalAlignment="Left"
+                                               VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource Thor.SubText}" />
+                                    <TextBlock x:Name="RecentSearchHint" Text="{local:T 'Buscar nombre o carpeta'}" Margin="32,0,0,0" VerticalAlignment="Center" FontSize="13"
+                                               IsHitTestVisible="False" Foreground="{DynamicResource Thor.SubText}" />
+                                </Grid>
+                                <Button x:Name="RecentClearButton" Grid.Column="3" Style="{StaticResource Thor.ToolButton}" Content="{local:T 'Borrar lista'}"
+                                        Click="RecentClear_Click" ToolTip="{local:T 'Borra los archivos recientes de este equipo'}" />
+                                <Button x:Name="RecentEnableButton" Grid.Column="3" Style="{StaticResource Thor.ToolButton}" Content="{local:T 'Activar'}"
+                                        Click="RecentEnable_Click" Visibility="Collapsed" />
+                            </Grid>
+                            <Border Height="1" Background="{DynamicResource Thor.Border}" />
+                            <TextBlock x:Name="RecentEmptyText" Margin="18,14" TextWrapping="Wrap" Foreground="{DynamicResource Thor.SubText}"
+                                       Text="{local:T 'Los PDF que abra aparecerán aquí.'}" />
+                            <ItemsControl x:Name="RecentList" Margin="6,4,6,6" Focusable="False" Tag="1">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <!-- Una columna, o dos en pantallas grandes -->
+                                        <UniformGrid Columns="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" VerticalAlignment="Top" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button x:Name="Open" Style="{StaticResource Thor.RowButton}" Click="RecentOpen_Click"
+                                                    ToolTip="{Binding Path}" AutomationProperties.Name="{Binding Name}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border x:Name="IconBox" Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Thor.AccentSoft}">
+                                                        <TextBlock x:Name="IconGlyph" FontFamily="{StaticResource Thor.IconFont}" Text="&#xE8A5;" FontSize="16"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Thor.AccentText}" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Folder}" FontSize="12" Foreground="{DynamicResource Thor.SubText}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="2" Text="{Binding When}" FontSize="12" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource Thor.SubText}" />
+                                                </Grid>
+                                            </Button>
+                                            <Button x:Name="More" Grid.Column="1" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE712;"
+                                                    Margin="4,0,0,0" ToolTip="{local:T 'Más opciones'}" AutomationProperties.Name="{local:T 'Más opciones'}" Click="DropDown_Click">
+                                                <Button.ContextMenu>
+                                                    <ContextMenu>
+                                                        <MenuItem Header="{local:T 'Abrir'}" Click="RecentOpen_Click" />
+                                                        <MenuItem Header="{local:T 'Abrir ubicación del archivo'}" Click="RecentReveal_Click" />
+                                                        <MenuItem Header="{local:T 'Quitar de la lista'}" Click="RecentRemove_Click" />
+                                                        <Separator />
+                                                        <MenuItem Header="{local:T 'No recordar archivos recientes'}" Click="RecentDisable_Click" />
+                                                    </ContextMenu>
+                                                </Button.ContextMenu>
+                                            </Button>
+                                            <Button x:Name="RemoveMissing" Grid.Column="1" Style="{StaticResource Thor.ToolButton}" Content="{local:T 'Quitar'}"
+                                                    Margin="4,0,0,0" Visibility="Collapsed" Click="RecentRemove_Click"
+                                                    ToolTip="{local:T 'El archivo ya no está en esa ubicación: quitarlo de la lista'}" />
+                                        </Grid>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Missing}" Value="True">
+                                                <Setter TargetName="Open" Property="Opacity" Value="0.55" />
+                                                <Setter TargetName="IconBox" Property="Background" Value="{DynamicResource Thor.Field}" />
+                                                <Setter TargetName="IconGlyph" Property="Foreground" Value="{DynamicResource Thor.SubText}" />
+                                                <Setter TargetName="More" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="RemoveMissing" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <TabControl x:Name="Tabs" SelectionChanged="Tabs_SelectionChanged" Visibility="Collapsed">
+                <!-- Las pestañas se muestran en la barra de título (DocTabStrip); aquí solo el documento elegido. -->
+                <TabControl.Template>
+                    <ControlTemplate TargetType="TabControl">
+                        <!-- El TabPanel (alto 0) sigue generando las pestañas internas: sin él, WPF no sabe qué
+                             documento mostrar y el área queda vacía. -->
+                        <Grid>
+                            <TabPanel IsItemsHost="True" Height="0" VerticalAlignment="Top" Focusable="False"
+                                      KeyboardNavigation.TabNavigation="None" />
+                            <ContentPresenter ContentSource="SelectedContent" />
+                        </Grid>
+                    </ControlTemplate>
+                </TabControl.Template>
+                <TabControl.ItemContainerStyle>
+                    <Style TargetType="TabItem">
+                        <Setter Property="AutomationProperties.Name" Value="{Binding TabTitle}" />
+                    </Style>
+                </TabControl.ItemContainerStyle>
+                <TabControl.ContentTemplate>
+                    <DataTemplate>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Panel lateral: barra de íconos y contenido -->
+                            <Border Grid.Column="0" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Thor.Border}"
+                                    Background="{DynamicResource Thor.Surface}">
+                                <Border.Style>
+                                    <!-- Contraído quedan los íconos; en pantalla completa, nada. -->
+                                    <Style TargetType="Border">
+                                        <Setter Property="Width" Value="{Binding SidePanelWidth, RelativeSource={RelativeSource AncestorType=local:MainWindow}, FallbackValue=292}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSidePanelOpen}" Value="False">
+                                                <Setter Property="Width" Value="53" />
+                                            </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsSidePanelOpen}" Value="False" />
+                                                    <Condition Binding="{Binding IsFullScreen, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TabControl Style="{StaticResource Thor.SideTabs}" local:Ui.IsOpen="{Binding IsSidePanelOpen}"
+                                            PreviewMouseLeftButtonDown="Rail_PreviewMouseDown" PreviewKeyDown="Rail_PreviewKeyDown"
+                                            AutomationProperties.Name="{local:T 'Panel lateral'}">
+                                    <TabItem Style="{StaticResource Thor.RailTab}" local:Ui.Glyph="&#xE8A9;" ToolTip="{local:T 'Páginas'}" AutomationProperties.Name="{local:T 'Páginas'}">
+                                        <DockPanel>
+                                        <Button DockPanel.Dock="Top" Content="{local:T 'Organizar páginas…'}" Margin="4,6,4,2" HorizontalAlignment="Stretch"
+                                                Click="OrganizerView_Click"
+                                                ToolTip="{local:T 'Reordenar arrastrando, girar, recortar, duplicar, eliminar e insertar páginas (Ctrl+Mayús+O)'}" />
+                                        <ListBox x:Name="ThumbList" ItemsSource="{Binding Pages}" SelectedItem="{Binding CurrentPageItem, Mode=OneWay}" BorderThickness="0"
+                                                 Loaded="ThumbList_Loaded" Unloaded="ThumbList_Unloaded"
+                                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 SelectionChanged="ThumbList_SelectionChanged"
+                                                 HorizontalContentAlignment="Center"
+                                                 ItemContainerStyle="{StaticResource Thor.ThumbItem}"
+                                                 AutomationProperties.Name="{local:T 'Miniaturas de páginas'}">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="4,6" HorizontalAlignment="Center" Loaded="Thumb_Loaded" Unloaded="Thumb_Unloaded"
+                                                                AutomationProperties.Name="{Binding ThumbName}">
+                                                        <Border Background="{DynamicResource Thor.Page}" BorderBrush="#33000000" BorderThickness="1"
+                                                                Width="{Binding ThumbWidth}" Height="{Binding ThumbHeight}">
+                                                            <Image Source="{Binding Thumb}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                        </Border>
+                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
+                                                            <TextBlock Text="{Binding Number}" FontSize="12" VerticalAlignment="Center" />
+                                                            <Border Background="{DynamicResource Thor.AccentSoft}" CornerRadius="8" Padding="6,0,6,1" Margin="6,0,0,0" ToolTip="{Binding PendingText}"
+                                                                    Visibility="{Binding HasPending, Converter={StaticResource BoolToVisibility}}">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="&#xE8BD;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="0,1,4,0" VerticalAlignment="Center"
+                                                                               Foreground="{DynamicResource Thor.AccentText}" />
+                                                                    <TextBlock Text="{Binding PendingComments}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Thor.AccentText}" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                        </DockPanel>
+                                    </TabItem>
+                                    <TabItem Style="{StaticResource Thor.RailTab}" local:Ui.Glyph="&#xE8FD;" ToolTip="{local:T 'Índice'}" AutomationProperties.Name="{local:T 'Índice'}">
+                                        <Grid>
+                                            <ListBox x:Name="OutlineList" ItemsSource="{Binding Outline}" BorderThickness="0"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                     SelectionChanged="OutlineList_SelectionChanged"
+                                                     AutomationProperties.Name="{local:T 'Índice del documento'}">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Title}" Margin="{Binding Indent}" TextWrapping="Wrap" ToolTip="{Binding ToolTipText}" />
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                            <TextBlock Text="{local:T 'Este documento no tiene índice.'}" Margin="12" TextWrapping="Wrap" Opacity="0.7"
+                                                       Visibility="{Binding HasOutline, Converter={StaticResource InverseBoolToVisibility}}" />
+                                        </Grid>
+                                    </TabItem>
+                                    <TabItem Style="{StaticResource Thor.RailTab}" local:Ui.Glyph="&#xE7C3;" ToolTip="{local:T 'Formulario'}" AutomationProperties.Name="{local:T 'Formulario'}" Selector.Selected="FormTab_Selected">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Top" Text="{Binding FormStatus}" Margin="8,6" TextWrapping="Wrap" Opacity="0.75" />
+                                            <StackPanel DockPanel.Dock="Top" Margin="8,0,8,8"
+                                                        Visibility="{Binding ShowIdentifyForms, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Thor.SubText}"
+                                                           Text="{local:T 'Si la página tiene recuadros, casillas o círculos dibujados, THOR puede convertirlos en campos rellenables.'}" />
+                                                <Button Style="{StaticResource Thor.PrimaryButton}" local:Ui.Glyph="&#xE7C3;" Content="{local:T 'Identificar formularios'}"
+                                                        Click="IdentifyForms_Click" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                                            </StackPanel>
+                                            <ListBox ItemsSource="{Binding FormFields}" BorderThickness="0"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                     AutomationProperties.Name="{local:T 'Campos del formulario'}">
+                                                <ListBox.ItemContainerStyle>
+                                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                    </Style>
+                                                </ListBox.ItemContainerStyle>
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Margin="2,4" PreviewKeyDown="FormItem_PreviewKeyDown">
+                                                            <TextBlock Text="{Binding Header}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                                       MouseLeftButtonUp="FormField_Locate" Cursor="Hand" ToolTip="{local:T 'Ir a este campo en la página'}" />
+                                                            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Margin="0,3,0,0"
+                                                                     AcceptsReturn="False" TextWrapping="Wrap" MaxHeight="120"
+                                                                     VerticalScrollBarVisibility="Auto" IsReadOnly="{Binding IsReadOnly}"
+                                                                     LostKeyboardFocus="FormText_LostFocus"
+                                                                     AutomationProperties.Name="{Binding AccessibleName}"
+                                                                     Visibility="{Binding IsText, Converter={StaticResource BoolToVisibility}}" />
+                                                            <TextBlock Text="{local:T 'Ctrl+Enter: nueva línea dentro del campo'}" FontSize="11" Opacity="0.65" Margin="0,2,0,0"
+                                                                       Visibility="{Binding ShowsMultilineHint, Converter={StaticResource BoolToVisibility}}" />
+                                                            <CheckBox Content="{local:T 'Marcado'}" IsChecked="{Binding Checked}" Margin="0,3,0,0"
+                                                                      IsEnabled="{Binding IsEditable}" Click="FormCheck_Click"
+                                                                      AutomationProperties.Name="{Binding AccessibleName}"
+                                                                      Visibility="{Binding IsCheck, Converter={StaticResource BoolToVisibility}}" />
+                                                            <ComboBox ItemsSource="{Binding Options}" SelectedIndex="{Binding SelectedIndex}" Margin="0,3,0,0"
+                                                                      IsEnabled="{Binding IsEditable}" DropDownClosed="FormChoice_Closed"
+                                                                      AutomationProperties.Name="{Binding AccessibleName}"
+                                                                      Visibility="{Binding IsChoice, Converter={StaticResource BoolToVisibility}}" />
+                                                            <TextBlock Text="{local:T 'Campo de firma digital: THOR todavía no puede firmarlo.'}" FontSize="12" Opacity="0.7"
+                                                                       Visibility="{Binding IsSignature, Converter={StaticResource BoolToVisibility}}" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </DockPanel>
+                                    </TabItem>
+                                    <TabItem Style="{StaticResource Thor.RailTab}" local:Ui.Glyph="&#xE8C1;" ToolTip="{local:T 'Traducir'}" AutomationProperties.Name="{local:T 'Traducir'}">
+                                        <DockPanel Margin="4,6">
+                                            <StackPanel DockPanel.Dock="Top">
+                                                <ComboBox SelectedIndex="{Binding TranslateDirection}" AutomationProperties.Name="{local:T 'Dirección de la traducción'}">
+                                                    <ComboBoxItem Content="{local:T 'Inglés → Español'}" />
+                                                    <ComboBoxItem Content="{local:T 'Español → Inglés'}" />
+                                                </ComboBox>
+                                                <Button Content="{local:T 'Traducir selección'}" Margin="0,6,0,0" Click="TranslateSelection_Click" IsEnabled="{Binding CanTranslate}" />
+                                                <Button Content="{local:T 'Traducir página actual'}" Margin="0,4,0,0" Click="TranslatePage_Click" IsEnabled="{Binding CanTranslate}" />
+                                                <ContentControl Focusable="False" Loaded="TranslateWork_Loaded" />
+                                                <TextBlock Text="{Binding TranslationStatus}" TextWrapping="Wrap" Opacity="0.75" FontSize="12" Margin="2,8,2,4" />
+                                            </StackPanel>
+                                            <Button DockPanel.Dock="Bottom" Content="{local:T 'Copiar traducción'}" Margin="0,4,0,0" Click="TranslateCopy_Click" />
+                                            <TextBox Text="{Binding TranslationText}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+                                                     VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{local:T 'Traducción'}" />
+                                        </DockPanel>
+                                    </TabItem>
+                                    <TabItem Style="{StaticResource Thor.RailTab}" local:Ui.Glyph="&#xE8BD;" ToolTip="{local:T 'Comentarios'}" AutomationProperties.Name="{local:T 'Comentarios'}" Selector.Selected="CommentsTab_Selected" Selector.Unselected="CommentsTab_Unselected">
+                                        <DockPanel>
+                                            <Grid DockPanel.Dock="Top" Margin="4,6,4,0">
+                                                <TextBox Text="{Binding CommentQuery, UpdateSourceTrigger=PropertyChanged}" MaxLength="256" VerticalContentAlignment="Center"
+                                                         x:Name="CommentSearch" AutomationProperties.Name="{local:T 'Buscar en los comentarios'}"
+                                                         ToolTip="{local:T 'Busca en el texto y en el autor, sin distinguir mayúsculas ni tildes'}" />
+                                                <TextBlock Text="{local:T 'Buscar en los comentarios'}" Margin="10,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                                           Foreground="{DynamicResource Thor.SubText}" TextTrimming="CharacterEllipsis"
+                                                           Visibility="{Binding Text.IsEmpty, ElementName=CommentSearch, Converter={StaticResource BoolToVisibility}}" />
+                                            </Grid>
+                                            <Border DockPanel.Dock="Top" CornerRadius="8" Background="{DynamicResource Thor.Field}" Padding="3" Margin="4,6,4,0">
+                                                <ListBox x:Name="CommentFilters" Style="{StaticResource Thor.StripList}" ItemContainerStyle="{StaticResource Thor.CountSegment}"
+                                                         SelectedIndex="{Binding CommentFilter, Converter={StaticResource EnumIndex}}" AutomationProperties.Name="{local:T 'Qué comentarios mostrar'}">
+                                                    <ListBox.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <UniformGrid Columns="3" />
+                                                        </ItemsPanelTemplate>
+                                                    </ListBox.ItemsPanel>
+                                                    <ListBoxItem AutomationProperties.Name="{local:T 'Todos'}">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding AllComments}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                                            <TextBlock Text="{local:T 'Todos'}" FontSize="11.5" HorizontalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </ListBoxItem>
+                                                    <ListBoxItem AutomationProperties.Name="{local:T 'Pendientes'}">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding PendingComments}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                                            <TextBlock Text="{local:T 'Pendientes'}" FontSize="11.5" HorizontalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </ListBoxItem>
+                                                    <ListBoxItem AutomationProperties.Name="{local:T 'Resueltos'}">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding ResolvedComments}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                                            <TextBlock Text="{local:T 'Resueltos'}" FontSize="11.5" HorizontalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </ListBoxItem>
+                                                </ListBox>
+                                            </Border>
+                                            <DockPanel DockPanel.Dock="Top" Margin="6,6,4,4">
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE72C;" Click="CommentsRefresh_Click"
+                                                        ToolTip="{local:T 'Actualizar lista'}" AutomationProperties.Name="{local:T 'Actualizar lista'}" />
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE70D;" Click="NextPending_Click" IsEnabled="{Binding HasPendingComments}"
+                                                        ToolTip="{local:T 'Siguiente comentario pendiente'}" AutomationProperties.Name="{local:T 'Siguiente comentario pendiente'}" />
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE70E;" Click="PreviousPending_Click" IsEnabled="{Binding HasPendingComments}"
+                                                        ToolTip="{local:T 'Comentario pendiente anterior'}" AutomationProperties.Name="{local:T 'Comentario pendiente anterior'}" />
+                                                <ToggleButton x:Name="CommentsChoose" DockPanel.Dock="Right" Style="{StaticResource Thor.MiniToggle}" local:Ui.Glyph="&#xE762;" IsChecked="{Binding Choosing}"
+                                                              ToolTip="{local:T 'Elegir varios para resolverlos o reabrirlos juntos'}" AutomationProperties.Name="{local:T 'Elegir varios comentarios'}" />
+                                                <Button x:Name="CommentsSort" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE8CB;" Content="{Binding CommentSortText}" FontSize="12.5" HorizontalAlignment="Left"
+                                                        Click="DropDown_Click" ToolTip="{local:T 'Orden de los comentarios'}" AutomationProperties.Name="{local:T 'Orden de los comentarios'}"
+                                                        AutomationProperties.ItemStatus="{Binding CommentSortText}">
+                                                    <Button.ContextMenu>
+                                                        <ContextMenu Opened="CommentSort_Opened">
+                                                            <MenuItem Header="{local:T 'Por página'}" Click="CommentSort_Click" Tag="Page" />
+                                                            <MenuItem Header="{local:T 'Más recientes primero'}" Click="CommentSort_Click" Tag="Newest" />
+                                                            <MenuItem Header="{local:T 'Más antiguos primero'}" Click="CommentSort_Click" Tag="Oldest" />
+                                                            <MenuItem Header="{local:T 'Por autor'}" Click="CommentSort_Click" Tag="Author" />
+                                                        </ContextMenu>
+                                                    </Button.ContextMenu>
+                                                </Button>
+                                            </DockPanel>
+                                            <CheckBox DockPanel.Dock="Top" Margin="8,0,4,6" Content="{local:T 'Ocultar resueltos'}" IsChecked="{Binding HideResolved}" FontSize="12.5" HorizontalAlignment="Left"
+                                                      ToolTip="{local:T 'No se ven en la página ni en la lista. No se eliminan y el PDF no cambia.'}" />
+                                            <!-- Los comentarios no se ven en la página, a pedido -->
+                                            <Border DockPanel.Dock="Top" Background="{DynamicResource Thor.Field}" CornerRadius="8" Padding="10,6" Margin="4,0,4,6"
+                                                    Visibility="{Binding HideComments, Converter={StaticResource BoolToVisibility}}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{local:T 'Los comentarios no se ven en la página, pero siguen en el PDF.'}" TextWrapping="Wrap" FontSize="12" />
+                                                    <Button Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE7B3;" Content="{local:T 'Mostrar'}" HorizontalAlignment="Left" Margin="-4,2,0,0" Click="HideComments_Click" />
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock DockPanel.Dock="Bottom" Text="{Binding CommentsStatus}" Margin="8,4" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Thor.SubText}"
+                                                       AutomationProperties.LiveSetting="Polite" />
+                                            <!-- Resolver o reabrir varios -->
+                                            <Border x:Name="ChooseBar" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0" Padding="6,8"
+                                                    Visibility="{Binding Choosing, Converter={StaticResource BoolToVisibility}}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding ChosenText}" FontSize="12" TextWrapping="Wrap" Margin="2,0,0,4" AutomationProperties.LiveSetting="Polite" />
+                                                    <WrapPanel>
+                                                        <Button x:Name="ResolveChosen" Style="{StaticResource Thor.PrimaryButton}" Height="32" Padding="12,0" Margin="0,2,4,2" Content="{Binding ResolveChosenText}"
+                                                                IsEnabled="{Binding CanResolveChosen}" Click="ResolveChosen_Click" Tag="Completed" />
+                                                        <Button Style="{StaticResource Thor.ToolButton}" Content="{Binding ReopenChosenText}" IsEnabled="{Binding CanReopenChosen}" Click="ResolveChosen_Click" Tag="None" />
+                                                        <Button Style="{StaticResource Thor.ToolButton}" Content="{local:T 'Todos'}" Click="ChooseAll_Click"
+                                                                ToolTip="{local:T 'Elige todos los de la lista, o ninguno si ya lo estaban'}" />
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                            <!-- Responder sin salir del panel -->
+                                            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0" Padding="6,8" PreviewKeyDown="PanelReply_KeyDown"
+                                                    Visibility="{Binding IsReplying, Converter={StaticResource BoolToVisibility}}">
+                                                <StackPanel LayoutTransform="{DynamicResource Thor.CommentScale}">
+                                                    <TextBlock Text="{Binding ReplyTitle}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
+                                                    <TextBox x:Name="PanelReplyBox" Text="{Binding ReplyText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60"
+                                                             MaxHeight="140" MaxLength="100000" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                                                             IsVisibleChanged="PanelReplyBox_IsVisibleChanged" AutomationProperties.Name="{Binding ReplyTitle}" />
+                                                    <DockPanel Margin="0,6,0,0" LastChildFill="False">
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.PrimaryButton}" Height="32" Padding="12,0" Content="{local:T 'Responder'}"
+                                                                Click="PanelReplySend_Click" ToolTip="{local:T 'Responder (Ctrl+Enter)'}" />
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" Content="{local:T 'Cancelar'}" Click="PanelReplyCancel_Click" />
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </Border>
+                                            <ListBox x:Name="CommentList" ItemsSource="{Binding Comments}" SelectedItem="{Binding SelectedComment}" Background="Transparent" BorderThickness="0" Padding="2,0"
+                                                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource Thor.CommentItem}"
+                                                     ContextMenuOpening="CommentList_ContextMenuOpening" SelectionChanged="CommentList_SelectionChanged" PreviewKeyDown="CommentList_KeyDown" MouseLeftButtonUp="CommentList_MouseUp"
+                                                     AutomationProperties.Name="{local:T 'Comentarios del documento'}">
+                                                <ListBox.ContextMenu>
+                                                    <ContextMenu />
+                                                </ListBox.ContextMenu>
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Margin="{Binding Indent}" BorderThickness="{Binding ReplyLine}" BorderBrush="{DynamicResource Thor.Border}" Background="Transparent"
+                                                                LayoutTransform="{DynamicResource Thor.CommentScale}"
+                                                                ToolTip="{local:T 'Clic o Enter: abrir · Clic derecho: estado · Supr: eliminar'}">
+                                                            <Grid Margin="4,0,0,0">
+                                                                <Grid.RowDefinitions>
+                                                                    <RowDefinition Height="Auto" />
+                                                                    <RowDefinition Height="Auto" />
+                                                                </Grid.RowDefinitions>
+                                                                <TextBlock Text="{Binding Group}" FontSize="11.5" Foreground="{DynamicResource Thor.SubText}" TextTrimming="CharacterEllipsis" Margin="0,2,0,4"
+                                                                           Visibility="{Binding HasGroup, Converter={StaticResource BoolToVisibility}}" />
+                                                                <StackPanel Grid.Row="1">
+                                                                    <DockPanel Margin="0,1,0,0">
+                                                                        <TextBlock x:Name="Check" DockPanel.Dock="Left" Text="&#xE739;" FontFamily="{StaticResource Thor.IconFont}" FontSize="15" Margin="0,1,6,0" Visibility="Collapsed" />
+                                                                        <Border x:Name="Swatch" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="3" Margin="0,2,6,0" VerticalAlignment="Top"
+                                                                                Background="{Binding ColorBrush}" BorderBrush="#77000000" BorderThickness="1" />
+                                                                        <TextBlock DockPanel.Dock="Right" Text="&#xE72E;" FontFamily="{StaticResource Thor.IconFont}" FontSize="12" Margin="4,2,2,0" Foreground="{DynamicResource Thor.SubText}"
+                                                                                   ToolTip="{local:T 'Lo bloqueó su autor: no se puede responder ni cambiar su estado'}"
+                                                                                   Visibility="{Binding IsBlocked, Converter={StaticResource BoolToVisibility}}" />
+                                                                        <TextBlock x:Name="Title" Text="{Binding Header}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                                    </DockPanel>
+                                                                    <TextBlock Text="{Binding Byline}" FontSize="11" Foreground="{DynamicResource Thor.SubText}" TextTrimming="CharacterEllipsis"
+                                                                               Visibility="{Binding HasByline, Converter={StaticResource BoolToVisibility}}" />
+                                                                    <Border x:Name="Pill" Background="{DynamicResource Thor.Field}" CornerRadius="8" Padding="7,1,7,2" Margin="0,2,0,1" HorizontalAlignment="Left"
+                                                                            Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding StatusToolTip}">
+                                                                        <StackPanel Orientation="Horizontal">
+                                                                            <TextBlock x:Name="Tick" Text="{Binding StatusGlyph}" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="0,0,4,0" VerticalAlignment="Center"
+                                                                                       Foreground="{DynamicResource Thor.Ok}" Visibility="Collapsed" />
+                                                                            <TextBlock x:Name="PillText" Text="{Binding StatusText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Thor.SubText}" />
+                                                                        </StackPanel>
+                                                                    </Border>
+                                                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="66" FontSize="12"
+                                                                               Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}" />
+                                                                    <Button Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="{Binding ExpandGlyph}" Content="{Binding RepliesText}" FontSize="11.5" HorizontalAlignment="Left"
+                                                                            Margin="-4,1,0,0" Click="ThreadToggle_Click" Tag="{Binding}" ToolTip="{Binding ExpandToolTip}"
+                                                                            Visibility="{Binding HasReplies, Converter={StaticResource BoolToVisibility}}" />
+                                                                </StackPanel>
+                                                                <!-- Aparecen al pasar por encima, al elegirlo o al llegar con el teclado -->
+                                                                <Border x:Name="Actions" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="6" Opacity="0">
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="{Binding ResolveGlyph}" Click="CommentResolve_Click" Tag="{Binding}" IsEnabled="{Binding CanAnswer}"
+                                                                                ToolTip="{Binding ResolveText}" AutomationProperties.Name="{Binding ResolveText}" Visibility="{Binding IsRoot, Converter={StaticResource BoolToVisibility}}" />
+                                                                        <Button Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE97A;" Click="CommentReply_Click" Tag="{Binding}" IsEnabled="{Binding CanAnswer}"
+                                                                                ToolTip="{local:T 'Responder'}" AutomationProperties.Name="{local:T 'Responder'}" />
+                                                                        <Button Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE74D;" Click="CommentDelete_Click" Tag="{Binding}"
+                                                                                ToolTip="{local:T 'Eliminar este comentario'}" AutomationProperties.Name="{local:T 'Eliminar comentario'}" />
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </Grid>
+                                                        </Border>
+                                                        <DataTemplate.Triggers>
+                                                            <DataTrigger Binding="{Binding IsReply}" Value="True">
+                                                                <Setter TargetName="Swatch" Property="Visibility" Value="Collapsed" />
+                                                                <Setter TargetName="Title" Property="FontSize" Value="12" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsResolved}" Value="True">
+                                                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Thor.OkSoft}" />
+                                                                <Setter TargetName="PillText" Property="Foreground" Value="{DynamicResource Thor.Ok}" />
+                                                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsDismissed}" Value="True">
+                                                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Thor.Field}" />
+                                                                <Setter TargetName="PillText" Property="Foreground" Value="{DynamicResource Thor.SubText}" />
+                                                                <Setter TargetName="Tick" Property="Foreground" Value="{DynamicResource Thor.SubText}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                                <Setter TargetName="Actions" Property="Opacity" Value="1" />
+                                                                <Setter TargetName="Actions" Property="Background" Value="{DynamicResource Thor.Hover}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                                <Setter TargetName="Actions" Property="Opacity" Value="1" />
+                                                                <Setter TargetName="Actions" Property="Background" Value="{DynamicResource Thor.AccentSoft}" />
+                                                            </DataTrigger>
+                                                            <Trigger SourceName="Actions" Property="IsKeyboardFocusWithin" Value="True">
+                                                                <Setter TargetName="Actions" Property="Opacity" Value="1" />
+                                                            </Trigger>
+                                                            <DataTrigger Binding="{Binding Choosing}" Value="True">
+                                                                <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                                                                <Setter TargetName="Actions" Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Chosen}" Value="True">
+                                                                <Setter TargetName="Check" Property="Text" Value="&#xE73A;" />
+                                                                <Setter TargetName="Check" Property="Foreground" Value="{DynamicResource Thor.AccentText}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsBlocked}" Value="True">
+                                                                <Setter TargetName="Check" Property="Opacity" Value="0.35" />
+                                                            </DataTrigger>
+                                                        </DataTemplate.Triggers>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </DockPanel>
+                                    </TabItem>
+                                    <TabItem Style="{StaticResource Thor.RailTab}" local:Ui.Glyph="&#xE723;" ToolTip="{local:T 'Adjuntos'}" AutomationProperties.Name="{local:T 'Adjuntos'}">
+                                        <Grid>
+                                            <ListBox ItemsSource="{Binding Attachments}" BorderThickness="0"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                     AutomationProperties.Name="{local:T 'Archivos adjuntos del documento'}">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Margin="4,4">
+                                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding SizeText}" FontSize="12" Opacity="0.75" />
+                                                            <Button Content="{local:T 'Guardar como…'}" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="8,2"
+                                                                    Click="AttachmentSave_Click" Tag="{Binding}"
+                                                                    ToolTip="{local:T 'Guarda una copia. THOR PDF nunca abre ni ejecuta adjuntos.'}" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                            <TextBlock Text="{local:T 'Este documento no tiene archivos adjuntos.'}" Margin="12" TextWrapping="Wrap" Opacity="0.7"
+                                                       Visibility="{Binding HasAttachments, Converter={StaticResource InverseBoolToVisibility}}" />
+                                        </Grid>
+                                    </TabItem>
+                                    <TabItem x:Name="SearchTab" Style="{StaticResource Thor.RailTab}" local:Ui.Glyph="&#xE721;" ToolTip="{local:T 'Resultados de la búsqueda'}" AutomationProperties.Name="{local:T 'Resultados de la búsqueda'}">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Top" Content="{local:T 'Buscar en el documento…'}" Margin="4,6,4,2" Command="ApplicationCommands.Find" ToolTip="{local:T 'Buscar (Ctrl+F)'}" />
+                                            <TextBlock DockPanel.Dock="Top" Text="{Binding SearchSummary}" Margin="8,6,8,2" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Thor.SubText}" />
+                                            <Button DockPanel.Dock="Top" Style="{StaticResource Thor.ToolButton}" HorizontalAlignment="Left" Margin="4,0" Content="{local:T 'Detener'}" Click="SearchStop_Click"
+                                                    ToolTip="{local:T 'Detiene la búsqueda y conserva lo encontrado'}" Visibility="{Binding IsSearching, Converter={StaticResource BoolToVisibility}}" />
+                                            <ListBox x:Name="SearchResults" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult, Mode=OneWay}" Background="Transparent" BorderThickness="0" Padding="2,0"
+                                                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource Thor.CommentItem}"
+                                                     SelectionChanged="SearchResults_SelectionChanged" MouseLeftButtonUp="SearchResults_MouseUp"
+                                                     AutomationProperties.Name="{local:T 'Resultados de la búsqueda'}">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Background="Transparent">
+                                                            <TextBlock Text="{Binding PageText}" FontSize="11" Foreground="{DynamicResource Thor.SubText}" />
+                                                            <TextBlock TextWrapping="Wrap" FontSize="12.5" MaxHeight="52" TextTrimming="CharacterEllipsis"><Run Text="{Binding Before, Mode=OneWay}" /><Run Text="{Binding Match, Mode=OneWay}" FontWeight="Bold" Foreground="{DynamicResource Thor.AccentText}" /><Run Text="{Binding After, Mode=OneWay}" /></TextBlock>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </DockPanel>
+                                    </TabItem>
+                                </TabControl>
+                            </Border>
+                            <!-- Borde del panel: arrastrar cambia el ancho; doble clic lo restablece -->
+                            <Thumb Grid.Column="0" Width="7" HorizontalAlignment="Right" Margin="0,0,-3,0" Panel.ZIndex="5" Cursor="SizeWE" Focusable="True"
+                                   Style="{StaticResource Thor.PanelEdge}" Visibility="{Binding IsSidePanelOpen, Converter={StaticResource BoolToVisibility}}"
+                                   DragDelta="PanelEdge_DragDelta" DragCompleted="PanelEdge_DragCompleted" MouseDoubleClick="PanelEdge_DoubleClick" KeyDown="PanelEdge_KeyDown"
+                                   ToolTip="{local:T 'Arrastre para cambiar el ancho del panel. Doble clic: ancho normal.'}"
+                                   AutomationProperties.Name="{local:T 'Ancho del panel lateral'}" />
+
+                            <Grid Grid.Column="1">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Barra de búsqueda -->
+                                <Border Grid.Row="0" Padding="10,6" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Thor.Border}" Background="{DynamicResource Thor.Surface}"
+                                        Visibility="{Binding IsSearchOpen, Converter={StaticResource BoolToVisibility}}">
+                                    <WrapPanel>
+                                        <TextBox x:Name="SearchBox" Width="280" VerticalContentAlignment="Center" KeyDown="SearchBox_KeyDown"
+                                                 MaxLength="256" AutomationProperties.Name="{local:T 'Texto a buscar'}" ToolTip="{local:T 'Enter: buscar o siguiente · Mayús+Enter: anterior · Esc: cerrar'}" />
+                                        <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE70E;" Margin="6,0,0,0" Command="local:AppCommands.FindPrevious" ToolTip="{local:T 'Anterior (Mayús+F3)'}" AutomationProperties.Name="{local:T 'Coincidencia anterior'}" />
+                                        <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE70D;" Command="local:AppCommands.FindNext" ToolTip="{local:T 'Siguiente (F3)'}" AutomationProperties.Name="{local:T 'Siguiente coincidencia'}" />
+                                        <CheckBox Content="{local:T 'Coincidir mayúsculas'}" Margin="12,0,0,0" VerticalAlignment="Center" IsChecked="{Binding MatchCase}" />
+                                        <CheckBox Content="{local:T 'Distinguir tildes'}" Margin="12,0,0,0" VerticalAlignment="Center" IsChecked="{Binding MatchAccents}"
+                                                  ToolTip="{local:T 'Sin marcar, «pagina» también encuentra «página». La ñ siempre es distinta de la n.'}" />
+                                        <Button Style="{StaticResource Thor.ToolButton}" Margin="8,0,0,0" Content="{local:T 'Ver lista'}" Click="SearchList_Click"
+                                                ToolTip="{local:T 'Muestra todos los resultados en el panel lateral'}" />
+                                        <Button Style="{StaticResource Thor.ToolButton}" Margin="4,0,0,0" Content="{local:T 'Detener'}" Click="SearchStop_Click"
+                                                ToolTip="{local:T 'Detiene la búsqueda y conserva lo encontrado'}" Visibility="{Binding IsSearching, Converter={StaticResource BoolToVisibility}}" />
+                                        <TextBlock Text="{Binding SearchStatus}" Margin="12,0,0,0" VerticalAlignment="Center" MinWidth="110" AutomationProperties.LiveSetting="Polite" />
+                                        <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE711;" Margin="8,0,0,0" Click="SearchClose_Click" ToolTip="{local:T 'Cerrar búsqueda (Esc)'}" AutomationProperties.Name="{local:T 'Cerrar búsqueda'}" />
+                                    </WrapPanel>
+                                </Border>
+
+                                <ItemsControl Grid.Row="1" x:Name="PagesHost" ItemsSource="{Binding Rows}"
+                                              VirtualizingPanel.IsVirtualizing="True"
+                                              VirtualizingPanel.VirtualizationMode="Standard"
+                                              VirtualizingPanel.ScrollUnit="Pixel"
+                                              ScrollViewer.CanContentScroll="True"
+                                              ScrollViewer.ScrollChanged="Pages_ScrollChanged"
+                                              PreviewMouseWheel="Pages_PreviewMouseWheel" SizeChanged="PagesHost_SizeChanged"
+                                              Margin="{Binding PageBarSpace, RelativeSource={RelativeSource AncestorType=local:MainWindow}, FallbackValue=0}"
+                                              Focusable="True" KeyboardNavigation.IsTabStop="True"
+                                              AutomationProperties.Name="{local:T 'Páginas del documento'}">
+                                    <ItemsControl.Template>
+                                        <ControlTemplate TargetType="ItemsControl">
+                                            <ScrollViewer x:Name="Scroller" CanContentScroll="True" Focusable="True"
+                                                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                                          Background="{DynamicResource Thor.Canvas}">
+                                                <ItemsPresenter Margin="0,12,0,72" />
+                                            </ScrollViewer>
+                                        </ControlTemplate>
+                                    </ItemsControl.Template>
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <VirtualizingStackPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <!-- Una fila: una página (continua o individual) o dos (doble página) -->
+                                        <DataTemplate>
+                                            <ItemsControl ItemsSource="{Binding Pages}" ItemTemplate="{StaticResource PageTemplate}"
+                                                          HorizontalAlignment="Center" Focusable="False">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                            </ItemsControl>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Border Grid.Row="1" Background="{DynamicResource Thor.Surface}" BorderBrush="#E08A1E" BorderThickness="2" CornerRadius="8" Padding="14"
+                                        VerticalAlignment="Top" Margin="16"
+                                        Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource Thor.Text}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding EngineStopped, Converter={StaticResource BoolToVisibility}}">
+                                            <Button Content="{local:T 'Reabrir documento'}" Padding="12,4" Click="ReopenDocument_Click" />
+                                            <Button Content="{local:T 'Copiar el párrafo que estaba escribiendo'}" Padding="12,4" Margin="8,0,0,0" Click="CopyParagraph_Click"
+                                                    Visibility="{Binding HasOpenParagraph, Converter={StaticResource BoolToVisibility}}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <!-- Más cambios sin guardar de los que THOR puede conservar en memoria -->
+                                <Border Grid.Row="1" Background="{DynamicResource Thor.Surface}" BorderBrush="#E08A1E" BorderThickness="2" CornerRadius="8" Padding="14"
+                                        VerticalAlignment="Top" Margin="16" Visibility="{Binding ShowsRecoveryLost, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel>
+                                        <TextBlock x:Name="RecoveryLostText" TextWrapping="Wrap" Foreground="{DynamicResource Thor.Text}" AutomationProperties.LiveSetting="Assertive"
+                                                   Text="{local:T 'Este documento tiene más cambios sin guardar de los que THOR puede conservar en memoria. Si su motor se detiene, no se podrán recuperar. Guárdelo ahora para protegerlos.'}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <Button Content="{local:T 'Guardar'}" Padding="12,4" Command="ApplicationCommands.Save" />
+                                            <Button Content="{local:T 'Ocultar aviso'}" Padding="12,4" Margin="8,0,0,0" Click="HideRecoveryLost_Click" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Grid.Row="1" Text="{Binding Status}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"
+                                           Visibility="{Binding IsLoaded, Converter={StaticResource InverseBoolToVisibility}}" />
+                            </Grid>
+                        </Grid>
+                    </DataTemplate>
+                </TabControl.ContentTemplate>
+            </TabControl>
+
+            <!-- Campos identificados: lista y campo seleccionado (solo durante la revisión) -->
+            <Border x:Name="FormReviewPanel" Visibility="Collapsed" HorizontalAlignment="Right" Width="320" Margin="0,12,16,84"
+                    CornerRadius="12" Background="{DynamicResource Thor.Surface}" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="1"
+                    Padding="14">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="20" ShadowDepth="4" Opacity="0.18" />
+                </Border.Effect>
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock x:Name="FormReviewCount" DockPanel.Dock="Right" Foreground="{DynamicResource Thor.SubText}" />
+                        <TextBlock Text="{local:T 'Campos identificados'}" FontWeight="SemiBold" />
+                    </DockPanel>
+                    <!-- Campo seleccionado -->
+                    <Border x:Name="FieldEditor" DockPanel.Dock="Bottom" Margin="0,10,0,0" Padding="0,10,0,0"
+                            BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{local:T 'Nombre del campo'}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" />
+                            <TextBox x:Name="FieldNameBox" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,10"
+                                     AutomationProperties.Name="{local:T 'Nombre del campo'}" />
+                            <TextBlock Text="{local:T 'Tipo'}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" />
+                            <UniformGrid Columns="3" Margin="0,4,0,10">
+                                <RadioButton Content="{local:T 'Texto'}" GroupName="FieldKind" IsChecked="{Binding IsText}" />
+                                <RadioButton Content="{local:T 'Casilla'}" GroupName="FieldKind" IsChecked="{Binding IsCheckBox}" />
+                                <RadioButton Content="{local:T 'Opción'}" GroupName="FieldKind" IsChecked="{Binding IsRadio}" />
+                            </UniformGrid>
+                            <CheckBox Content="{local:T 'Obligatorio'}" IsChecked="{Binding Required}" Margin="0,0,0,10" />
+                            <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;" Content="{local:T 'Quitar este campo'}"
+                                    Click="RemoveProposal_Click" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Thor.SubText}"
+                               Text="{local:T 'Los nombres salen del texto junto a cada cuadro. Al crearlos quedan pendientes (•) hasta Guardar.'}" />
+                    <ListBox x:Name="ProposalList" BorderThickness="0" Background="Transparent" SelectionChanged="ProposalList_SelectionChanged"
+                             MouseDoubleClick="ProposalList_MouseDoubleClick" ToolTip="{local:T 'Doble clic: ir al campo en la página'}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{local:T 'Campos identificados'}">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="AutomationProperties.Name" Value="{Binding Chip}" />
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,3">
+                                    <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Included}" VerticalAlignment="Center" Margin="0,0,8,0"
+                                              ToolTip="{local:T 'Incluir este campo'}" AutomationProperties.Name="{local:T 'Incluir este campo'}" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Página, zoom y modo de vista: flotan sobre el documento -->
+            <Border x:Name="PagePill" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,18" Padding="6,4"
+                    SizeChanged="PagePill_SizeChanged" GotKeyboardFocus="PagePill_GotKeyboardFocus"
+                    CornerRadius="12" Background="{DynamicResource Thor.Surface}" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="1"
+                    Visibility="{Binding Visibility, ElementName=Tabs}">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.18" Direction="270" />
+                </Border.Effect>
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="PageBarBack" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE72B;" Command="local:AppCommands.Back" Visibility="Collapsed"
+                            ToolTip="{local:T 'Atrás: volver a donde estaba (Alt+←)'}" AutomationProperties.Name="{local:T 'Atrás'}" />
+                    <Button x:Name="PageBarForward" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE72A;" Command="local:AppCommands.Forward" Visibility="Collapsed"
+                            ToolTip="{local:T 'Adelante (Alt+→)'}" AutomationProperties.Name="{local:T 'Adelante'}" />
+                    <Button x:Name="PageBarComments" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xED1A;" Click="HideComments_Click" Visibility="Collapsed"
+                            ToolTip="{local:T 'Los comentarios están ocultos en pantalla. Pulse para mostrarlos.'}" AutomationProperties.Name="{local:T 'Mostrar los comentarios'}" />
+                    <Button x:Name="PageBarFirst" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE892;" Command="NavigationCommands.FirstPage"
+                            ToolTip="{local:T 'Primera página (Inicio)'}" AutomationProperties.Name="{local:T 'Primera página'}" />
+                    <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE76B;" Command="NavigationCommands.PreviousPage"
+                            ToolTip="{local:T 'Página anterior (←)'}" AutomationProperties.Name="{local:T 'Página anterior'}" />
+                    <TextBox x:Name="PageBox" Width="64" Height="28" IsUndoEnabled="False" TextWrapping="WrapWithOverflow" MaxLength="6" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                             KeyDown="PageBox_KeyDown" GotKeyboardFocus="PageBox_GotKeyboardFocus"
+                             ToolTip="{local:T 'Número de página; Enter para ir (Ctrl+G)'}" AutomationProperties.Name="{local:T 'Número de página'}" />
+                    <TextBlock x:Name="PageCountText" VerticalAlignment="Center" Margin="6,0" MinWidth="40" Foreground="{DynamicResource Thor.SubText}" />
+                    <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE76C;" Command="NavigationCommands.NextPage"
+                            ToolTip="{local:T 'Página siguiente (→)'}" AutomationProperties.Name="{local:T 'Página siguiente'}" />
+                    <Button x:Name="PageBarLast" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE893;" Command="NavigationCommands.LastPage"
+                            ToolTip="{local:T 'Última página (Fin)'}" AutomationProperties.Name="{local:T 'Última página'}" />
+                    <Border Style="{StaticResource Thor.Separator}" Height="22" Margin="4,0" />
+                    <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE71F;" Command="NavigationCommands.DecreaseZoom"
+                            ToolTip="{local:T 'Reducir (Ctrl+−)'}" AutomationProperties.Name="{local:T 'Reducir zoom'}" />
+                    <TextBlock x:Name="ZoomText" VerticalAlignment="Center" Width="52" TextAlignment="Center" AutomationProperties.Name="{local:T 'Nivel de zoom'}" />
+                    <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE8A3;" Command="NavigationCommands.IncreaseZoom"
+                            ToolTip="{local:T 'Ampliar (Ctrl++)'}" AutomationProperties.Name="{local:T 'Ampliar zoom'}" />
+                    <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE9A6;" Command="local:AppCommands.FitWidth"
+                            ToolTip="{local:T 'Ajustar al ancho (Ctrl+2)'}" AutomationProperties.Name="{local:T 'Ajustar al ancho'}" />
+                    <Border Style="{StaticResource Thor.Separator}" Height="22" Margin="4,0" />
+                    <Border CornerRadius="8" Background="{DynamicResource Thor.Field}" Padding="3" VerticalAlignment="Center">
+                        <ListBox x:Name="ViewModeBox" Style="{StaticResource Thor.StripList}" ItemContainerStyle="{StaticResource Thor.Segment}"
+                                 SelectedIndex="0" SelectionChanged="ViewModeBox_SelectionChanged" AutomationProperties.Name="{local:T 'Modo de vista'}">
+                            <ListBoxItem Content="{local:T 'Continua'}" AutomationProperties.Name="{local:T 'Vista continua'}" />
+                            <ListBoxItem Content="{local:T 'Una'}" AutomationProperties.Name="{local:T 'Una página'}" />
+                            <ListBoxItem Content="{local:T 'Dos'}" AutomationProperties.Name="{local:T 'Dos páginas'}" ToolTip="{local:T 'Páginas de a dos: 1-2, 3-4…'}" />
+                            <ListBoxItem Content="{local:T 'Libro'}" AutomationProperties.Name="{local:T 'Libro'}"
+                                         ToolTip="{local:T 'Como un libro abierto: la portada sola y después 2-3, 4-5…'}" />
+                        </ListBox>
+                    </Border>
+                    <Button x:Name="PageBarPin" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE718;" Click="PageBarPin_Click" Margin="4,0,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- Una nota abierta, junto a su lugar en la página. Las acciones quedan siempre a la vista; lo demás se desplaza. -->
+            <Border x:Name="NoteCard" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" Width="340" Padding="14,10,10,10"
+                    CornerRadius="12" Background="{DynamicResource Thor.Surface}" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="1"
+                    PreviewKeyDown="NoteCard_PreviewKeyDown" SizeChanged="NoteCard_SizeChanged" KeyboardNavigation.TabNavigation="Cycle" AutomationProperties.Name="{local:T 'Nota abierta'}">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="20" ShadowDepth="4" Opacity="0.22" />
+                </Border.Effect>
+                <DockPanel>
+                    <DockPanel.LayoutTransform>
+                        <ScaleTransform x:Name="NoteScale" />
+                    </DockPanel.LayoutTransform>
+                    <DockPanel DockPanel.Dock="Top">
+                        <Button x:Name="NoteClose" DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE711;" VerticalAlignment="Top" Click="NoteClose_Click"
+                                ToolTip="{local:T 'Cerrar la tarjeta: lo escrito se aplica y el comentario queda en el estado que tenía'}" AutomationProperties.Name="{local:T 'Cerrar la tarjeta'}" />
+                        <Button x:Name="NoteWiden" DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE740;" VerticalAlignment="Top" Click="NoteWiden_Click" />
+                        <Button x:Name="NoteColorButton" DockPanel.Dock="Left" Style="{StaticResource Thor.MiniButton}" Margin="-6,-2,4,0" VerticalAlignment="Top" Click="NoteColor_Click"
+                                ToolTipService.ShowOnDisabled="True">
+                            <Border x:Name="NoteColor" Width="14" Height="14" CornerRadius="3" BorderBrush="#77000000" BorderThickness="1" />
+                        </Button>
+                        <StackPanel>
+                            <TextBlock x:Name="NoteTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="NoteByline" FontSize="12" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,4,0" LastChildFill="False">
+                        <Button x:Name="NoteDelete" DockPanel.Dock="Left" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE74D;" Click="NoteDelete_Click"
+                                ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{local:T 'Eliminar nota'}" />
+                        <Button x:Name="NoteReplyButton" DockPanel.Dock="Left" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE97A;" Content="{local:T 'Responder'}" Click="NoteReply_Click"
+                                ToolTipService.ShowOnDisabled="True" />
+                        <Button x:Name="NoteStates" DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE70D;" VerticalAlignment="Center" Click="NoteStates_Click"
+                                ToolTip="{local:T 'Elegir otro estado: aceptado, rechazado o cancelado'}" AutomationProperties.Name="{local:T 'Elegir otro estado: aceptado, rechazado o cancelado'}" ToolTipService.ShowOnDisabled="True" />
+                        <Button x:Name="NoteResolve" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" Click="NoteResolve_Click" ToolTipService.ShowOnDisabled="True" />
+                    </DockPanel>
+                    <DockPanel x:Name="NotePendingBar" DockPanel.Dock="Bottom" Margin="0,8,4,0" LastChildFill="False">
+                        <Button x:Name="NoteApply" DockPanel.Dock="Right" Style="{StaticResource Thor.PrimaryButton}" Content="{local:T 'Aplicar'}" Click="NoteApply_Click"
+                                ToolTip="{local:T 'Aplicar (Ctrl+Enter)'}" Margin="6,0,0,0" Height="34" Padding="12,0" />
+                        <Button x:Name="NoteCancel" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" Content="{local:T 'Cancelar'}" Click="NoteCancel_Click"
+                                ToolTip="{local:T 'Cerrar sin aplicar lo escrito (Esc)'}" />
+                    </DockPanel>
+                    <ScrollViewer x:Name="NoteBody" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,8,0,0">
+                        <StackPanel Margin="0,0,4,0">
+                            <WrapPanel x:Name="NoteStateRow" Margin="0,0,0,8">
+                                <Border x:Name="NoteStateBox" CornerRadius="9" Padding="9,2,9,3" MaxWidth="280" Margin="0,0,4,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="NoteStateTick" Text="&#xE73E;" FontFamily="{StaticResource Thor.IconFont}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Thor.Ok}" />
+                                        <TextBlock x:Name="NoteState" FontSize="12" FontWeight="SemiBold" MaxWidth="235" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                                <Button x:Name="NoteHistoryButton" Style="{StaticResource Thor.MiniButton}" Click="NoteHistory_Click" Margin="0,2,0,0" FontSize="12" />
+                            </WrapPanel>
+                            <ItemsControl x:Name="NoteHistory" Focusable="False" Visibility="Collapsed" Margin="2,0,0,8">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" Margin="0,0,0,2" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border x:Name="NoteNoticeBox" BorderBrush="#E08A1E" BorderThickness="1.5" CornerRadius="7" Padding="9,6" Margin="0,0,0,8">
+                                <TextBlock x:Name="NoteNotice" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Thor.Text}" AutomationProperties.LiveSetting="Assertive" />
+                            </Border>
+                            <TextBox x:Name="NoteText" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="72" MaxHeight="220"
+                                     VerticalContentAlignment="Top" SpellCheck.IsEnabled="False" MaxLength="100000" TextChanged="NoteText_TextChanged" />
+                            <Button x:Name="NoteBack" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE72B;" Content="{local:T 'Ver la conversación'}" HorizontalAlignment="Left" Margin="-4,6,0,0"
+                                    FontSize="12" Click="NoteBack_Click" />
+                            <StackPanel x:Name="NoteRepliesBox" Margin="0,10,0,0">
+                                <TextBlock x:Name="NoteRepliesTitle" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                <ItemsControl x:Name="NoteReplies" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0" Padding="0,5,0,7">
+                                                <DockPanel>
+                                                    <DockPanel DockPanel.Dock="Top">
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE74D;" Tag="{Binding}" Click="ReplyDelete_Click"
+                                                                IsEnabled="{Binding CanDelete}" ToolTip="{local:T 'Eliminar esta respuesta'}" AutomationProperties.Name="{local:T 'Eliminar esta respuesta'}" />
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE70F;" Tag="{Binding}" Click="ReplyEdit_Click"
+                                                                IsEnabled="{Binding CanEdit}" ToolTip="{local:T 'Cambiar esta respuesta'}" AutomationProperties.Name="{local:T 'Cambiar esta respuesta'}" />
+                                                        <TextBlock Text="{Binding Byline}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding Info.Contents}" FontSize="12.5" TextWrapping="Wrap" />
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <StackPanel x:Name="NoteReplyBox" Margin="0,10,0,0" Visibility="Collapsed">
+                                <TextBlock Text="{local:T 'Su respuesta'}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <TextBox x:Name="NoteReply" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="60" MaxHeight="160"
+                                         VerticalContentAlignment="Top" MaxLength="100000" TextChanged="NoteText_TextChanged" AutomationProperties.Name="{local:T 'Su respuesta'}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- Barra de estado: mensajes y estado del aislamiento -->
+        <Border x:Name="StatusBarArea" Grid.Row="3" Height="30" Background="{DynamicResource Thor.Surface}"
+                BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0">
+            <DockPanel Margin="14,0">
+                <Border DockPanel.Dock="Right" CornerRadius="11" Background="{DynamicResource Thor.OkSoft}" Padding="10,2" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xEA18;" FontFamily="{StaticResource Thor.IconFont}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Thor.Ok}" />
+                        <TextBlock x:Name="IsolationText" Text="{local:T 'Motor aislado · sin red'}" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Thor.Ok}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <TextBlock x:Name="DocumentInfoText" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Thor.Text}" VerticalAlignment="Center"
+                           Margin="16,0,14,0" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                <Grid>
+                    <DockPanel>
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Style.Triggers>
+                                    <!-- Mientras hay un trabajo, su avance ocupa el lugar de los mensajes -->
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=WorkBar}" Value="Visible">
+                                        <Setter Property="Visibility" Value="Hidden" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
+                        <TextBlock x:Name="DoneMark" Text="&#xE73E;" FontFamily="{StaticResource Thor.IconFont}" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Thor.Ok}" Visibility="Collapsed" />
+                        <TextBlock x:Name="StatusText" FontSize="12" Foreground="{DynamicResource Thor.SubText}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Text="{local:T 'Listo. Abra un PDF con Ctrl+O o arrástrelo a la ventana.'}" />
+                    </DockPanel>
+                    <local:WorkIndicator x:Name="WorkBar" />
+                </Grid>
+            </DockPanel>
+        </Border>
+
+        <!-- Pantalla completa: aviso al entrar y botón para salir (aparece al acercar el mouse al borde superior) -->
+        <Grid Grid.RowSpan="4" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,14,0,0">
+            <Border x:Name="FullScreenHint" Visibility="Collapsed" IsHitTestVisible="False" CornerRadius="10" Padding="18,10" Background="#E61B1E24">
+                <TextBlock x:Name="FullScreenHintText" Text="{local:T 'Pulse Esc para salir de pantalla completa'}" Foreground="White" FontSize="14"
+                           AutomationProperties.LiveSetting="Assertive" />
+            </Border>
+            <Border x:Name="FullScreenExit" Visibility="Collapsed" CornerRadius="12" Padding="4" Background="{DynamicResource Thor.Surface}"
+                    BorderBrush="{DynamicResource Thor.Border}" BorderThickness="1">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.25" Direction="270" />
+                </Border.Effect>
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73F;" Content="{local:T 'Salir de pantalla completa'}"
+                        Command="local:AppCommands.FullScreen" ToolTip="{local:T 'Salir de pantalla completa (Esc o F11)'}" />
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

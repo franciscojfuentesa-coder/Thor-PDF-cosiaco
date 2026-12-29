@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Broker + interfaz. Único proceso con acceso a archivos del usuario. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!--
+      ReadyToRun desactivado por precaución: el Control inteligente de aplicaciones de Windows 11 bloquea los
+      binarios sin firma con él o sin él, y su ventaja no se ha medido. No activarlo sin autorización (ADR-0005).
+    -->
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>ThorPdf</AssemblyName>
+    <RootNamespace>ThorPdf.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Ícono: martillo nórdico sobre documento. Las ventanas lo heredan del ejecutable. -->
+    <ApplicationIcon>Assets\thor-pdf.ico</ApplicationIcon>
+    <AssemblyTitle>THOR PDF</AssemblyTitle>
+    <!-- El tema Fluent (ThemeMode) está marcado como experimental en WPF. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <SatelliteResourceLanguages>es;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- Logo dentro del ejecutable para la barra de título y la pantalla de inicio (64 y 256 px, del mismo ícono). -->
+  <ItemGroup>
+    <Resource Include="Assets\thor-logo-64.png" />
+    <Resource Include="Assets\thor-logo-256.png" />
+    <!-- Interfaz en inglés: texto en español → texto en inglés. -->
+    <EmbeddedResource Include="Idiomas\en.json" LogicalName="ThorPdf.App.Idiomas.en.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ThorPdf.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ThorPdf.Core\ThorPdf.Core.csproj" />
+    <ProjectReference Include="..\ThorPdf.Sandbox\ThorPdf.Sandbox.csproj" />
+  </ItemGroup>
+</Project>

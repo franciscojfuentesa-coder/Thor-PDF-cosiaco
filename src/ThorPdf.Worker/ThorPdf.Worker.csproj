@@ -1,0 +1,47 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Proceso trabajador de render. Corre dentro de un AppContainer sin red, con
+    token restringido y Job Object. Recibe bytes del documento por una tubería
+    anónima heredada y nunca abre archivos del usuario.
+  -->
+  <PropertyGroup>
+    <!-- WinExe: sin consola. Un programa de consola necesita que Windows cree conhost.exe,
+         y el Job Object (1 proceso, sin hijos) lo impide: el motor fallaba con 0xC0000142. -->
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!--
+      ReadyToRun desactivado por precaución: el Control inteligente de aplicaciones de Windows 11 bloquea los
+      binarios sin firma con él o sin él, y su ventaja no se ha medido. No activarlo sin autorización (ADR-0005).
+    -->
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <AssemblyName>ThorPdf.Worker</AssemblyName>
+    <RootNamespace>ThorPdf.Worker</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <!-- Solo para los códecs de imagen de Windows (WIC) al crear un PDF desde imágenes; el motor no tiene ventanas. -->
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ThorPdf.Core\ThorPdf.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Pruebas de integración del motor real (tests/ThorPdf.Engine.Tests). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="ThorPdf.Engine.Tests" />
+  </ItemGroup>
+
+  <!-- qpdf (cifrado): DLL de la API en C y sus dependencias, descargadas y verificadas por native/fetch-qpdf.ps1.
+       Van en su propia carpeta «qpdf»: sus bibliotecas MinGW (libstdc++-6.dll…) tienen el mismo nombre que las de
+       Tesseract, y en la versión instalada (MSIX) Windows busca primero en la carpeta principal del paquete. -->
+  <ItemGroup Condition="Exists('..\..\native\qpdf\win-x64')">
+    <None Include="..\..\native\qpdf\win-x64\*.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" LinkBase="qpdf" />
+  </ItemGroup>
+
+  <!-- pdfium.dll lo descarga y verifica native/fetch-pdfium.ps1 (variante sin motor JavaScript). -->
+  <ItemGroup Condition="Exists('..\..\native\pdfium\win-x64\pdfium.dll')">
+    <None Include="..\..\native\pdfium\win-x64\pdfium.dll" Link="pdfium.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

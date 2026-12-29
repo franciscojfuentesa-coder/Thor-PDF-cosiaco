@@ -1,0 +1,104 @@
+name: Vigilancia semanal de dependencias
+
+# Revisa cada semana, sin compilar, la última compilación completa de main:
+# - vulnerabilidades nuevas en sus componentes (Grype sobre su SBOM), y cuáles no se pudieron revisar;
+# - avisos de Chrome sobre PDFium posteriores a la última revisión hecha a mano;
+# - versiones nuevas de PDFium, qpdf y Tesseract respecto de las fijadas en native/*.lock.json.
+# - espacio que ocupan los artefactos de las compilaciones: sobre 300 MB termina con error, para que GitHub avise.
+# Las dependencias nativas no tienen Dependabot: este informe avisa para revisar sus notas de seguridad.
+on:
+  schedule:
+    - cron: '17 11 * * 1'   # lunes, 08:17 en Chile
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # leer la SBOM de la última compilación y sumar los artefactos guardados
+
+jobs:
+  vigilancia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15 # tarda unos dos
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Descargar la SBOM de la última compilación de main
+        id: sbom
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId // empty')
+          # Los registros duran 30 días: si main lleva más sin compilar, no hay SBOM, y el informe lo dice.
+          if [ -n "$run" ] && gh run download "$run" --repo "$GITHUB_REPOSITORY" --name diagnostico --dir diagnostico; then
+            path=$(find diagnostico -name '*-sbom.cdx.json' | head -n1)
+            [ -z "$path" ] || echo "path=$path" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=la compilación ${run:-(ninguna)}" >> "$GITHUB_OUTPUT"
+      - name: Preparar la consulta de PDFium
+        shell: pwsh
+        run: ./tools/ci/Watch-Pdfium.ps1 -Prepare chrome.cdx.json
+      - name: Grype
+        id: grype
+        if: steps.sbom.outputs.path != ''
+        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        with:
+          sbom: ${{ steps.sbom.outputs.path }}
+          fail-build: false
+          output-format: table
+          output-file: grype.txt
+      - name: Avisos de Chrome sobre PDFium
+        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        continue-on-error: true
+        with:
+          sbom: chrome.cdx.json
+          fail-build: false
+          output-format: json
+          output-file: chrome.json
+      - name: Versiones nuevas de las dependencias nativas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          latest() { gh api "repos/$1/releases/latest" -q .tag_name 2>/dev/null || echo '?'; }
+          pdfium_pin=$(jq -r .tag native/pdfium/pdfium.lock.json); pdfium_new=$(latest bblanchon/pdfium-binaries)
+          qpdf_pin=$(jq -r .tag native/qpdf/qpdf.lock.json);       qpdf_new=$(latest qpdf/qpdf)
+          tess_pin=$(jq -r .version native/tesseract/tesseract.lock.json); tess_new=$(latest tesseract-ocr/tesseract)
+          {
+            echo "### Vigilancia de ${{ steps.sbom.outputs.tag }}"
+            echo
+            echo '| Dependencia | Fijada | Última publicada |'
+            echo '|---|---|---|'
+            echo "| PDFium | $pdfium_pin | $pdfium_new |"
+            echo "| qpdf | $qpdf_pin | $qpdf_new |"
+            echo "| Tesseract | $tess_pin | $tess_new |"
+            echo
+            echo 'Si hay una versión nueva, revise sus notas de seguridad y actualice el archivo de bloqueo (hash incluido).'
+            echo
+            echo "Archivos publicados con la última versión de Tesseract ($tess_new), con el SHA-256 que publica GitHub:"
+            echo '```'
+            gh api "repos/tesseract-ocr/tesseract/releases/latest" -q '.assets[] | "\(.name)  \(.digest // "sin resumen")  \(.size) bytes"' 2>/dev/null || echo '?'
+            echo '```'
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
+      - name: Vulnerabilidades y qué bibliotecas se pudieron revisar
+        if: always()
+        shell: pwsh
+        env:
+          SBOM: ${{ steps.sbom.outputs.path }}
+          COMPLETO: ${{ steps.grype.outcome }}
+        run: |
+          $report = if ($env:SBOM) { @(./tools/ci/Write-Coverage.ps1 -Sbom $env:SBOM -Grype grype.txt -Completed ($env:COMPLETO -eq 'success')) } else { '**No hay una compilación de main de los últimos 30 días con su SBOM: no se revisó ninguna biblioteca.**' }
+          $report = @($report) + '' + @(./tools/ci/Watch-Pdfium.ps1 -Report chrome.json)
+          $report | Write-Host
+          $report >> $env:GITHUB_STEP_SUMMARY
+      # Al final, para que el informe anterior quede completo aunque esto avise.
+      - name: Almacenamiento de Actions (avisa sobre 300 MB)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          tools/ci/revisar-almacenamiento.sh "$GITHUB_REPOSITORY" 300 | tee -a "$GITHUB_STEP_SUMMARY"
