@@ -84,26 +84,43 @@ public sealed class MonitorScaleTests : IDisposable
         Assert.Equal(scale, VisualTreeHelper.GetDpi(w).DpiScaleX, 3);
     }
 
-    /// <summary>Cada página a la vista tiene los puntos de este monitor: ni borrosa por venir de uno con menos, ni más pesada por venir de uno con más.</summary>
-    private static void AllSharp(DocumentViewModel doc, double scale)
+    /// <summary>
+    /// Espera a que todo lo que está a la vista haya quedado bien. No basta con esperar a que esté dibujado y mirarlo después: entre una cosa y otra la ventana puede mostrar una página más, recién pedida.
+    /// Lo que quede mal, borroso o vacío no se arregla solo, así que la espera se agota y se dice qué era.
+    /// </summary>
+    private static void Settled(Func<string?> wrong)
     {
-        WpfThread.PumpUntil(() => doc.Pages.Where(p => p.IsRealized).All(p => p.Image is not null && !p.IsRendering), "Las páginas no se dibujaron.");
-        Assert.Contains(doc.Pages, p => p.IsRealized);
-        foreach (var page in doc.Pages.Where(p => p.IsRealized))
+        try
         {
-            int pixels = ((BitmapSource)page.Image!).PixelWidth;
-            double needed = page.WidthPt * 96 / 72 * doc.Zoom * scale;
-            Assert.True(Math.Abs(pixels - needed) <= 2, $"La página {page.Number} tiene {pixels} puntos de ancho, y al {scale * 100:0} % necesita {needed:0}.");
+            WpfThread.PumpUntil(() => wrong() is null);
+        }
+        catch (TimeoutException)
+        {
+            Assert.Fail(wrong() ?? "Recién quedó bien al agotarse la espera.");
         }
     }
 
-    private static void ThumbsSharp(DocumentViewModel doc, double scale)
+    /// <summary>Cada página a la vista tiene los puntos de este monitor: ni borrosa por venir de uno con menos, ni más pesada por venir de uno con más.</summary>
+    private static void AllSharp(DocumentViewModel doc, double scale)
     {
-        bool Good(PageViewModel p) => p.Thumb is BitmapSource t && Math.Abs(Math.Max(t.PixelWidth, t.PixelHeight) - PageViewModel.ThumbBox * scale) <= 2;
-        WpfThread.PumpUntil(() => doc.Pages.Where(p => p.IsThumbRealized).All(p => p.Thumb is not null && !p.IsThumbRendering), "Las miniaturas no se dibujaron.");
-        Assert.All(doc.Pages.Where(p => p.IsThumbRealized), p => Assert.True(Good(p),
-            $"La miniatura {p.Number} es de otro monitor: mide {(p.Thumb as BitmapSource)?.PixelWidth}×{(p.Thumb as BitmapSource)?.PixelHeight}, hecha al {p.ThumbLook.Scale * 100:0} %; el documento está al {doc.DpiScale * 100:0} % y debía estar al {scale * 100:0} %."));
+        Settled(() =>
+        {
+            var shown = doc.Pages.Where(p => p.IsRealized).ToList();
+            if (shown.Count == 0) return "No hay ninguna página a la vista.";
+            foreach (var page in shown)
+            {
+                double needed = page.WidthPt * 96 / 72 * doc.Zoom * scale;
+                if (page.Image is not BitmapSource image) return $"La página {page.Number} no se dibujó.";
+                if (page.IsRendering || Math.Abs(image.PixelWidth - needed) > 2) return $"La página {page.Number} tiene {image.PixelWidth} puntos de ancho, y al {scale * 100:0} % necesita {needed:0}.";
+            }
+            return null;
+        });
     }
+
+    private static void ThumbsSharp(DocumentViewModel doc, double scale) => Settled(() =>
+        doc.Pages.Where(p => p.IsThumbRealized && !(p.Thumb is BitmapSource t && !p.IsThumbRendering && Math.Abs(Math.Max(t.PixelWidth, t.PixelHeight) - PageViewModel.ThumbBox * scale) <= 2))
+            .Select(p => $"La miniatura {p.Number} no es de este monitor: mide {(p.Thumb as BitmapSource)?.PixelWidth}×{(p.Thumb as BitmapSource)?.PixelHeight}, hecha al {p.ThumbLook.Scale * 100:0} %{(p.IsThumbRendering ? " y dibujándose" : "")}; " +
+                $"el documento está al {doc.DpiScale * 100:0} % y debía estar al {scale * 100:0} %.").FirstOrDefault());
 
     [Fact]
     public void ThePagesAreRedrawn_AndTheReadingPlaceStays() => WpfThread.Run(() =>
