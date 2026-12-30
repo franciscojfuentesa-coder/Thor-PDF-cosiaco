@@ -37,7 +37,7 @@ on:
         type: string
         default: ''
       medir:
-        description: En vez de compilar y probar, medir contra otra versión. Documentos de comparar.ps1, separados por espacios
+        description: En vez de compilar y probar, medir contra otra versión. Documentos de comparar.ps1, o «arranque», separados por espacios
         type: string
         default: ''
       base:
@@ -339,7 +339,8 @@ jobs:
           foreach ($document in $env:DOCUMENTOS.Split(' ', [StringSplitOptions]::RemoveEmptyEntries)) {
               if ($document -notmatch '^[a-z0-9-]+$') { throw "Documento desconocido: $document" }
               $rounds = if ($document -like 'ciclos-*') { 3 } else { 9 }
-              ./tools/desarrollo/comparar-versiones/comparar.ps1 -Variants $variants -Work (Join-Path $env:RUNNER_TEMP 'medir') -Out "resultados/$document.csv" -Document $document -Rounds $rounds
+              if ($document -eq 'arranque') { ./tools/desarrollo/comparar-versiones/comparar-arranque.ps1 -Variants $variants -Work (Join-Path $env:RUNNER_TEMP 'arranque') -Out "$PWD/resultados/arranque.csv" }
+              else { ./tools/desarrollo/comparar-versiones/comparar.ps1 -Variants $variants -Work (Join-Path $env:RUNNER_TEMP 'medir') -Out "resultados/$document.csv" -Document $document -Rounds $rounds }
               if (Test-Path "resultados/$document.csv") { python tools/desarrollo/comparar-versiones/resumen.py "resultados/$document.csv" | Tee-Object -Append resultados/resumen.md }
           }
           Get-Content resultados/resumen.md -Encoding utf8 >> $env:GITHUB_STEP_SUMMARY
