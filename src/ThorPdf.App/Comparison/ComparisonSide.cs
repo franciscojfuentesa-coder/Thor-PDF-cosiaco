@@ -20,8 +20,11 @@ internal sealed class ComparisonSide : IAsyncDisposable
         Path = path;
         Title = new TextBlock { Text = $"{role}: {System.IO.Path.GetFileName(path)}", FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = path, Margin = new Thickness(12, 7, 12, 7) };
         Title.SetResourceReference(TextBlock.ForegroundProperty, "Thor.Text");
-        DockPanel.SetDock(Title, Dock.Top);
-        Panel = new DockPanel { Children = { Title, Area } };
+        Pages = new PageBox(Area, role);
+        DockPanel.SetDock(Pages, Dock.Right);
+        var head = new DockPanel { Children = { Pages, Title } };
+        DockPanel.SetDock(head, Dock.Top);
+        Panel = new DockPanel { Children = { head, Area } };
         Panel.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "Thor.Surface");
         AutomationProperties.SetName(Panel, Title.Text);
     }
@@ -29,6 +32,9 @@ internal sealed class ComparisonSide : IAsyncDisposable
     public string Path { get; }
     public TextBlock Title { get; }
     public PageArea Area { get; } = new();
+
+    /// <summary>En qué página va, y adónde ir.</summary>
+    public PageBox Pages { get; }
     public DockPanel Panel { get; }
     public DocumentViewModel? Document { get; private set; }
     public ComparedText? Text { get; private set; }
@@ -73,6 +79,7 @@ internal sealed class ComparisonSide : IAsyncDisposable
             Document.KeepSource(file); // nadie lo cambia mientras se compara
             file = null;
             Area.Show(Document);
+            Pages.Refresh();
             return true;
         }
         finally

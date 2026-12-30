@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.2-rc.4] — en preparación
+
+- **«Mover juntos» ya no se corre en documentos largos:** al comparar con un escaneado, el segundo documento podía quedar decenas de páginas más atrás. Ahora cada lugar se busca con el mismo texto de la lista de cambios, y da lo
+  mismo qué opciones estén marcadas, en qué sentido se avance o qué zoom haya. En un documento de más de 200 páginas casi todos los lugares quedaban corridos; ahora, ninguno.
+- **Dos maneras de moverse juntos:** por página, la misma hoja a la misma altura; o por contenido, el mismo texto aunque se hayan agregado o quitado hojas. THOR elige la que conviene y se puede cambiar.
+- **Número de página en cada documento:** se ve en cuál va y cuántas tiene, se escribe un número y Enter para ir, y hay botones de anterior y siguiente.
+- **Llegar a un cambio:** con un clic, doble clic, Enter o F8, los dos documentos quedan centrados en él y el zoom no se mueve. Marcar o desmarcar una opción ya no lleva de vuelta al primer cambio.
+- **Cambios más fáciles de ver:** el elegido lleva un recuadro más grande y con borde, también sobre la foto de un escaneado, y una barra en el borde de la hoja señala cada cambio aunque sea una sola letra.
+- **Ver de cerca (F9):** amplía el cambio elegido en los dos documentos y, al volver, recupera el zoom y el lugar que había.
+
 ## [1.4.2-rc.2] — en preparación
 
 - **Comparar con un documento escaneado da muchos menos cambios falsos:** además de leer la foto con OCR, THOR dibuja las dos páginas y mira cada lugar en que el texto no coincide. Los puntos de un índice, un logotipo leído como

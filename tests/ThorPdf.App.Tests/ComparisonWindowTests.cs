@@ -15,7 +15,7 @@ namespace ThorPdf.App.Tests;
 
 /// <summary>El comparador en su ventana, con dos motores aislados de verdad.</summary>
 [Collection("Preferencias")]
-public sealed class ComparisonWindowTests(ITestOutputHelper output) : IDisposable
+public sealed partial class ComparisonWindowTests(ITestOutputHelper output) : IDisposable
 {
     private readonly string _dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"thor-compara-{Guid.NewGuid():N}")).FullName;
 
@@ -30,7 +30,7 @@ public sealed class ComparisonWindowTests(ITestOutputHelper output) : IDisposabl
         return path;
     }
 
-    private static void With(string old, string @new, Action<ComparisonWindow> test, bool wait = true) => WpfThread.Run(() =>
+    private static void With(string old, string @new, Action<ComparisonWindow> test, bool wait = true, double minutes = 3) => WpfThread.Run(() =>
     {
         PageViewer.AnimationsAllowed = () => false;
         var w = new ComparisonWindow(old, @new) { WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0, Width = 1280, Height = 760, ShowInTaskbar = false };
@@ -50,7 +50,7 @@ public sealed class ComparisonWindowTests(ITestOutputHelper output) : IDisposabl
             w.Close();
             WpfThread.PumpUntil(() => w.Sides.Old.Document is null && w.Sides.New.Document is null, "Los motores del comparador no se cerraron.");
         }
-    });
+    }, minutes);
 
     private static void Settle()
     {

@@ -25,9 +25,6 @@ public sealed partial class ComparisonWindow : Window
     private ComparisonResult? _asRead;
     private ComparisonResult? _looked;
     private CancellationTokenSource? _stopStep;
-    private PageArea? _leader;
-    private double _ratio = 1;
-    private bool _zooming, _placing;
 
     /// <summary>Las pruebas eligen aquí el archivo del informe y reciben los avisos.</summary>
     internal Func<string, string?>? AskFile { get; set; }
@@ -53,16 +50,9 @@ public sealed partial class ComparisonWindow : Window
         Body.Children.Insert(1, _new.Panel);
         foreach (var side in new[] { _old, _new })
         {
-            var (area, other) = (side.Area, side == _old ? _new : _old);
-            area.MarksOf = page => side.Marks?.Of(page, Selected) ?? [];
-            // Manda el que la persona mueve: el otro lo sigue. Sin esto se empujarían entre los dos.
-            area.PreviewMouseWheel += (_, _) => _leader = area;
-            area.PreviewMouseDown += (_, _) => _leader = area;
-            area.PreviewKeyDown += (_, _) => _leader = area;
-            area.PreviewTouchDown += (_, _) => _leader = area;
-            area.Scrolled += () => FollowTheLeader(area, side, other);
-            area.Viewer.ViewChanged += () => ZoomTogether(side, other);
+            side.Area.MarksOf = page => side.Marks?.Of(page, Selected) ?? [];
         }
+        InitTogether();
         Summary.Text = L.T("Comparando…");
         Notes.Text = L.T("Se compara solo el texto. Los archivos no cambian.");
         Loaded += (_, _) => Work = RunAsync();
@@ -134,21 +124,25 @@ public sealed partial class ComparisonWindow : Window
     }
 
     /// <summary>Muestra un resultado, con o sin los encabezados y pies según lo que se haya elegido.</summary>
-    private async Task ShowAsync(ComparisonResult whole, CancellationToken ct)
+    /// <param name="stay">Es la misma comparación con otra opción: se queda en el lugar que se estaba mirando.</param>
+    private async Task ShowAsync(ComparisonResult whole, CancellationToken ct, bool stay = false)
     {
         var result = IgnoreRunning.IsChecked == true ? whole.WithoutRunning() : whole;
         if (IgnoreDoubtful.IsChecked == true) result = result.WithoutDoubtful();
         var entries = await Task.Run(() => result.Changes.Select((c, i) => new ChangeEntry(result, c, i + 1)).ToList(), ct);
+        await MapAsync(whole, ct);
         _whole = whole;
-        ShowResult(result, entries);
+        ShowResult(result, entries, stay);
+        if (stay) AlignLater(); // con otro texto puede cambiar qué lugar va con cuál
     }
 
-    private void ShowResult(ComparisonResult result, List<ChangeEntry> entries)
+    private void ShowResult(ComparisonResult result, List<ChangeEntry> entries, bool stay)
     {
-        var chosen = Selected?.Change;
+        var before = Selected;
+        var chosen = before?.Change;
         (_result, _entries) = (result, entries);
-        _old.Marks = new ChangeMarks(result.Old, old: true, entries);
-        _new.Marks = new ChangeMarks(result.New, old: false, entries);
+        _old.Marks = new ChangeMarks(result, old: true, entries, _map);
+        _new.Marks = new ChangeMarks(result, old: false, entries, _map);
         Working.Visibility = Visibility.Collapsed;
         Summary.Text = ComparisonWords.Summary(result);
         Notes.Text = ComparisonWords.Notes(result);
@@ -158,8 +152,13 @@ public sealed partial class ComparisonWindow : Window
         UpdatePosition();
         _old.Area.RefreshMarks();
         _new.Area.RefreshMarks();
-        // Al cambiar de opción se sigue en el mismo cambio, si todavía está.
-        if (entries.Count > 0) Changes.SelectedIndex = chosen is null ? 0 : Math.Max(0, entries.FindIndex(e => ReferenceEquals(e.Change, chosen)));
+        if (entries.Count == 0) return;
+        // Al cambiar de opción se sigue en el mismo cambio o, si ya no está, en el más cercano; y las páginas no se mueven.
+        int same = chosen is null ? -1 : entries.FindIndex(e => ReferenceEquals(e.Change, chosen));
+        if (same < 0 && stay && before is not null) same = entries.IndexOf(entries.MinBy(e => Math.Abs(e.NewPage - before.NewPage))!);
+        _staying = stay && before is not null;
+        try { Changes.SelectedIndex = Math.Max(0, same); }
+        finally { _staying = false; }
         if (Selected is { } entry) Changes.ScrollIntoView(entry);
     }
 
@@ -191,7 +190,7 @@ public sealed partial class ComparisonWindow : Window
 
     private void IgnoreRunning_Click(object sender, RoutedEventArgs e) => Work = After(Work, async () =>
     {
-        if (_whole is { } whole) await ShowAsync(whole, _stop.Token);
+        if (_whole is { } whole) await ShowAsync(whole, _stop.Token, stay: true);
     });
 
     /// <summary>De a una cosa: lo que se pide mientras otra está en marcha espera su turno.</summary>
@@ -309,7 +308,7 @@ public sealed partial class ComparisonWindow : Window
     private void CheckReading_Click(object sender, RoutedEventArgs e) => Work = After(Work, async () =>
     {
         if ((CheckReading.IsChecked == true ? _looked : _asRead) is not { } whole) return;
-        await ShowAsync(whole, _stop.Token);
+        await ShowAsync(whole, _stop.Token, stay: true);
         ExplainOptions();
     });
 
@@ -342,7 +341,7 @@ public sealed partial class ComparisonWindow : Window
                 var both = await Task.Run(() => FigureComparison.Add(other, a, b, ct), ct);
                 (_asRead, _looked) = ReferenceEquals(whole, asRead) ? (result, both) : (both, result);
             }
-            await ShowAsync(result, ct);
+            await ShowAsync(result, ct, stay: true);
         }
         catch (OperationCanceledException)
         {
@@ -422,14 +421,11 @@ public sealed partial class ComparisonWindow : Window
         UpdatePosition();
         _old.Area.RefreshMarks();
         _new.Area.RefreshMarks();
-        if (Selected is not { } entry) return;
-        _leader = null; // los dos van a su lugar exacto; ninguno sigue al otro
-        foreach (var side in new[] { _old, _new })
-        {
-            if (side.Marks?.Place(entry) is not { } place || side.Area.Viewer.Scroller is not { } scroller) continue;
-            side.Area.Viewer.PutAt(place.Page, place.Top, scroller.ViewportHeight / 3, settle: true);
-        }
+        if (Selected is { } entry && !_staying) GoTo(entry);
     }
+
+    /// <summary>Se rehace la lista por una opción: la vista sigue donde la persona la tenía.</summary>
+    private bool _staying;
 
     private void Previous_Click(object sender, RoutedEventArgs e) => Step(-1);
 
@@ -448,69 +444,9 @@ public sealed partial class ComparisonWindow : Window
             case Key.OemPlus or Key.Add when keys == ModifierKeys.Control: Zoom(1.25); break;
             case Key.OemMinus or Key.Subtract when keys == ModifierKeys.Control: Zoom(0.8); break;
             case Key.D2 or Key.NumPad2 when keys == ModifierKeys.Control: FitBoth(); break;
+            case Key.F9 when keys == ModifierKeys.None: LookClosely(!IsClose); break;
+            case Key.Escape when keys == ModifierKeys.None && IsClose: LookClosely(false); break;
             default: e.Handled = false; break;
         }
     }
-
-    // ---------------------------------------------------------------- Moverse y ampliar a la vez
-
-    private void FollowTheLeader(PageArea area, ComparisonSide side, ComparisonSide other)
-    {
-        if (_placing || _leader != area || Together.IsChecked != true || other.Document is not { IsLoaded: true } || area.Viewer.Scroller is not { } scroller) return;
-        // Se alinean por lo que está a un tercio de la altura, que es donde se lee.
-        double eye = scroller.ViewportHeight / 3;
-        if (area.Viewer.PointAt(eye) is not { } point) return;
-        var (page, part) = Partner(side, point.Page, point.Part);
-        _placing = true;
-        try { other.Area.Viewer.PutAt(page, part, eye, settle: false); }
-        finally { _placing = false; }
-    }
-
-    /// <summary>Qué parte del otro documento muestra lo mismo. Mientras no se sabe, la misma página.</summary>
-    internal (int Page, double Part) Partner(ComparisonSide side, int page, double part)
-    {
-        var other = side == _old ? _new : _old;
-        int last = other.Document!.PageCount - 1;
-        if (_result is not { } result || side.Text!.Words.Count == 0 || other.Text!.Words.Count == 0) return (Math.Min(page, last), part);
-        var (start, end) = side.Text.PageRange(page);
-        if (start == end) return (Math.Min(page, last), part); // una página sin texto
-        int nearest = start;
-        for (int i = start + 1; i < end; i++)
-        {
-            if (Math.Abs(side.Text.Words[i].Y - part) < Math.Abs(side.Text.Words[nearest].Y - part)) nearest = i;
-        }
-        var word = side.Text.Words[nearest];
-        var match = other.Text.Words[result.Partner(nearest, fromOld: side == _old)];
-        // Lo que falta desde esa palabra se mide en puntos: las hojas pueden tener otro alto.
-        double heightHere = side.Document!.Pages[page].HeightPt, heightThere = other.Document.Pages[match.Page].HeightPt;
-        return (match.Page, match.Y + (part - word.Y) * heightHere / heightThere);
-    }
-
-    private void FitBoth()
-    {
-        _zooming = true;
-        try
-        {
-            foreach (var side in new[] { _old, _new }) if (side.Document is { } doc) side.Area.Viewer.FitWidth(doc);
-        }
-        finally { _zooming = false; }
-        if (_old.Document is { } a && _new.Document is { } b) _ratio = b.Zoom / a.Zoom;
-    }
-
-    private void Zoom(double by) => _old.Area.Viewer.SetZoom(d => d.Zoom * by);
-
-    /// <summary>Al ampliar uno, el otro también, conservando la proporción entre los dos.</summary>
-    private void ZoomTogether(ComparisonSide side, ComparisonSide other)
-    {
-        if (_zooming || other.Document is not { IsLoaded: true } || side.Document is not { } doc) return;
-        _zooming = true;
-        try { other.Area.Viewer.SetZoom(_ => side == _old ? doc.Zoom * _ratio : doc.Zoom / _ratio); }
-        finally { _zooming = false; }
-    }
-
-    private void ZoomIn_Click(object sender, RoutedEventArgs e) => Zoom(1.25);
-
-    private void ZoomOut_Click(object sender, RoutedEventArgs e) => Zoom(0.8);
-
-    private void FitWidth_Click(object sender, RoutedEventArgs e) => FitBoth();
 }

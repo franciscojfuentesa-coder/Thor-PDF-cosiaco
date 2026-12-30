@@ -20,6 +20,24 @@ internal static class ScanPdf
     /// <summary>El texto invisible que deja un programa de OCR.</summary>
     public static string Layer(params string[] lines) => string.Concat(lines.Select((l, i) => $"BT 3 Tr /F1 18 Tf 72 {740 - 34 * i} Td ({l}) Tj ET\n"));
 
+    /// <summary>Un escaneado largo: cada hoja con su propia foto y lo que un OCR leyó en ella.</summary>
+    public static byte[] Scans(IReadOnlyList<byte[]> pictures, Func<int, string> layer)
+    {
+        var objects = new List<byte[]>
+        {
+            MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            MiniPdf.Obj($"<< /Type /Pages /Count {pictures.Count} /Kids [{string.Join(' ', pictures.Select((_, i) => $"{4 + 3 * i} 0 R"))}] >>"),
+            MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
+        };
+        for (int i = 0; i < pictures.Count; i++)
+        {
+            objects.Add(MiniPdf.Obj($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> /XObject << /Im1 {6 + 3 * i} 0 R >> >> /Contents {5 + 3 * i} 0 R >>"));
+            objects.Add(MiniPdf.Stream("", Picture + layer(i)));
+            objects.Add(MiniPdf.Stream($"/Type /XObject /Subtype /Image /Width {Width} /Height {Height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode", pictures[i]));
+        }
+        return MiniPdf.Build(objects);
+    }
+
     /// <summary>Un documento con esos contenidos; <see cref="Picture"/> pone en ellos la imagen.</summary>
     public static byte[] Document(byte[]? picture, params string[] pages)
     {

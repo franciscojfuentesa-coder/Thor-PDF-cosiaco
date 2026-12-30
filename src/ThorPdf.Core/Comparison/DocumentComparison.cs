@@ -95,15 +95,18 @@ public sealed class ComparisonResult
         return Copy([.. Changes.Where(c => c.Kind == ChangeKind.Running), .. rest], totals, Ignored, IgnoredDoubtful);
     }
 
-    internal ComparisonResult With(ScanChecks checks) => new() { Old = Old, New = New, Changes = Changes, Unrelated = Unrelated, Kept = Kept, Figures = Figures, Ignored = Ignored, IgnoredDoubtful = IgnoredDoubtful, Checks = checks };
+    internal ComparisonResult With(ScanChecks checks) => new() { Old = Old, New = New, Changes = Changes, Unrelated = Unrelated, Kept = Kept, PagePartners = PagePartners, Figures = Figures, Ignored = Ignored, IgnoredDoubtful = IgnoredDoubtful, Checks = checks };
 
     private ComparisonResult Copy(IReadOnlyList<DocumentChange> changes, FigureTotals? figures, int ignored, int doubtful) =>
-        new() { Old = Old, New = New, Changes = changes, Unrelated = Unrelated, Kept = Kept, Figures = figures, Ignored = ignored, IgnoredDoubtful = doubtful, Checks = Checks };
+        new() { Old = Old, New = New, Changes = changes, Unrelated = Unrelated, Kept = Kept, PagePartners = PagePartners, Figures = figures, Ignored = ignored, IgnoredDoubtful = doubtful, Checks = Checks };
 
     public int Count(ChangeKind kind) => Changes.Count(c => c.Kind == kind);
 
     /// <summary>Los tramos que siguen iguales, en orden: dónde empieza y termina cada uno en los dos documentos.</summary>
     internal IReadOnlyList<(int OldStart, int OldEnd, int NewStart, int NewEnd)> Kept { get; init; } = [];
+
+    /// <summary>La página del nuevo que corresponde a cada una del anterior; −1 si no tiene.</summary>
+    internal IReadOnlyList<int> PagePartners { get; init; } = [];
 
     /// <summary>La palabra del otro documento que está en el mismo lugar del texto, para que los dos se muevan juntos. Dentro de un cambio, donde el cambio termina.</summary>
     public int Partner(int word, bool fromOld)
@@ -177,7 +180,7 @@ public static class DocumentComparison
             FindMovedText(changes);
             var running = CompareRunning(changes);
             changes.Sort(static (x, y) => x.New.Start != y.New.Start ? x.New.Start.CompareTo(y.New.Start) : x.Old.Start.CompareTo(y.Old.Start));
-            return new ComparisonResult { Old = old, New = @new, Changes = [.. running.Concat(changes).Select(Doubt)], Unrelated = unrelated, Kept = _kept };
+            return new ComparisonResult { Old = old, New = @new, Changes = [.. running.Concat(changes).Select(Doubt)], Unrelated = unrelated, Kept = _kept, PagePartners = PagePairs(changes) };
         }
 
         /// <summary>Señala lo que quizás no cambió, si alguna de las dos páginas pasó por un OCR.</summary>
@@ -278,7 +281,8 @@ public static class DocumentComparison
         /// <summary>
         /// Qué página del nuevo corresponde a cada una del anterior: la que comparte más texto con ella y, si casi no tiene, la que queda entre las mismas vecinas. -1: ninguna, es una hoja de más o de menos.
         /// </summary>
-        private int[] Partners()
+        /// <param name="least">Palabras en común que hacen falta.</param>
+        private int[] Partners(int least = 1)
         {
             int[] partner = new int[old.PageCount];
             bool[] taken = new bool[@new.PageCount];
@@ -288,11 +292,20 @@ public static class DocumentComparison
             {
                 for (int i = 0; i < Math.Min(a1 - a0, b1 - b0); i++) CollectionsMarshal.GetValueRefOrAddDefault(votes, (_old[a0 + i].Page, _new[b0 + i].Page), out _)++;
             }
-            foreach (var ((o, n), _) in votes.OrderByDescending(v => v.Value).ThenBy(v => v.Key))
+            foreach (var ((o, n), _) in votes.Where(v => v.Value >= least).OrderByDescending(v => v.Value).ThenBy(v => v.Key))
             {
                 if (partner[o] >= 0 || taken[n]) continue;
                 (partner[o], taken[n]) = (n, true);
             }
+            Fill(partner);
+            return partner;
+        }
+
+        /// <summary>Las que quedan entre las mismas vecinas, si en los dos son la misma cantidad.</summary>
+        private void Fill(int[] partner)
+        {
+            bool[] taken = new bool[@new.PageCount];
+            foreach (int n in partner) if (n >= 0) taken[n] = true;
             for (int from = 0; from < partner.Length; from++)
             {
                 if (partner[from] >= 0) continue;
@@ -302,6 +315,21 @@ public static class DocumentComparison
                 if (end - first == to - from && !taken.AsSpan(first, end - first).Contains(true)) for (int i = from; i < to; i++) (partner[i], taken[first + i - from]) = (first + i - from, true);
                 from = to;
             }
+        }
+
+        /// <summary>
+        /// Lo mismo, para moverse por los dos: pocas palabras no bastan para decir que una hoja es otra, y una hoja reemplazada en su lugar por otra sigue siendo la que hay que mirar.
+        /// </summary>
+        private int[] PagePairs(List<DocumentChange> changes)
+        {
+            int[] partner = Partners(least: 5);
+            foreach (var gone in changes.Where(c => c.Kind == ChangeKind.PageRemoved)) partner[gone.OldPage] = -1;
+            foreach (var added in changes.Where(c => c.Kind == ChangeKind.PageAdded))
+            {
+                int at = Array.IndexOf(partner, added.NewPage);
+                if (at >= 0) partner[at] = -1;
+            }
+            Fill(partner);
             return partner;
         }
 

@@ -44,7 +44,7 @@ internal sealed class ShortcutsWindow : Window
         ]),
         (L.T("Comparador de documentos"),
         [
-            ("F8 / Mayús+F8", L.T("Cambio siguiente o anterior")),
+            ("F8 / Mayús+F8", L.T("Cambio siguiente o anterior")), ("Enter", L.T("Ir otra vez al cambio elegido (también con doble clic en la lista)")), ("F9", L.T("Ver de cerca el cambio elegido, y volver")),
         ]),
         ("THOR PDF",
         [

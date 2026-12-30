@@ -8,16 +8,27 @@
     <DockPanel>
         <Border DockPanel.Dock="Top" Background="{DynamicResource Thor.Surface}" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,0,0,1" Padding="16,10">
             <DockPanel>
-                <StackPanel x:Name="Tools" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" IsEnabled="False">
-                    <Button x:Name="PreviousButton" Content="{local:T 'Anterior'}" Click="Previous_Click" ToolTip="{local:T 'Cambio anterior (Mayús+F8)'}" />
-                    <TextBlock x:Name="Position" Margin="12,0" MinWidth="64" TextAlignment="Center" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-                    <Button x:Name="NextButton" Content="{local:T 'Siguiente'}" Click="Next_Click" ToolTip="{local:T 'Cambio siguiente (F8)'}" />
-                    <Border Width="20" />
-                    <Button Content="−" MinWidth="36" Click="ZoomOut_Click" ToolTip="{local:T 'Reducir (Ctrl+−)'}" AutomationProperties.Name="{local:T 'Reducir'}" />
-                    <Button Content="+" MinWidth="36" Margin="4,0" Click="ZoomIn_Click" ToolTip="{local:T 'Ampliar (Ctrl++)'}" AutomationProperties.Name="{local:T 'Ampliar'}" />
-                    <Button Content="{local:T 'Ajustar al ancho'}" Click="FitWidth_Click" />
-                    <CheckBox x:Name="Together" Content="{local:T 'Mover juntos'}" IsChecked="True" Margin="16,0,0,0" VerticalAlignment="Center"
-                              ToolTip="{local:T 'Al desplazar un documento, el otro muestra la misma parte del texto'}" />
+                <!-- Dos filas: arriba, los cambios; abajo, cómo se miran. Así cabe también en una ventana angosta. -->
+                <StackPanel x:Name="Tools" DockPanel.Dock="Right" VerticalAlignment="Center" IsEnabled="False">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="PreviousButton" Content="{local:T 'Anterior'}" Click="Previous_Click" ToolTip="{local:T 'Cambio anterior (Mayús+F8)'}" />
+                        <TextBlock x:Name="Position" Margin="12,0" MinWidth="64" TextAlignment="Center" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                        <Button x:Name="NextButton" Content="{local:T 'Siguiente'}" Click="Next_Click" ToolTip="{local:T 'Cambio siguiente (F8)'}" />
+                        <ToggleButton x:Name="CloseButton" Content="{local:T 'Ver de cerca'}" Margin="16,0,0,0" Padding="12,5" Click="Close_Click"
+                                      ToolTip="{local:T 'Amplía los dos documentos en el cambio elegido. Al volver a pulsarlo, o con Esc, vuelve el zoom que tenía (F9)'}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                        <Button Content="−" MinWidth="36" Click="ZoomOut_Click" ToolTip="{local:T 'Reducir (Ctrl+−)'}" AutomationProperties.Name="{local:T 'Reducir'}" />
+                        <Button Content="+" MinWidth="36" Margin="4,0" Click="ZoomIn_Click" ToolTip="{local:T 'Ampliar (Ctrl++)'}" AutomationProperties.Name="{local:T 'Ampliar'}" />
+                        <Button Content="{local:T 'Ajustar al ancho'}" Click="FitWidth_Click" />
+                        <CheckBox x:Name="Together" Content="{local:T 'Mover juntos'}" IsChecked="True" Margin="16,0,8,0" VerticalAlignment="Center" Click="Together_Click"
+                                  ToolTip="{local:T 'Al desplazar un documento, el otro va al lugar que le corresponde'}" />
+                        <ComboBox x:Name="ModeBox" SelectedIndex="0" MinWidth="128" VerticalAlignment="Center" SelectionChanged="Mode_SelectionChanged" AutomationProperties.Name="{local:T 'Cómo se mueven juntos'}"
+                                  ToolTip="{local:T 'Por página: la misma página, a la misma altura. Por contenido: el mismo texto, aunque una hoja agregada o eliminada lo haya corrido. THOR elige la que conviene, y usted puede cambiarla.'}">
+                            <ComboBoxItem Content="{local:T 'Por página'}" />
+                            <ComboBoxItem Content="{local:T 'Por contenido'}" />
+                        </ComboBox>
+                    </StackPanel>
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,20,0">
                     <TextBlock x:Name="Summary" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
@@ -61,7 +72,7 @@
                     </WrapPanel>
                 </StackPanel>
             </Border>
-            <ListBox x:Name="Changes" SelectionChanged="Changes_SelectionChanged" BorderThickness="0" Background="{DynamicResource Thor.Surface}" Foreground="{DynamicResource Thor.Text}"
+            <ListBox x:Name="Changes" SelectionChanged="Changes_SelectionChanged" MouseDoubleClick="Changes_MouseDoubleClick" KeyDown="Changes_KeyDown" BorderThickness="0" Background="{DynamicResource Thor.Surface}" Foreground="{DynamicResource Thor.Text}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
                      AutomationProperties.Name="{local:T 'Cambios'}">
                 <ListBox.ItemContainerStyle>

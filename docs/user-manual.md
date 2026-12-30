@@ -190,8 +190,12 @@ stay as in the original; if one doesn't, it tells you. It is a machine translati
 Tools → **Compare**. Choose the old document and the new one; if you already have both open, they are chosen for you.
 
 - They are shown side by side, with the changes marked and in a list on the right. Added text is green and underlined, removed text is red and struck through, changed text is amber and text that moved is blue.
-- **F8** goes to the next change and **Shift+F8** to the previous one, or click the list.
-- **Move together:** when you scroll one document, the other shows the same part of the text, even if it is on another page.
+- **F8** goes to the next change and **Shift+F8** to the previous one, or click the list. Both documents are centered on the change, and your zoom is kept. If you moved away, double-click it or press Enter in the list to go back.
+- The selected change has a box with a dark border, and every change also has a bar at the left edge of the page. Where the text is missing, a line shows between which words it would go.
+- **Look closer** (F9): zooms both documents in on the selected change. Press it again, or Esc, to go back to your previous zoom and place.
+- **Page:** above each document you can see which page is shown and how many there are. Type a number and press Enter, or use the buttons on either side.
+- **Move together:** when you scroll one document, the other follows. **By page** shows the same page, at the same height; **By content**, the same text, even if an added or removed page has shifted it. THOR picks the one that
+  fits, and you can change it. Clear the box to move each document on its own.
 - **Ignore headers and footers:** leaves out what changed at the top or bottom of the pages, such as the date or the numbering. The summary says how many changes were ignored.
 - **Compare images:** also looks for images, stamps and drawings that were added, removed, changed or moved. The same image saved by another program does not count as a change. If it looks the same but is not
   identical, THOR says so: a very small detail, such as one digit on a scanned page, may go unnoticed.
