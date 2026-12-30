@@ -130,9 +130,9 @@ public partial class MainWindow
             // Solo se lee. No queda tomado: si THOR vuelve a caer mientras lo repite, se ofrece otra vez.
         }
         await OpenFileAsync(path);
-        DocumentViewModel? Opened() => EveryDocument.FirstOrDefault(d => d.IsLoaded && string.Equals(d.FilePath, path, StringComparison.OrdinalIgnoreCase));
-        for (int i = 0; i < 100 && Opened() is null && EveryDocument.Any(d => d.IsArriving); i++) await Task.Delay(100); // era una pestaña en espera, y ya se estaba abriendo
-        if (Opened() is not { } doc) throw new InvalidDataException(L.T("no se pudo abrir el archivo."));
+        DocumentViewModel? Tab() => EveryDocument.FirstOrDefault(d => string.Equals(d.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        while (Tab() is { IsLoaded: false, Error: null }) await Task.Delay(50); // su pestaña ya se estaba abriendo por otro lado
+        if (Tab() is not { IsLoaded: true } doc) throw new InvalidDataException(L.T("no se pudo abrir el archivo."));
 
         var result = await doc.ApplyDraftAsync(content);
         doc.Draft.Replaces(saved.File);

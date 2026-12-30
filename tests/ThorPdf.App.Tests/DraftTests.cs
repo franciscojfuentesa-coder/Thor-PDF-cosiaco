@@ -214,7 +214,7 @@ public sealed partial class DraftTests : ConversionWindow
 
         Window(w =>
         {
-            Assert.Empty(Recover(w, 2));
+            Assert.Equal("", string.Join("\n", Recover(w, 2)));
             Assert.Equal(2, Tabs(w).Count);
             var doc = Tabs(w).Single(d => d.FilePath == path);
             Assert.True(doc.HasUnsavedChanges);
@@ -271,7 +271,7 @@ public sealed partial class DraftTests : ConversionWindow
         }, crash: true);
         Window(w =>
         {
-            Assert.Empty(Recover(w, 1));
+            Assert.Equal("", string.Join("\n", Recover(w, 1)));
             Assert.Equal(2, Comments(Tabs(w).Single()).Length);
             Note(Tabs(w).Single(), "Dos");
             Safe(Tabs(w).Single());
@@ -279,7 +279,7 @@ public sealed partial class DraftTests : ConversionWindow
         Assert.Single(DraftFiles);
         Window(w =>
         {
-            Assert.Empty(Recover(w, 1));
+            Assert.Equal("", string.Join("\n", Recover(w, 1)));
             Assert.Equal(3, Comments(Tabs(w).Single()).Length);
             Assert.Contains(Comments(Tabs(w).Single()), c => c.Contains("Dos", StringComparison.Ordinal));
         });
@@ -320,7 +320,7 @@ public sealed partial class DraftTests : ConversionWindow
         File.Move(gone + ".otro", gone);
         Window(w =>
         {
-            Assert.Empty(Recover(w, 2));
+            Assert.Equal("", string.Join("\n", Recover(w, 2)));
             Assert.All(Tabs(w), d => Assert.Single(Comments(d)));
         });
         Assert.Empty(DraftFiles);
@@ -679,7 +679,7 @@ public sealed partial class DraftTests : ConversionWindow
         Window(w =>
         {
             w.RestoreSession(show: true);
-            Assert.Empty(Recover(w, 2)); // una es la que se está abriendo, la otra sigue en espera
+            Assert.Equal("", string.Join("\n", Recover(w, 2))); // una es la que se está abriendo, la otra sigue en espera
             Assert.Equal(files, Tabs(w).Select(d => d.FilePath));
             Assert.Equal([false, true, true], Tabs(w).Select(d => d.HasUnsavedChanges));
             Assert.True(Tabs(w)[0].IsWaiting);
