@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using ThorPdf.Core.Ipc;
 
 namespace ThorPdf.Core.Storage;
 
@@ -16,8 +17,28 @@ public interface IDraftKey
 /// <summary>De qué documento es y de cuándo. El archivo se reconoce por su contenido: con otro, los cambios caerían en cualquier parte.</summary>
 public sealed record DraftInfo(string Path, long Length, byte[] Sha256, DateTime Started);
 
-/// <summary>Un cambio, tal como se le pidió al motor.</summary>
-public readonly record struct DraftStep(int Type, ReadOnlyMemory<byte> Data);
+/// <summary>
+/// Un cambio, tal como se le pidió al motor. Una imagen o una fuente que usan varios (<paramref name="Shared"/>) se escribe una sola vez, y queda una sola vez en memoria al recuperarlos.
+/// </summary>
+public sealed record DraftStep(int Type, ReadOnlyMemory<byte> Before, byte[]? Shared, ReadOnlyMemory<byte> After)
+{
+    /// <summary>Menos que esto no vale la pena separarlo.</summary>
+    private const int WorthSharing = 1024;
+
+    /// <summary>Después de este cambio hubo otros que no cupieron: lo recuperado no es todo.</summary>
+    public const int More = -1;
+
+    public static DraftStep Of(int type, ReadOnlyMemory<byte> data, byte[]? shared = null)
+    {
+        int at = shared is { Length: >= WorthSharing } ? data.Span.IndexOf(shared) : -1;
+        return at < 0 ? new DraftStep(type, data, null, default) : new DraftStep(type, data[..at], shared, data[(at + shared!.Length)..]);
+    }
+
+    /// <summary>Lo que pesa sin contar lo compartido.</summary>
+    public long OwnBytes => Before.Length + After.Length;
+
+    public ReadOnlyMemory<byte> Data => Shared is null && After.IsEmpty ? Before : (byte[])[.. Before.Span, .. Shared ?? [], .. After.Span];
+}
 
 /// <param name="Base">El documento sobre el que van los cambios, si ya no era el archivo: lo escribe y lo entiende quien lo guardó. Null si es el archivo.</param>
 /// <param name="Cut">El final no se alcanzó a escribir: se recupera lo anterior.</param>
@@ -45,10 +66,14 @@ public sealed class DraftFile : IDisposable
         Info = 1,
         Base = 2,
         Step = 3,
+
+        /// <summary>Datos que usan los cambios que siguen.</summary>
+        Shared = 4,
     }
 
     private readonly FileStream _file;
     private readonly byte[] _key;
+    private readonly Dictionary<byte[], int> _shared = new(ReferenceEqualityComparer.Instance);
     private long _parts;
 
     private DraftFile(FileStream file, byte[] key, long parts) => (_file, _key, _parts) = (file, key, parts);
@@ -90,10 +115,31 @@ public sealed class DraftFile : IDisposable
     /// <summary>Agrega un cambio. Queda seguro después de <see cref="Flush"/>.</summary>
     public void Append(DraftStep step)
     {
-        byte[] data = new byte[4 + step.Data.Length];
-        BinaryPrimitives.WriteInt32LittleEndian(data, step.Type);
-        step.Data.CopyTo(data.AsMemory(4));
-        Write(Part.Step, data);
+        ArgumentNullException.ThrowIfNull(step);
+        int shared = -1;
+        if (step.Shared is { } data && !_shared.TryGetValue(data, out shared))
+        {
+            Write(Part.Shared, data);
+            _shared.Add(data, shared = _shared.Count);
+        }
+        byte[] content = new byte[StepHead + step.Before.Length + step.After.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(content, step.Type);
+        BinaryPrimitives.WriteInt32LittleEndian(content.AsSpan(4), shared);
+        BinaryPrimitives.WriteInt32LittleEndian(content.AsSpan(8), step.Before.Length);
+        step.Before.CopyTo(content.AsMemory(StepHead));
+        step.After.CopyTo(content.AsMemory(StepHead + step.Before.Length));
+        Write(Part.Step, content);
+    }
+
+    private const int StepHead = 12;
+
+    private static DraftStep ReadStep(ReadOnlyMemory<byte> data, List<byte[]> shared)
+    {
+        if (data.Length < StepHead) throw new DraftRejectedException("Está dañado.");
+        int type = BinaryPrimitives.ReadInt32LittleEndian(data.Span), which = BinaryPrimitives.ReadInt32LittleEndian(data.Span[4..]), before = BinaryPrimitives.ReadInt32LittleEndian(data.Span[8..]);
+        data = data[StepHead..];
+        if (which < -1 || which >= shared.Count || before < 0 || before > data.Length) throw new DraftRejectedException("Está dañado.");
+        return new DraftStep(type, data[..before], which < 0 ? null : shared[which], data[before..]);
     }
 
     /// <summary>Hasta el disco, no solo hasta la memoria de Windows: es lo que sobrevive a un corte de luz.</summary>
@@ -137,10 +183,20 @@ public sealed class DraftFile : IDisposable
         return place;
     }
 
+    /// <summary>De qué documento es, sin leer los cambios.</summary>
+    /// <inheritdoc cref="Open"/>
+    public static DraftInfo ReadInfo(string path, IDraftKey protector)
+    {
+        using var draft = Open(path, protector, out var content, onlyInfo: true);
+        return content.Info;
+    }
+
     /// <summary>Lo lee entero, y queda abierto para seguir agregando.</summary>
     /// <exception cref="DraftRejectedException">No se puede confiar en él.</exception>
     /// <exception cref="IOException">Lo está usando otro THOR, o el disco falló.</exception>
-    public static DraftFile Open(string path, IDraftKey protector, out DraftContent content)
+    public static DraftFile Open(string path, IDraftKey protector, out DraftContent content) => Open(path, protector, out content, onlyInfo: false);
+
+    private static DraftFile Open(string path, IDraftKey protector, out DraftContent content, bool onlyInfo)
     {
         ArgumentNullException.ThrowIfNull(protector);
         var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
@@ -161,6 +217,7 @@ public sealed class DraftFile : IDisposable
             DraftInfo? info = null;
             byte[]? @base = null;
             var steps = new List<DraftStep>();
+            var shared = new List<byte[]>();
             long parts = 0, good = file.Position;
             using (var aes = new AesGcm(key, TagSize))
             {
@@ -171,18 +228,22 @@ public sealed class DraftFile : IDisposable
                     {
                         case Part.Info when parts == 0: info = Decode(data.Span); break;
                         case Part.Base when parts == 1: @base = data.ToArray(); break;
-                        case Part.Step when parts >= 1 && data.Length >= 4: steps.Add(new DraftStep(BinaryPrimitives.ReadInt32LittleEndian(data.Span), data[4..])); break;
+                        case Part.Shared when parts >= 1: shared.Add(data.ToArray()); break;
+                        case Part.Step when parts >= 1: steps.Add(ReadStep(data, shared)); break;
                         default: throw new DraftRejectedException("Está dañado.");
                     }
                     parts++;
                     good = file.Position;
+                    if (onlyInfo) break;
                 }
             }
             if (info is null) throw new DraftRejectedException("Está dañado.");
             bool cut = good < file.Length;
-            if (cut) file.SetLength(good);
+            if (cut && !onlyInfo) file.SetLength(good);
             content = new DraftContent(info, @base, steps, cut);
-            return new DraftFile(file, key, parts);
+            var draft = new DraftFile(file, key, parts);
+            foreach (byte[] data in shared) draft._shared.Add(data, draft._shared.Count);
+            return draft;
         }
         catch (Exception ex)
         {
@@ -234,6 +295,7 @@ public sealed class DraftFile : IDisposable
         using var memory = new MemoryStream();
         using (var w = new BinaryWriter(memory, Encoding.UTF8))
         {
+            w.Write(MessageCodec.ProtocolVersion);
             w.Write(info.Path);
             w.Write(info.Length);
             w.Write((byte)info.Sha256.Length);
@@ -248,6 +310,8 @@ public sealed class DraftFile : IDisposable
         try
         {
             using var r = new BinaryReader(new MemoryStream(data.ToArray()), Encoding.UTF8);
+            // Los cambios son pedidos al motor: con otra versión del protocolo, los mismos bytes podrían significar otra cosa.
+            if (r.ReadInt32() != MessageCodec.ProtocolVersion) throw new DraftRejectedException("Es de otra versión.");
             string path = r.ReadString();
             long length = r.ReadInt64();
             byte[] hash = r.ReadBytes(r.ReadByte());

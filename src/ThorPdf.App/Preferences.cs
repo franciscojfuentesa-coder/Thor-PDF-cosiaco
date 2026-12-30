@@ -93,6 +93,15 @@ internal static class Preferences
         public bool SetRemember(bool remember) => Write(d => d.RememberRecent = remember);
     }
 
+    /// <summary>
+    /// Cuántos días duran los borradores de lo que no se guardó. 0: no se quieren. Null: nunca se eligió, o no se pudo leer; tampoco se escriben, pero no es lo mismo que haber dicho que no. Como recordar los
+    /// recientes, es una decisión de privacidad y no la cambia «Restablecer».
+    /// </summary>
+    public static int? DraftDays { get => Read(d => d.DraftDays); set => Write(d => d.DraftDays = value); }
+
+    /// <summary>Al abrir THOR, volver a mostrar las pestañas de la última vez. Apagado mientras no se pida, y tampoco lo cambia «Restablecer».</summary>
+    public static bool RestoreTabs { get => Read(d => d.RestoreTabs); set => Write(d => d.RestoreTabs = value); }
+
     /// <summary>La interfaz va en inglés: elegido así, o según Windows cuando su idioma no es el español.</summary>
     public static bool UseEnglish => Language switch
     {
@@ -192,6 +201,7 @@ internal static class Preferences
         if (!RecentChoices.Contains(data.RecentCount)) data.RecentCount = 10;
         string author = string.Concat((data.NoteAuthor ?? "").Where(c => !char.IsControl(c))).Trim();
         data.NoteAuthor = author.Length <= 100 ? author : author[..100].Trim();
+        if (data.DraftDays is { } days and not 0 && !DraftFolder.Terms.Contains(days)) data.DraftDays = DraftFolder.Terms[0]; // un plazo que no existe: el más corto
         data.SidePanelWidth = Math.Clamp(data.SidePanelWidth, MinPanelWidth, MaxPanelWidth);
         return data;
     }
@@ -218,6 +228,9 @@ internal static class Preferences
 
         /// <summary>Null: todavía no se sabe. No la cambia «Restablecer»: es una decisión de privacidad.</summary>
         public bool? RememberRecent { get; set; }
+
+        public int? DraftDays { get; set; }
+        public bool RestoreTabs { get; set; }
     }
 }
 

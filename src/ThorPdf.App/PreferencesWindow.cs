@@ -91,6 +91,7 @@ internal sealed class PreferencesWindow : Window
                 Card(new TExtension("Comentarios"), AuthorPanel(), CommentSizePanel()),
                 Card(new TExtension("Conversión a Word"), EnginePanel(), NoWordPanel()),
                 Card(new TExtension("Archivos recientes"), RecentPanel()),
+                Card(new TExtension("Al volver a abrir THOR"), ReturnPanel()),
                 Hint(new TExtension("Las preferencias se guardan solo en este equipo.")),
             },
         };
@@ -132,7 +133,7 @@ internal sealed class PreferencesWindow : Window
     private void ApplyLanguage()
     {
         _languageChanged();
-        foreach (var choice in _themes.Concat(_sizes).Concat(_engines)) choice.Refresh();
+        foreach (var choice in _themes.Concat(_sizes).Concat(_engines).Concat(_terms)) choice.Refresh();
     }
 
     /// <summary>Lo que depende de varias preferencias a la vez.</summary>
@@ -547,6 +548,65 @@ internal sealed class PreferencesWindow : Window
         row.Children.Add(show);
         row.Children.Add(remember);
         return new StackPanel { Children = { row } };
+    }
+
+    private readonly LiveChoice[] _terms = [new LiveChoice("No guardar"), new LiveChoice("1 día"), new LiveChoice("3 días"), new LiveChoice("7 días")];
+
+    /// <summary>Las pestañas y los borradores: las dos cosas dicen qué documentos se abrieron, así que dependen de «Recordar los PDF que abro».</summary>
+    private StackPanel ReturnPanel()
+    {
+        var tabs = new CheckBox { IsChecked = Preferences.RestoreTabs };
+        tabs.SetBinding(ContentProperty, new TExtension("Mostrar las pestañas de la última vez"));
+        AutomationProperties.SetAutomationId(tabs, "volver-pestanas");
+        tabs.Click += (_, _) =>
+        {
+            Preferences.RestoreTabs = tabs.IsChecked == true;
+            MainWindow.ApplySessionChoice();
+        };
+
+        var text = new FrameworkElementFactory(typeof(TextBlock));
+        text.SetBinding(TextBlock.TextProperty, new Binding(nameof(LiveChoice.Text)));
+        int[] days = [0, .. Core.Storage.DraftFolder.Terms];
+        int Chosen() => Math.Max(0, Array.IndexOf(days, Preferences.DraftDays ?? 0));
+        var drafts = new ComboBox { ItemTemplate = new DataTemplate { VisualTree = text }, ItemsSource = _terms, SelectedIndex = Chosen(), MinWidth = 120, VerticalAlignment = VerticalAlignment.Center };
+        drafts.SetBinding(AutomationProperties.NameProperty, new TExtension("Borradores de lo que no he guardado"));
+        AutomationProperties.SetAutomationId(drafts, "borradores");
+        drafts.SelectionChanged += (_, _) =>
+        {
+            if (drafts.SelectedIndex < 0 || drafts.SelectedIndex == Chosen()) return;
+            if (drafts.SelectedIndex == 0 && Drafts.DraftStore.Folder.Files().Count > 0 &&
+                !Confirm(L.T("THOR dejará de guardar borradores y borrará los que haya. Lo que tenga abierto no cambia."), L.T("Borradores"), L.T("_Dejar de guardar")))
+            {
+                drafts.SelectedIndex = Chosen();
+                return;
+            }
+            Preferences.DraftDays = days[drafts.SelectedIndex];
+            if (MainWindow.ApplyDraftChoice() > 0) MainWindow.TellRecentNotSaved(this, L.T("Algún borrador no se pudo borrar. THOR lo intentará otra vez al abrirse."));
+        };
+        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 10, 0) };
+        label.SetBinding(TextBlock.TextProperty, new TExtension("Borradores de lo que no he guardado"));
+        var row = new DockPanel { Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Children = { label, drafts } };
+        DockPanel.SetDock(label, Dock.Left);
+
+        var needs = Hint(new TExtension("Para usar esto, active «Recordar los PDF que abro»."));
+        void Refresh()
+        {
+            tabs.IsEnabled = drafts.IsEnabled = RecentFiles.Enabled;
+            needs.Visibility = RecentFiles.Enabled ? Visibility.Collapsed : Visibility.Visible;
+        }
+        Action changed = () => Dispatcher.InvokeAsync(Refresh);
+        RecentFiles.Changed += changed;
+        Closed += (_, _) => RecentFiles.Changed -= changed;
+        Refresh();
+        return new StackPanel
+        {
+            Children =
+            {
+                tabs, row,
+                Hint(new TExtension("Por si THOR o el equipo se cierran de golpe. Quedan cifrados en este equipo y se borran al guardar, al cerrar el documento o al cumplirse el plazo. De un PDF con contraseña no se guarda borrador.")),
+                needs,
+            },
+        };
     }
 
     /// <summary>Una opción de lista cuyo texto sigue al idioma sin cambiar de elemento (la selección se conserva).</summary>

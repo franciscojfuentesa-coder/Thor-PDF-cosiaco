@@ -9,8 +9,8 @@ namespace ThorPdf.App.Engine;
 public sealed record ChangeStep(MessageType Type, Func<ReadOnlyMemory<byte>> Encode, long Bytes, byte[]? Shared = null);
 
 /// <summary>
-/// Los cambios sin guardar de una pestaña, en orden y solo en memoria. Viven en el proceso del motor; si este se detiene, un
-/// motor nuevo abre el mismo archivo y los repite. No se escribe nada en el disco. Ocupan lo que pesan los pedidos (texto,
+/// Los cambios sin guardar de una pestaña, en orden y en memoria. Viven en el proceso del motor; si este se detiene, un
+/// motor nuevo abre el mismo archivo y los repite. Aquí no se escribe nada en el disco: eso lo hace, solo si se pidió, <see cref="Drafts.DocumentDraft"/>. Ocupan lo que pesan los pedidos (texto,
 /// posiciones, imágenes agregadas). Hay un límite por documento y otro para todos juntos: si se pasa, se dejan de guardar los de
 /// un documento (el que más ocupa) y su pestaña lo avisa.
 /// </summary>
@@ -32,6 +32,7 @@ public sealed class ChangeLog
     private FileDelta? _delta;
     private long _bytes;
     private bool _incomplete;
+    private int _start;
 
     /// <summary>Lo que ocupan ahora los de todos los documentos.</summary>
     public static long TotalBytes { get { lock (Gate) return InUse.Sum(l => l._bytes); } }
@@ -53,6 +54,21 @@ public sealed class ChangeLog
 
     /// <summary>Ocupaban demasiado: si el motor se detiene, los cambios sin guardar no se pueden recuperar.</summary>
     public bool IsIncomplete { get { lock (Gate) return _incomplete; } }
+
+    /// <param name="Start">Cambia cuando los pasos de antes ya no sirven: parten de otro documento, o se quitó alguno.</param>
+    /// <param name="Steps">Los pasos que siguen a los que ya se tenían, o todos si <paramref name="Start"/> cambió.</param>
+    /// <param name="Count">Cuántos hay en total.</param>
+    internal readonly record struct Slice(int Start, byte[]? Content, FileDelta? Delta, ChangeStep[] Steps, int Count, bool Incomplete);
+
+    /// <summary>Lo que se agregó desde la última vez, todo del mismo instante.</summary>
+    internal Slice Since(int start, int count)
+    {
+        lock (Gate)
+        {
+            bool same = start == _start && count <= _steps.Count;
+            return new Slice(_start, _content, _delta, [.. same ? _steps.Skip(count) : _steps], _steps.Count, _incomplete);
+        }
+    }
 
     /// <summary>Los cambios de este documento dejaron de poder recuperarse (puede llegar desde cualquier hilo).</summary>
     public event Action? ProtectionLost;
@@ -98,6 +114,7 @@ public sealed class ChangeLog
         lock (Gate)
         {
             _steps.RemoveRange(count, _steps.Count - count);
+            _start++;
             _shared.Clear();
             _bytes = BaseBytes + _steps.Sum(Size);
         }
@@ -109,6 +126,7 @@ public sealed class ChangeLog
 
     private void Reset()
     {
+        _start++;
         _steps.Clear();
         _steps.TrimExcess();
         _shared.Clear();

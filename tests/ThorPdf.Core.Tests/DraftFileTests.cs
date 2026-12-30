@@ -30,7 +30,7 @@ public sealed class DraftFileTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
-    private static DraftStep Step(int i) => new(40 + i, Encoding.UTF8.GetBytes($"cambio secreto {i} " + new string('x', i * 100)));
+    private static DraftStep Step(int i) => DraftStep.Of(40 + i, Encoding.UTF8.GetBytes($"cambio secreto {i} " + new string('x', i * 100)));
 
     private string Written(int steps, byte[]? @base = null)
     {
@@ -70,6 +70,32 @@ public sealed class DraftFileTests : IDisposable
             draft.Flush();
         }
         AssertSteps(4, Read(path));
+    }
+
+    /// <summary>La misma foto en cuatro cambios (agregarla, moverla, girarla) se escribe y se carga una vez.</summary>
+    [Fact]
+    public void SharedData_IsWrittenOnce()
+    {
+        byte[] photo = RandomNumberGenerator.GetBytes(200_000), other = RandomNumberGenerator.GetBytes(3_000);
+        byte[][] payloads = [[1, 2, .. photo, 3], [.. photo, 4, 5, 6], [7, .. other], [9, .. photo]];
+        string path = _folder.NewPath();
+        using (var draft = DraftFile.Create(path, Info, null, Me))
+        {
+            foreach (byte[] payload in payloads) draft.Append(DraftStep.Of(138, payload, payload.Length > 100_000 ? photo : other));
+            draft.Append(DraftStep.Of(82, "sin nada compartido"u8.ToArray(), photo)); // dice que sí, pero no está
+            draft.Append(new DraftStep(DraftStep.More, default, null, default));
+            draft.Flush();
+            Assert.InRange(draft.Length, 203_000, 206_000);
+        }
+        Assert.Equal(Info.Path, DraftFile.ReadInfo(path, Me).Path);
+        using (var draft = DraftFile.Open(path, Me, out var content))
+        {
+            Assert.Equal(payloads, content.Steps.Take(4).Select(s => s.Data.ToArray()));
+            Assert.Same(content.Steps[0].Shared, content.Steps[3].Shared);
+            Assert.Equal(("sin nada compartido", DraftStep.More), (Encoding.UTF8.GetString(content.Steps[4].Data.Span), content.Steps[5].Type));
+            draft.Append(content.Steps[0]); // al seguir en el mismo, tampoco se repite
+            Assert.InRange(draft.Length, 203_000, 206_000);
+        }
     }
 
     /// <summary>En el disco no se puede leer nada: ni lo escrito ni de qué documento es.</summary>

@@ -66,6 +66,7 @@
 - **Pestañas:** un punto antes del nombre indica cambios sin guardar. Con el botón derecho puede cerrar varias, copiar la ruta o abrir
   la ubicación del archivo. Arrástrelas para cambiarlas de orden (Esc lo cancela). Ctrl+Mayús+T vuelve a abrir la última que cerró, en el mismo lugar, pero no
   los cambios que decidió no guardar. THOR olvida las cerradas al salir. Si varios nombres empiezan igual y no caben, se ve también la parte que los distingue.
+- **Pestañas de la última vez:** si lo activa en Preferencias, THOR las vuelve a mostrar al abrirse. Solo se abre la que está a la vista; las demás, cuando las elige. Uno con contraseña la pide otra vez.
 - **Dos ventanas:** arrastre una pestaña fuera de la barra y suéltela para verla en su propia ventana, por ejemplo en otra pantalla; también está en su menú del botón derecho. Va con sus
   cambios sin guardar y lo que se puede deshacer. Para devolverla, arrástrela a la barra de pestañas de la otra ventana. Un mismo archivo nunca queda abierto en las dos.
 - **Lugar de lectura:** al volver a abrir un PDF sigue donde lo dejó. Se guarda junto a los recientes: al quitar un archivo de la lista, borrarla o no
@@ -286,6 +287,7 @@ Se abren con el engranaje de la barra de título o en Herramientas › Preferenc
 - **Comentarios:** el nombre que llevarán los nuevos (opcional) y su tamaño en pantalla: normal, grande o muy grande. El PDF no cambia.
 - **Conversión a Word:** con qué convertir, y si avisar antes de hacerlo en un equipo sin Microsoft Word.
 - **Archivos recientes:** recordarlos o no, cuántos mostrar (5, 10, 15 o 20) y borrar la lista.
+- **Al volver a abrir THOR:** mostrar las pestañas de la última vez, y guardar borradores de lo que no ha guardado durante 1, 3 o 7 días. Las dos cosas vienen apagadas y necesitan «Recordar los PDF que abro».
 
 Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a la configuración inicial.
 
@@ -332,7 +334,12 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
   párrafo que estaba escribiendo se recuperan de la memoria (hasta 64 MB de cambios por documento
   y 256 MB entre todos). Si un documento lo supera, aparece un aviso: guárdelo para protegerlo otra vez.
 - Si apaga o reinicia Windows con cambios sin guardar, THOR pide esperar y Windows lo muestra en su pantalla. Con «Apagar de todos
-  modos», o si se corta la luz, lo que no se guardó se pierde.
+  modos», o si se corta la luz, lo que no se guardó se pierde, salvo que haya activado los borradores.
+- **Borradores** (Preferencias › Al volver a abrir THOR): cada cambio queda anotado a los pocos segundos. Si THOR se cierra de golpe, la próxima vez pregunta qué documentos recuperar. Revise cada uno y guárdelo.
+  - Lo recuperado no se puede deshacer paso a paso: si no lo quiere, cierre el documento sin guardar.
+  - El párrafo que estaba escribiendo y no había aplicado no se recupera.
+  - Si el archivo cambió después, o ya no está en su lugar, THOR no le aplica nada y se lo dice.
+  - Están cifrados en este equipo. Se borran al guardar, al cerrar el documento o al cumplirse el plazo. De un PDF con contraseña no se guardan.
 - **Herramientas › Medir rendimiento** muestra, para cada documento abierto, el número de proceso (PID) de su motor, su estado (activo, en reposo, detenido o
   recuperándose), su memoria y su CPU. Con ese PID se lo encuentra en el Administrador de tareas. Incluye el nombre del archivo, no su carpeta. El tiempo que tardó
   en escribir una contraseña, o que una pestaña estuvo abierta sin mirarse, aparece aparte y no se suma a la apertura.

@@ -132,7 +132,7 @@ public partial class MainWindow
     private MainWindow OpenBeside(Point? at)
     {
         var normal = WindowState == WindowState.Normal || RestoreBounds.IsEmpty ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
-        var window = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Width = Math.Max(MinWidth, normal.Width), Height = Math.Max(MinHeight, normal.Height), _isBeside = true };
+        var window = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Width = Math.Max(MinWidth, normal.Width), Height = Math.Max(MinHeight, normal.Height), _isBeside = true, SessionPaused = SessionPaused };
         var handle = new WindowInteropHelper(window).EnsureHandle();
         // En píxeles y antes de mostrarla: en un monitor con otra escala, las medidas de WPF todavía serían las del primero.
         if (GetWindowRect(new WindowInteropHelper(this).Handle, out var mine) && GetWindowRect(handle, out var its))

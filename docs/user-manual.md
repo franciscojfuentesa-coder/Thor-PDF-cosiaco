@@ -66,6 +66,7 @@
 - **Tabs:** a dot before the name means unsaved changes. Right-click to close several, copy the path or open the file location.
   Drag them to change their order (Esc cancels). Ctrl+Shift+T reopens the last one you closed, at the same place, but not the changes you chose not to save. THOR
   forgets closed tabs when you exit.
+- **Tabs from last time:** if you turn it on in Preferences, THOR shows them again when it opens. Only the tab in view is opened; the others, when you choose them. A password-protected one asks for its password again.
 - **Two windows:** drag a tab out of the bar and release it to see it in its own window, for example on another screen; it is also in its right-click menu. Its unsaved changes and undo
   history go with it. To bring it back, drag it to the tab bar of the other window. The same file is never open in both.
 - **Reading place:** when you reopen a PDF it continues where you left it. It is stored with the recent files: removing a file from the list, clearing it or not
@@ -285,6 +286,7 @@ Open them with the gear in the title bar or from Tools › Preferences.
 - **Comments:** the name new ones will carry (optional) and their size on screen: normal, large or extra large. The PDF does not change.
 - **Conversion to Word:** what to convert with, and whether to tell you before doing it on a computer without Microsoft Word.
 - **Recent files:** remember them or not, how many to show (5, 10, 15 or 20) and clear the list.
+- **When THOR is opened again:** show the tabs from last time, and keep drafts of your unsaved changes for 1, 3 or 7 days. Both are off by default and need “Remember the PDFs I open”.
 
 They are stored only on your computer. “Restore defaults” goes back to the initial settings.
 
@@ -327,6 +329,11 @@ They are stored only on your computer. “Restore defaults” goes back to the i
   changes stay pending until you save properly.
 - In these messages, Enter activates the highlighted button and Esc cancels. You can select and copy the file path.
 - If a document stops responding, “Reopen document” appears: the rest of THOR keeps working.
+- **Drafts** (Preferences › When THOR is opened again): each change is noted within a few seconds. If THOR closes unexpectedly, next time it asks which documents to recover. Check each one and save it.
+  - Recovered changes cannot be undone step by step: if you do not want them, close the document without saving.
+  - A paragraph you were typing and had not applied is not recovered.
+  - If the file changed afterwards, or is no longer in its place, THOR applies nothing to it and tells you.
+  - They are encrypted on this computer. They are deleted when you save, when you close the document or when the time is up. None are kept for password-protected PDFs.
 - **Tools › Measure performance** shows, for each open document, the process number (PID) of its engine, its state (active, resting, stopped or
   recovering), its memory and its CPU. Use that PID to find it in Task Manager. It includes the file name, not its folder. The time spent
   typing a password, or that a tab was open without being looked at, is shown apart and not added to the opening time.

@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.2-beta.1] — en preparación
+
+- **Borradores de lo que no ha guardado,** por si THOR o el equipo se cierran de golpe. Vienen apagados; en Preferencias se elige guardarlos 1, 3 o 7 días. Al abrir THOR otra vez, pregunta qué documentos recuperar.
+  Quedan cifrados y solo los abre su cuenta de Windows en este equipo. Se borran al guardar, al cerrar el documento, al vencer o al dejar de recordar los PDF que abre. De un PDF con contraseña no se guarda ninguno. Si
+  el archivo cambió después, no se le aplica nada.
+- **Las pestañas de la última vez,** si se pide en Preferencias. Solo se abre la que está a la vista; las demás, al elegirlas. Un archivo que ya no está lo dice en su pestaña.
+
 ## [1.4.1-beta.2] — en preparación
 
 - **Revisar antes de compartir** (Proteger): busca texto e imágenes que alguien tapó y que siguen en el archivo, junto con los datos ocultos, y crea una copia limpia, ocultada y, si se pide, con contraseña. Después

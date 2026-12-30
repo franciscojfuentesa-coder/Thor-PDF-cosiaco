@@ -51,6 +51,8 @@ public partial class MainWindow : Window
         InitPageBar();
         InitWork();
         InitWindows();
+        InitSession();
+        InitDrafts();
         StartMemoryCare();
         WatchTheme();
         // Tiempo de inicio: desde que arrancó el proceso hasta que la ventana ya está dibujada.
@@ -77,11 +79,12 @@ public partial class MainWindow : Window
     public Task OpenFileAsync(string path) => OpenFileAsync(path, tab: null);
 
     /// <param name="tab">El lugar que tenía entre las pestañas; si no se da, va al final.</param>
-    private async Task OpenFileAsync(string path, int? tab)
+    /// <param name="waiting">La pestaña en espera que se va a reemplazar.</param>
+    private async Task OpenFileAsync(string path, int? tab, DocumentViewModel? waiting = null)
     {
         try
         {
-            await OpenFileCoreAsync(path, tab);
+            await OpenFileCoreAsync(path, tab, waiting);
         }
         catch (Exception ex)
         {
@@ -95,8 +98,15 @@ public partial class MainWindow : Window
     /// <summary>Se completa cuando le toca agregar su pestaña al siguiente archivo que se esté abriendo.</summary>
     private Task _lastOpening = Task.CompletedTask;
 
-    private async Task OpenFileCoreAsync(string path, int? tab = null)
+    private async Task OpenFileCoreAsync(string path, int? tab = null, DocumentViewModel? waiting = null)
     {
+        // Una pestaña que vuelve de la última vez lo dice en ella: nadie pidió abrirla ahora, y un mensaje por cada una detendría todo.
+        void Refuse(string message)
+        {
+            if (waiting is null) ShowError(message);
+            else (waiting.Error, waiting.Status) = (message, L.T("No se pudo abrir el documento."));
+        }
+
         string fullPath;
         try
         {
@@ -104,17 +114,18 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            ShowError(L.F($"La ruta no es válida: {path}"));
+            Refuse(L.F($"La ruta no es válida: {path}"));
             return;
         }
 
-        var existing = _memoryTestOpen ? null : _documents.FirstOrDefault(d => string.Equals(d.FilePath, fullPath, StringComparison.OrdinalIgnoreCase));
+        var existing = _memoryTestOpen || waiting is not null ? null : _documents.FirstOrDefault(d => string.Equals(d.FilePath, fullPath, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
             GoToTab(existing);
+            if (existing.IsWaiting) _ = OpenWaitingAsync(existing); // si ya estaba elegida, elegirla otra vez no la abre
             return;
         }
-        if (!_memoryTestOpen && ShowInItsWindow(fullPath)) return;
+        if (!_memoryTestOpen && waiting is null && ShowInItsWindow(fullPath)) return;
 
         var openTimer = Stopwatch.StartNew();
         byte[] data = [];
@@ -142,13 +153,18 @@ public partial class MainWindow : Window
             await before;
             turn.SetResult();
             (var problem, file, stamp, diskMs) = await reading;
-            if (file is null) { ShowError(problem!()); return; }
+            if (file is null) { Refuse(problem!()); return; }
+            if (waiting is not null && !_documents.Contains(waiting))
+            {
+                file.Dispose(); // la cerraron mientras tanto
+                return;
+            }
             fileSize = file.Length;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             file?.Dispose();
-            ShowError(L.F($"No se pudo leer el archivo: {ex.Message}"));
+            Refuse(L.F($"No se pudo leer el archivo: {ex.Message}"));
             return;
         }
 
@@ -157,8 +173,14 @@ public partial class MainWindow : Window
         doc.SetScale(DpiScale);
         doc.Remember(fullPath, stamp);
         if (!_memoryTestOpen) doc.Place = RecentFiles.PlaceOf(fullPath, stamp);
-        _documents.Insert(Math.Clamp(tab ?? _documents.Count, 0, _documents.Count), doc);
-        GoToTab(doc);
+        bool shown = waiting is null || Current == waiting;
+        _documents.Insert(Math.Clamp(waiting is not null ? _documents.IndexOf(waiting) : tab ?? _documents.Count, 0, _documents.Count), doc);
+        if (shown) GoToTab(doc); // si ya se eligió otra, se abre sin quitarle el lugar
+        if (waiting is not null)
+        {
+            _documents.Remove(waiting);
+            await waiting.DisposeAsync();
+        }
         StatusText.Text = L.F($"Abriendo {doc.Title}…");
 
         RenderClient? client = null;
@@ -479,6 +501,8 @@ public partial class MainWindow : Window
             ShowCommentsPanel();
             PlacePageBar();
             if (Current is { IsHibernated: true } sleeping) _ = WakeAsync(sleeping);
+            if (Current is { IsWaiting: true } waiting) _ = OpenWaitingAsync(waiting);
+            SessionChanged();
             Dispatcher.InvokeAsync(() => RenderCache.TrimInactive(8L << 20), DispatcherPriority.Background);
         }
     }
@@ -512,6 +536,7 @@ public partial class MainWindow : Window
             }
         }
         RememberPlaces(_documents);
+        if (!Others.Any()) SaveSession(); // la última: estas son las pestañas que vuelven la próxima vez
         HandOverMain();
         // Los Job Objects terminan los motores aunque esto no llegue a completarse.
         foreach (var d in _documents.ToList()) _ = d.DisposeAsync().AsTask();

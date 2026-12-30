@@ -58,20 +58,19 @@ public partial class App : Application
         // Con la ventana ya a la vista: lo que haya dejado en la carpeta temporal un cierre inesperado.
         Dispatcher.InvokeAsync(() => Task.Run(() => ThorPdf.Core.Storage.TempFiles.CleanUp()), DispatcherPriority.ApplicationIdle);
 
-        foreach (string arg in e.Args)
-        {
-            if (arg.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
-            {
-                _ = window.OpenFileAsync(arg);
-            }
-        }
+        string[] files = [.. e.Args.Where(a => a.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))];
+        window.RestoreSession(show: files.Length == 0);
+        var opening = files.Select(window.OpenFileAsync).ToList();
+        _ = window.OfferDraftsAsync(Task.WhenAll(opening));
     }
 
     /// <summary>Windows se apaga o se reinicia: con cambios sin guardar, se le pide esperar.</summary>
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         base.OnSessionEnding(e);
+        Drafts.DraftStore.WindowsIsEnding = true;
         foreach (var window in Windows.OfType<MainWindow>().ToList()) e.Cancel |= !window.AllowSessionEnd();
+        if (e.Cancel) Drafts.DraftStore.WindowsIsEnding = false; // si igual se cierra, se sabe después (SessionEndMessage)
     }
 
     private SingleInstance? _single;

@@ -8,7 +8,7 @@ namespace ThorPdf.App;
 
 /// <summary>
 /// No perder trabajo cuando algo termina antes de tiempo: el motor de un documento se detiene, o Windows se apaga con cambios
-/// sin guardar. Todo queda en la memoria de THOR; no se escribe ninguna copia en el disco.
+/// sin guardar. Esto queda en la memoria de THOR; para cuando THOR mismo se cierra de golpe están los borradores (MainWindow.Drafts).
 /// </summary>
 public partial class MainWindow
 {
@@ -152,10 +152,17 @@ public partial class MainWindow
         static string Shorten(string title) => title.Length <= 80 ? title : title[..79] + "…";
     }
 
-    /// <summary>El usuario volvió a Windows sin apagar: THOR ya no pide esperar.</summary>
+    /// <summary>El usuario volvió a Windows sin apagar: THOR ya no pide esperar. O eligió apagar de todos modos: lo que quepa en este momento va a los borradores.</summary>
     private void SessionEndMessage(IntPtr handle, bool ending)
     {
-        if (!ending) ShutdownBlockReasonDestroy(handle);
+        if (!ending)
+        {
+            ShutdownBlockReasonDestroy(handle);
+            Drafts.DraftStore.WindowsIsEnding = false;
+            return;
+        }
+        Drafts.DraftStore.WindowsIsEnding = true;
+        foreach (var doc in _documents) if (doc.HasUnsavedChanges) doc.Draft.Write();
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
