@@ -1,0 +1,84 @@
+<Window x:Class="ThorPdf.App.ComparisonWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:ThorPdf.App"
+        Width="1400" Height="860" MinWidth="860" MinHeight="480" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource Thor.Base}" Foreground="{DynamicResource Thor.Text}"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Thor.Surface}" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,0,0,1" Padding="16,10">
+            <DockPanel>
+                <StackPanel x:Name="Tools" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" IsEnabled="False">
+                    <Button x:Name="PreviousButton" Content="{local:T 'Anterior'}" Click="Previous_Click" ToolTip="{local:T 'Cambio anterior (Mayús+F8)'}" />
+                    <TextBlock x:Name="Position" Margin="12,0" MinWidth="64" TextAlignment="Center" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                    <Button x:Name="NextButton" Content="{local:T 'Siguiente'}" Click="Next_Click" ToolTip="{local:T 'Cambio siguiente (F8)'}" />
+                    <Border Width="20" />
+                    <Button Content="−" MinWidth="36" Click="ZoomOut_Click" ToolTip="{local:T 'Reducir (Ctrl+−)'}" AutomationProperties.Name="{local:T 'Reducir'}" />
+                    <Button Content="+" MinWidth="36" Margin="4,0" Click="ZoomIn_Click" ToolTip="{local:T 'Ampliar (Ctrl++)'}" AutomationProperties.Name="{local:T 'Ampliar'}" />
+                    <Button Content="{local:T 'Ajustar al ancho'}" Click="FitWidth_Click" />
+                    <CheckBox x:Name="Together" Content="{local:T 'Mover juntos'}" IsChecked="True" Margin="16,0,0,0" VerticalAlignment="Center"
+                              ToolTip="{local:T 'Al desplazar un documento, el otro muestra la misma parte del texto'}" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,20,0">
+                    <TextBlock x:Name="Summary" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="Notes" TextWrapping="Wrap" Foreground="{DynamicResource Thor.SubText}" Margin="0,3,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Border x:Name="Working" DockPanel.Dock="Top" Background="{DynamicResource Thor.AccentSoft}" Padding="16,8">
+            <DockPanel>
+                <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="{local:T 'Cancelar'}" Click="Cancel_Click" Margin="16,0,0,0" MinWidth="88" />
+                <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="260" Height="8" VerticalAlignment="Center" AutomationProperties.Name="{local:T 'Avance'}" />
+                <TextBlock x:Name="WorkText" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0" Foreground="{DynamicResource Thor.AccentText}" />
+            </DockPanel>
+        </Border>
+        <Grid x:Name="Body">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="200" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MinWidth="200" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="320" MinWidth="200" />
+            </Grid.ColumnDefinitions>
+            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" ResizeBehavior="PreviousAndNext" Background="{DynamicResource Thor.Border}" AutomationProperties.Name="{local:T 'Ancho de los documentos'}" />
+            <GridSplitter Grid.Column="3" Width="6" HorizontalAlignment="Center" ResizeBehavior="PreviousAndNext" Background="{DynamicResource Thor.Border}" AutomationProperties.Name="{local:T 'Ancho de la lista'}" />
+            <DockPanel Grid.Column="4" Background="{DynamicResource Thor.Surface}">
+            <Border x:Name="Options" DockPanel.Dock="Top" IsEnabled="False" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,0,0,1" Padding="12,10">
+                <StackPanel>
+                    <CheckBox x:Name="IgnoreRunning" Content="{local:T 'Ignorar encabezados y pies'}" Click="IgnoreRunning_Click" ToolTipService.ShowOnDisabled="True"
+                              ToolTip="{local:T 'Deja fuera lo que cambió arriba o abajo de las páginas, como la fecha o la numeración. Arriba se dice cuántos cambios se ignoraron.'}" />
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button x:Name="PicturesButton" Content="{local:T 'Comparar imágenes'}" Click="Pictures_Click" Margin="0,0,8,4" ToolTipService.ShowOnDisabled="True"
+                                ToolTip="{local:T 'Busca también imágenes, sellos y dibujos agregados, eliminados o cambiados. Puede demorar.'}" />
+                        <Button x:Name="ReportButton" Content="{local:T 'Guardar informe…'}" Click="Report_Click" Margin="0,0,0,4" ToolTipService.ShowOnDisabled="True"
+                                ToolTip="{local:T 'Guarda esta lista de cambios en un archivo de Excel.'}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+            <ListBox x:Name="Changes" SelectionChanged="Changes_SelectionChanged" BorderThickness="0" Background="{DynamicResource Thor.Surface}" Foreground="{DynamicResource Thor.Text}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                     AutomationProperties.Name="{local:T 'Cambios'}">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel Margin="2,5">
+                            <Border DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="4" Background="{Binding Fill}" BorderBrush="{Binding Line}" BorderThickness="1" VerticalAlignment="Top" Margin="0,1,10,0">
+                                <TextBlock Text="{Binding Glyph}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel>
+                                <TextBlock TextWrapping="Wrap"><Run Text="{Binding Kind, Mode=OneTime}" FontWeight="SemiBold" /><Run Text=" · " /><Run Text="{Binding Where, Mode=OneTime}" /></TextBlock>
+                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" MaxHeight="74" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

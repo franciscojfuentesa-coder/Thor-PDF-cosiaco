@@ -279,7 +279,7 @@ public partial class MainWindow
         StatusText.Text = L.F($"Creando {fields.Length} campo(s)…");
         try
         {
-            byte[] pdf = await client.AddFormFieldsAsync(new AddFormFieldsRequest(fields), CancellationToken.None);
+            byte[] pdf = await WithRoomAsync(doc, engine => engine.AddFormFieldsAsync(new AddFormFieldsRequest(fields), CancellationToken.None));
             ExitFormReview();
             await doc.ReplaceContentAsync(pdf);
             ReloadEditMarks(doc);

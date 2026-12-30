@@ -39,6 +39,7 @@ public sealed class ImageToolsTests : IDisposable
         RecentFiles.FilePath = IOPath.Combine(_dir, "recientes.json");
         Preferences.Reset();
         RecentFiles.Reset();
+        RecentFiles.SetEnabled(true); // como quien ya eligió recordar
         Preferences.Language = AppLanguage.Spanish;
         Preferences.Theme = AppTheme.Light;
     }

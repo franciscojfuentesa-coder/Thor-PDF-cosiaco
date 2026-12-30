@@ -20,6 +20,15 @@ internal static class RenderCache
     /// <summary>Pestaña que se está mirando: sus imágenes son las últimas en descartarse.</summary>
     public static object? ActiveOwner { get; set; }
 
+    /// <summary>Documentos a la vista en otras ventanas, como al comparar: también son los últimos en descartarse. El tope es el mismo para todos.</summary>
+    private static readonly HashSet<object> s_beside = [];
+
+    public static void ShowBeside(object owner) => s_beside.Add(owner);
+
+    public static void HideBeside(object owner) => s_beside.Remove(owner);
+
+    private static bool IsActive(object owner) => owner == ActiveOwner || s_beside.Contains(owner);
+
     public static long PageBytes => s_pageBytes;
     public static long ThumbBytes => s_thumbBytes;
 
@@ -88,7 +97,7 @@ internal static class RenderCache
         {
             var next = node.Next;
             var e = node.Value;
-            if (e.Owner != ActiveOwner)
+            if (!IsActive(e.Owner))
             {
                 long used = kept.GetValueOrDefault(e.Owner) + e.Bytes;
                 if (used > perOwner) Drop(node); else kept[e.Owner] = used;
@@ -111,7 +120,7 @@ internal static class RenderCache
             for (var node = s_entries.Last; node is not null && (isThumb ? s_thumbBytes : s_pageBytes) > budget;)
             {
                 var prev = node.Previous;
-                if (node.Value.IsThumb == isThumb && (!inactiveOnly || node.Value.Owner != ActiveOwner)) Drop(node);
+                if (node.Value.IsThumb == isThumb && (!inactiveOnly || !IsActive(node.Value.Owner))) Drop(node);
                 node = prev;
             }
         }

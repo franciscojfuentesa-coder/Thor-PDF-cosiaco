@@ -15,30 +15,107 @@ internal sealed partial class PdfEngine
     private IntPtr _form;
     private IntPtr _formInfo;
 
-    private void InitForms()
+    private void InitForms() => (_form, _formInfo) = StartForms(_document);
+
+    private void ExitForms() => EndForms(ref _form, ref _formInfo);
+
+    private static (IntPtr Form, IntPtr Info) StartForms(IntPtr document)
     {
         // FPDF_FORMFILLINFO versión 1 sin funciones de retorno: PDFium comprueba cada una antes de llamarla.
-        _formInfo = Marshal.AllocHGlobal(1024);
+        IntPtr info = Marshal.AllocHGlobal(1024);
         unsafe
         {
-            new Span<byte>((void*)_formInfo, 1024).Clear();
+            new Span<byte>((void*)info, 1024).Clear();
         }
-        Marshal.WriteInt32(_formInfo, 1);
-        _form = FPDFDOC_InitFormFillEnvironment(_document, _formInfo);
-        if (_form != IntPtr.Zero) FPDF_SetFormFieldHighlightAlpha(_form, 0);
+        Marshal.WriteInt32(info, 1);
+        IntPtr form = FPDFDOC_InitFormFillEnvironment(document, info);
+        if (form != IntPtr.Zero) FPDF_SetFormFieldHighlightAlpha(form, 0);
+        return (form, info);
     }
 
-    private void ExitForms()
+    private static void EndForms(ref IntPtr form, ref IntPtr info)
     {
-        if (_form != IntPtr.Zero)
+        if (form != IntPtr.Zero)
         {
-            FPDFDOC_ExitFormFillEnvironment(_form);
-            _form = IntPtr.Zero;
+            FPDFDOC_ExitFormFillEnvironment(form);
+            form = IntPtr.Zero;
         }
-        if (_formInfo != IntPtr.Zero)
+        if (info != IntPtr.Zero)
         {
-            Marshal.FreeHGlobal(_formInfo);
-            _formInfo = IntPtr.Zero;
+            Marshal.FreeHGlobal(info);
+            info = IntPtr.Zero;
+        }
+    }
+
+    /// <summary>
+    /// Fija en una página de una copia sus campos y comentarios. Muchos formularios no traen dibujado lo que se escribió en ellos, y PDFium descarta sin avisar los campos sin dibujo:
+    /// sin este paso, el valor desaparecía de la copia. Se dibujan aquí, igual que en pantalla.
+    /// </summary>
+    /// <param name="form">El de la copia. No puede estar iniciado a la vez el del documento abierto (ver <see cref="WithoutForms{T}"/>).</param>
+    /// <param name="first">Lo que hay que hacer antes de fijarla.</param>
+    private static void Flatten(IntPtr page, IntPtr form, Action<IntPtr>? first = null)
+    {
+        if (form != IntPtr.Zero)
+        {
+            FORM_OnAfterLoadPage(page, form);
+            FORM_OnBeforeClosePage(page, form);
+        }
+        first?.Invoke(page);
+        _ = FPDFPage_Flatten(page, FLAT_NORMALDISPLAY);
+    }
+
+    /// <summary>
+    /// Dibuja los campos de esas páginas antes de copiarlas a un documento nuevo, que no lleva formulario: si no traían dibujado su valor, ahí ya no habría de dónde sacarlo.
+    /// </summary>
+    private void DrawFields(IntPtr document, IEnumerable<int> pages)
+    {
+        if (FPDF_GetFormType(document) == 0) return;
+        if (document == _document) Draw(_form);
+        else
+        {
+            WithoutForms(() =>
+            {
+                var (form, info) = StartForms(document);
+                try
+                {
+                    return Draw(form);
+                }
+                finally
+                {
+                    EndForms(ref form, ref info);
+                }
+            });
+        }
+
+        bool Draw(IntPtr form)
+        {
+            if (form == IntPtr.Zero) return false;
+            foreach (int index in pages)
+            {
+                IntPtr page = FPDF_LoadPage(document, index);
+                if (page == IntPtr.Zero) continue;
+                if (FPDFPage_GetAnnotCount(page) > 0)
+                {
+                    FORM_OnAfterLoadPage(page, form);
+                    FORM_OnBeforeClosePage(page, form);
+                }
+                FPDF_ClosePage(page);
+            }
+            return true;
+        }
+    }
+
+    /// <summary>Un trabajo con el formulario de una copia: PDFium no admite dos documentos con formulario a la vez.</summary>
+    private T WithoutForms<T>(Func<T> job)
+    {
+        ExitForms();
+        try
+        {
+            return job();
+        }
+        finally
+        {
+            InitForms();
         }
     }
 
@@ -48,13 +125,14 @@ internal sealed partial class PdfEngine
         var items = new List<FormFieldInfo>();
         bool truncated = false;
         if (_form == IntPtr.Zero) return new FormFieldList([], false);
-        for (int p = 0; p < _pageCount && !truncated; p++)
+        for (int p = 0; p < _pageCount && !truncated; p++, ReleaseBetweenPages())
         {
             IntPtr page = FPDF_LoadPage(_document, p);
             if (page == IntPtr.Zero) continue;
             FORM_OnAfterLoadPage(page, _form);
             try
             {
+                CountRead(page);
                 int count = FPDFPage_GetAnnotCount(page);
                 for (int i = 0; i < count; i++)
                 {

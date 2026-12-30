@@ -306,7 +306,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private bool _selecting;
 
     /// <summary>Factor de escala de píxeles físicos por DIP del monitor actual.</summary>
-    public double DpiScale { get; set; } = 1.0;
+    public double DpiScale { get; private set; } = 1.0;
 
     public int PageCount => Pages.Count;
 
@@ -323,7 +323,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         }
     }
 
-    public string ZoomText => $"{Math.Round(_zoom * 100)} %";
+    public string ZoomText => ThorPdf.Core.Reading.ZoomInput.Show(_zoom);
 
     /// <summary>Rotación de la vista en cuartos de vuelta horarios. No modifica el documento.</summary>
     public int Rotation => _rotation;
@@ -758,51 +758,101 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         try
         {
             if (_client is { IsFaulted: false }) return new Recovery(0, 0);
-            var steps = Changes.Steps;
-            int usable = steps.Length;
-            while (true)
-            {
-                RenderClient? client = null;
-                try
-                {
-                    client = await RenderClient.StartAsync(probeDirectory: null, _lifetime.Token);
-                    if (await OpenAgainAsync(client, password) is not { } info) return null;
-                    if (info.PageCount != Pages.Count) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
-                    var sizes = info.Pages.ToArray();
-                    int applied = 0;
-                    try
-                    {
-                        for (; applied < usable; applied++)
-                        {
-                            if (await client.ReplayAsync(steps[applied], _lifetime.Token) is { } turned) sizes[turned.Page] = turned.Size;
-                        }
-                    }
-                    catch (EngineErrorException)
-                    {
-                        // El motor rechazó este cambio y sigue bien: queda lo anterior.
-                    }
-                    catch (EngineFaultedException) when (applied < usable)
-                    {
-                        // Justo este cambio lo detiene: otro motor, solo con los anteriores.
-                        usable = applied;
-                        continue;
-                    }
-                    _lifetime.Token.ThrowIfCancellationRequested();
-                    Adopt(client, sizes, new Recovery(applied, steps.Length));
-                    var adopted = client;
-                    client = null;
-                    await RepeatFieldsAsync(adopted);
-                    return new Recovery(applied, steps.Length);
-                }
-                finally
-                {
-                    if (client is not null) await client.DisposeAsync();
-                }
-            }
+            return await RepeatInNewEngineAsync(password);
         }
         finally
         {
             _transition.Release();
+        }
+    }
+
+    /// <summary>Se puede pasar a otro motor sin perder nada: los cambios están completos y no hay que pedir una contraseña.</summary>
+    private bool CanMoveToNewEngine => IsLoaded && _client is { IsFaulted: false } && !IsEncrypted && !Changes.IsIncomplete && !IsTranslating && _searching == 0;
+
+    /// <summary>
+    /// Con documentos enormes, lo que el motor va juntando de una operación a otra deja sin lugar a la siguiente. Un motor nuevo abre el mismo archivo y repite los cambios; el de antes
+    /// se cierra recién cuando el nuevo tiene todo. Si algo no resulta, sigue el de antes.
+    /// </summary>
+    /// <returns>Si el documento quedó en un motor nuevo.</returns>
+    internal async Task<bool> MoveToNewEngineAsync()
+    {
+        try
+        {
+            await _transition.WaitAsync(_lifetime.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        try
+        {
+            await _renderGate.WaitAsync(() => int.MaxValue, _lifetime.Token); // ninguna página a medio dibujar
+            try
+            {
+                if (!CanMoveToNewEngine || _client is not { } old) return false;
+                if (await RepeatInNewEngineAsync(_ => null, whole: true) is null) return false;
+                await old.DisposeAsync();
+                return true;
+            }
+            finally
+            {
+                _renderGate.Release();
+            }
+        }
+        catch (Exception ex) when (IsRecoverable(ex))
+        {
+            return false;
+        }
+        finally
+        {
+            _transition.Release();
+        }
+    }
+
+    /// <param name="whole">Solo sirve con todos los cambios repetidos: si falta uno, queda el motor de antes.</param>
+    private async Task<Recovery?> RepeatInNewEngineAsync(Func<bool, string?> password, bool whole = false)
+    {
+        var steps = Changes.Steps;
+        int usable = steps.Length;
+        while (true)
+        {
+            RenderClient? client = null;
+            try
+            {
+                client = await RenderClient.StartAsync(probeDirectory: null, _lifetime.Token);
+                if (await OpenAgainAsync(client, password) is not { } info) return null;
+                if (info.PageCount != Pages.Count) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
+                var sizes = info.Pages.ToArray();
+                int applied = 0;
+                try
+                {
+                    for (; applied < usable; applied++)
+                    {
+                        if (await client.ReplayAsync(steps[applied], _lifetime.Token) is { } turned) sizes[turned.Page] = turned.Size;
+                    }
+                }
+                catch (EngineErrorException)
+                {
+                    // El motor rechazó este cambio y sigue bien: queda lo anterior.
+                }
+                catch (EngineFaultedException) when (applied < usable)
+                {
+                    // Justo este cambio lo detiene: otro motor, solo con los anteriores.
+                    usable = applied;
+                    continue;
+                }
+                _lifetime.Token.ThrowIfCancellationRequested();
+                if (whole && (applied < steps.Length || Changes.Steps.Length != steps.Length)) return null; // incompleto, o alguien cambió algo mientras tanto
+                Adopt(client, sizes, new Recovery(applied, steps.Length));
+                var adopted = client;
+                client = null;
+                await RepeatFieldsAsync(adopted);
+                return new Recovery(applied, steps.Length);
+            }
+            finally
+            {
+                if (client is not null) await client.DisposeAsync();
+            }
         }
     }
 
@@ -877,6 +927,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         UnsavedChanged();
         HistoryChanged();
         if (_commentsPanelOpen) _ = LoadCommentsAsync();
+        if (_selectedKey is { } selected) _ = FollowSelectedAsync([selected.Page]);
     }
 
     private async Task StartEngineAgainAsync()
@@ -940,6 +991,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         RebuildRows();
     }
 
+    /// <summary>Desde qué tamaño una versión procesada se abre en un motor nuevo. Solo las pruebas lo cambian.</summary>
+    internal static long NewEngineFrom { get; set; } = 64L << 20;
+
     /// <summary>
     /// Reemplaza el contenido del documento abierto por una versión procesada (por ejemplo, con el texto del OCR),
     /// en el mismo motor y la misma pestaña. Queda como cambio pendiente: se guarda con Guardar, sin crear copias.
@@ -950,7 +1004,35 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         // Para recuperarlo si el motor cae basta con la diferencia con el archivo. Antes de abrirlo: después ya puede haber cambios.
         var file = _sourceFile is { SafeFileHandle.IsClosed: false } source ? source.SafeFileHandle : null;
         var delta = file is null || pdf.Length < 1 << 20 ? null : await Task.Run(() => FileDelta.Create(pdf, file));
-        var info = await client.OpenAsync(pdf, null, _lifetime.Token);
+        DocumentInfo info;
+        if (pdf.LongLength < NewEngineFrom)
+        {
+            info = await client.OpenAsync(pdf, null, _lifetime.Token);
+        }
+        else
+        {
+            // Uno enorme, además de lo que el motor ya tenía, no cabría: lo abre otro. Si no puede, sigue el de antes con el documento como estaba.
+            var next = await RenderClient.StartAsync(probeDirectory: null, _lifetime.Token);
+            try
+            {
+                info = await next.OpenAsync(pdf, null, _lifetime.Token);
+                await _renderGate.WaitAsync(() => int.MaxValue, _lifetime.Token); // ninguna página a medio dibujar
+            }
+            catch
+            {
+                await next.DisposeAsync();
+                throw;
+            }
+            try
+            {
+                AttachClient(next);
+                await client.DisposeAsync();
+            }
+            finally
+            {
+                _renderGate.Release();
+            }
+        }
         Changes.Rebase(pdf, delta);
         _contentIsSource = false; // el motor ya no tiene el archivo de disco, sino esta versión
         ReloadFrom(info);
@@ -993,6 +1075,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         _textBlocks.Clear();
         ApplyInfo(info);
         ForgetUndo(); // el historial de deshacer era del contenido anterior
+        SelectComment(null); // y la numeración de los comentarios
         Status = L.F($"{info.PageCount} páginas");
         _ = LoadOutlineAsync();
         _ = LoadAttachmentsAsync();
@@ -1247,10 +1330,12 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private Task? _formLoad;
 
     /// <summary>Lee los campos una sola vez, en segundo plano, la primera vez que hacen falta sobre la página.</summary>
-    public void EnsureFormFields()
+    /// <returns>La lectura, si hay una en curso.</returns>
+    public Task EnsureFormFields()
     {
-        if (FormKind != FormKind.AcroForm || FormFieldsLoaded || _formLoad is { IsCompleted: false }) return;
-        _formLoad = LoadFormFieldsAsync();
+        if (FormKind != FormKind.AcroForm || FormFieldsLoaded) return Task.CompletedTask;
+        if (_formLoad is not { IsCompleted: false }) _formLoad = LoadFormFieldsAsync();
+        return _formLoad;
     }
 
     /// <summary>Campo (y control, para botones de opción) en un punto de la página sin girar (0..1).</summary>
@@ -1579,6 +1664,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         foreach (int index in pages.Where(i => i >= 0 && i < Pages.Count)) RefreshPage(Pages[index]);
         if (pages is [var only]) _ = RefreshCommentsAsync(only);
         else if (_commentsPanelOpen) _ = LoadCommentsAsync();
+        _ = FollowSelectedAsync(pages);
     }
 
     /// <summary>Vuelve a dibujar una página (y su miniatura) tras cambiar su contenido.</summary>
@@ -1804,6 +1890,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         UnsavedChanged();
         if (page.IsRealized) RequestRender(page);
         if (page.IsThumbRealized) RequestThumbnail(page);
+        _ = FollowSelectedAsync([page.Index]);
     }
 
     public void Rotate(int quarterTurns)
@@ -1814,6 +1901,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         foreach (var p in Pages)
         {
             p.ApplyZoom(_zoom, _rotation);
+            p.Detail = null; // girada, su lugar es otro
             p.Thumb = null;
             if (p.SearchHits is not null) ShowHighlights(p);
             if (p.SelectionHits is not null) p.RefreshSelection(_rotation);
@@ -1841,8 +1929,18 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     /// <summary>Aspecto de las páginas en pantalla, igual para todos los documentos (Preferencias). No cambia el PDF.</summary>
     public static ReadingMode Reading { get; set; }
 
+    /// <summary>La ventana está en un monitor con otra escala: todo se dibuja con sus píxeles, y lo guardado para el anterior se vería borroso o costaría de más.</summary>
+    public void SetScale(double scale)
+    {
+        if (Math.Abs(scale - DpiScale) < 0.001) return;
+        DpiScale = scale;
+        Redraw();
+    }
+
     /// <summary>Cambió el modo de lectura: las páginas y miniaturas visibles se dibujan de nuevo; lo guardado ya no sirve.</summary>
-    public void RefreshReading()
+    public void RefreshReading() => Redraw();
+
+    private void Redraw()
     {
         ClearImageCache();
         foreach (var p in Pages)
@@ -1858,9 +1956,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     /// <summary>Pide la imagen de una página si falta o si cambió el zoom o la rotación. No bloquea la interfaz.</summary>
     public void RequestRender(PageViewModel page)
     {
-        if (_client is null || page.IsRendering || IsCurrentImage(page)) return;
-        if (page.Image is null && TakeFromCache(page)) return;
-        _ = RenderLoopAsync(page);
+        if (_client is null || page.IsRendering) return;
+        if (IsCurrentImage(page) || (page.Image is null && TakeFromCache(page))) RequestDetail(page);
+        else _ = RenderLoopAsync(page);
     }
 
     /// <summary>La página salió de pantalla: su imagen pasa a la caché (si sigue vigente) en vez de descartarse.</summary>
@@ -1873,10 +1971,13 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         page.Image = null;
     }
 
-    /// <summary>La miniatura salió de pantalla: pasa a la caché (pequeña) para volver a mostrarla sin dibujarla otra vez.</summary>
+    /// <summary>
+    /// La miniatura salió de pantalla: pasa a la caché (pequeña) para volver a mostrarla sin dibujarla otra vez. Solo si sigue vigente: al cambiar de monitor la lista se arma de nuevo, y la
+    /// anterior volvía, borrosa, a la caché recién vaciada.
+    /// </summary>
     public void ReleaseThumb(PageViewModel page)
     {
-        if (page.Thumb is BitmapSource thumb && page.ThumbRotation == _rotation)
+        if (page.Thumb is BitmapSource thumb && IsCurrentThumb(page))
         {
             RenderCache.Put(this, true, page.Index, 0, _rotation, thumb);
         }
@@ -1885,20 +1986,26 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     private bool TakeFromCache(PageViewModel page)
     {
-        if (RenderCache.Take(this, false, page.Index, _zoom, _rotation) is not { } image) return false;
+        double zoom = ImageZoom(page);
+        if (RenderCache.Take(this, false, page.Index, zoom, _rotation) is not { } image) return false;
         page.Image = image;
-        page.RenderedZoom = _zoom;
+        page.RenderedZoom = zoom;
         page.RenderedRotation = _rotation;
         page.RenderedMode = Reading;
         page.RenderedComments = CommentsOnPage;
+        page.RenderedScale = DpiScale;
         return true;
     }
 
     private void ClearImageCache() => RenderCache.Invalidate(this);
 
     private bool IsCurrentImage(PageViewModel page) =>
-        page.Image is not null && Math.Abs(page.RenderedZoom - _zoom) < 0.001 && page.RenderedRotation == _rotation && page.RenderedMode == Reading &&
-        page.RenderedComments == CommentsOnPage;
+        page.Image is not null && Math.Abs(page.RenderedZoom - ImageZoom(page)) < 0.001 && page.RenderedRotation == _rotation && page.RenderedMode == Reading &&
+        page.RenderedComments == CommentsOnPage && page.RenderedScale == DpiScale;
+
+    private (ReadingMode, CommentView, double) LookNow => (Reading, CommentsOnPage, DpiScale);
+
+    private bool IsCurrentThumb(PageViewModel page) => page.ThumbRotation == _rotation && page.ThumbLook == LookNow;
 
     /// <summary>Las miniaturas, después de cualquier página.</summary>
     private const int AfterPages = int.MaxValue - 2, AfterThumbs = int.MaxValue - 1;
@@ -1907,7 +2014,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     /// A qué distancia de lo que se ve está una página en este instante; null si no se sabe. Lo pone la ventana. No basta con
     /// <see cref="CurrentPage"/>: al arrastrar la barra se actualiza después de que aparecen las páginas, y se dibujaban antes las vecinas de donde se estaba.
     /// </summary>
-    internal Func<PageViewModel, int?>? Nearness { get; init; }
+    internal Func<PageViewModel, int?>? Nearness { get; set; }
 
     /// <summary>Cuánto puede esperar una página: primero lo que se ve, de arriba abajo; después la siguiente, la anterior y así hacia afuera.</summary>
     private int Distance(PageViewModel page)
@@ -1930,11 +2037,12 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                 {
                     // La comprobación se repite tras esperar el turno: la página pudo salir de pantalla.
                     if (!page.IsRealized || _client is not { IsFaulted: false } client) break;
-                    double zoom = _zoom;
+                    double zoom = ImageZoom(page);
                     int rotation = _rotation;
                     var mode = Reading;
                     var view = CommentsOnPage;
-                    var (w, h) = PixelSize(page, page.WidthPt * 96.0 / 72.0 * zoom * DpiScale, page.HeightPt * 96.0 / 72.0 * zoom * DpiScale);
+                    double scale = DpiScale;
+                    var (w, h) = PixelSize(page, page.WidthPt * 96.0 / 72.0 * zoom * scale, page.HeightPt * 96.0 / 72.0 * zoom * scale);
                     var timer = Stopwatch.StartNew();
                     LastRender = DateTime.UtcNow;
                     var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation, mode, view), _lifetime.Token);
@@ -1943,7 +2051,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                     {
                         // La página salió de pantalla mientras se dibujaba (por ejemplo, al saltar lejos): la imagen
                         // va a la caché limitada. Antes quedaba colgada de la página y nunca se soltaba.
-                        if (mode == Reading && view == CommentsOnPage) RenderCache.Put(this, false, page.Index, zoom, rotation, image);
+                        if (mode == Reading && view == CommentsOnPage && scale == DpiScale) RenderCache.Put(this, false, page.Index, zoom, rotation, image);
                         break;
                     }
                     page.Image = image;
@@ -1951,7 +2059,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                     page.RenderedRotation = rotation;
                     page.RenderedMode = mode;
                     page.RenderedComments = view;
+                    page.RenderedScale = scale;
                     page.Error = null;
+                    RequestDetail(page);
                     RenderCount++;
                     _totalRenderMs += timer.Elapsed.TotalMilliseconds;
                     if (!_firstPageReported)
@@ -1994,7 +2104,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         if (RenderCache.Take(this, true, page.Index, 0, _rotation) is { } cached)
         {
             page.Thumb = cached;
-            page.ThumbRotation = _rotation;
+            (page.ThumbRotation, page.ThumbLook) = (_rotation, LookNow);
             _ = CountPendingAsync(page);
             return;
         }
@@ -2017,15 +2127,15 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
             try
             {
                 if (!page.IsThumbRealized || _client is not { IsFaulted: false } client) return;
-                double s = PageViewModel.ThumbBox * DpiScale / Math.Max(page.WidthPt, page.HeightPt);
+                double scale = DpiScale, s = PageViewModel.ThumbBox * scale / Math.Max(page.WidthPt, page.HeightPt);
                 var (w, h) = PixelSize(page, page.WidthPt * s, page.HeightPt * s);
                 var mode = Reading;
                 var view = CommentsOnPage;
                 var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, _rotation, mode, view), _lifetime.Token);
                 var thumb = ToBitmapSource(bitmap);
-                if (mode != Reading || view != CommentsOnPage)
+                if (mode != Reading || view != CommentsOnPage || scale != DpiScale)
                 {
-                    again = true; // cambió el modo de lectura mientras se dibujaba
+                    again = true; // cambió el modo de lectura, o de monitor, mientras se dibujaba
                     return;
                 }
                 if (!page.IsThumbRealized)
@@ -2034,7 +2144,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                     return;
                 }
                 page.Thumb = thumb;
-                page.ThumbRotation = _rotation;
+                (page.ThumbRotation, page.ThumbLook) = (_rotation, (mode, view, scale));
             }
             finally
             {

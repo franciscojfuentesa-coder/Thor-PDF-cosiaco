@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using ThorPdf.App.Engine;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Engine.Tests;
 using Xunit;
 
 namespace ThorPdf.App.Tests;
@@ -62,6 +63,17 @@ public sealed class LargeProtectionTests : IDisposable
             long another = (await StageAsync("A continuación: crear otro campo", open,
                 () => open.AddFormFieldsAsync(new AddFormFieldsRequest([new FormFieldProposal(FormFieldKind.Text, 0.5f, 0.9f, 0.3f, 0.03f, "otro", Page: 0)]), default))).LongLength;
             Assert.InRange(another, size * 9 / 10, size * 11 / 10);
+            // Insertarle un formulario de otro archivo (INC-001): siguen los campos de los dos.
+            var form = await open.LoadSourceAsync(MiniPdf.FormDocument(), null, default);
+            PagePick[] pages = [.. Enumerable.Range(0, 50).Select(i => new PagePick(0, i, 0)), new PagePick(form.SourceId, 0, 0), .. Enumerable.Range(50, 50).Select(i => new PagePick(0, i, 0))];
+            byte[] joined = await StageAsync("A continuación: insertar un formulario de otro archivo", open, () => open.BuildDocumentAsync(new BuildDocumentRequest(pages), default));
+            Assert.InRange(joined.LongLength, size * 9 / 10, size * 11 / 10);
+            await using var reader = await RenderClient.StartAsync(probeDirectory: null, default);
+            var info = await StageAsync("Con el formulario insertado: abrir", reader, () => reader.OpenAsync(joined, null, default));
+            Assert.Equal((Pages + 1, FormKind.AcroForm), (info.PageCount, info.Form));
+            var fields = await StageAsync("Con el formulario insertado: leer los campos", reader, () => reader.ListFormFieldsAsync(default));
+            Assert.Equal(Pages + 1, fields.Items.Length);
+            Assert.Equal((50, MiniPdf.FieldSecret), fields.Items.Where(f => f.Name == "nombre").Select(f => (f.PageIndex, f.Value)).Single());
         }
 
         // Un motor por trabajo, como al abrir el documento y elegir la herramienta.
@@ -130,7 +142,7 @@ public sealed class LargeProtectionTests : IDisposable
     }
 
     /// <summary>Una operación, con el momento en que empieza, cómo termina y la memoria del motor antes, durante y después. También si falla: entonces es cuando más hace falta.</summary>
-    private static async Task<T> StageAsync<T>(string name, RenderClient engine, Func<Task<T>> job)
+    internal static async Task<T> StageAsync<T>(string name, RenderClient engine, Func<Task<T>> job)
     {
         int id = engine.ProcessId;
         double before = LargeConversionTests.Peak.Committed(id)?.Now ?? 0;
@@ -157,9 +169,10 @@ public sealed class LargeProtectionTests : IDisposable
     }
 
     /// <summary>Páginas con una imagen de ruido, que no se puede comprimir, escritas de a una para no armar el archivo en memoria.</summary>
-    private static void WriteLarge(string path)
+    internal static void WriteLarge(string path, int megabytes = Megabytes)
     {
-        const int Width = 1024, Height = Megabytes * 1024 / Pages / 3;
+        const int Width = 1024;
+        int Height = megabytes * 1024 / Pages / 3;
         var noise = new byte[Width * Height * 3];
         var random = new Random(20261229);
         var offsets = new List<long>();

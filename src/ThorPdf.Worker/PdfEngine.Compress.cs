@@ -57,6 +57,7 @@ internal sealed partial class PdfEngine
         RequireDocument();
         RequireModifyAllowed(); // las páginas quedan iguales y en su orden, pero las imágenes no
         CancelCompression();
+        RequireRoom();
         PrepareProtection();
         PurgeAnnotations();
         OwnObjects();
@@ -150,16 +151,19 @@ internal sealed partial class PdfEngine
             _maxBytes = request.MaxBytes;
             if (_maxBytes > 0 && engine.KeepsProtection) _maxBytes -= Math.Min(_maxBytes / 2, 16 * 1024 + _maxBytes / 100); // lo que agrega cifrarla al final
             Progress = new(CompressPhase.Reading, 0, engine._pageCount);
+            engine.ReleaseRead();
             // PDFium guarda también lo que quedó sin uso: copiar las páginas a un documento limpio deja solo lo que se usa.
             IntPtr dest = FPDF_CreateNewDocument();
             if (dest == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear el documento nuevo.");
             try
             {
                 int[] all = [.. Enumerable.Range(0, engine._pageCount)];
+                engine.DrawFields(engine._document, all);
                 fixed (int* p = all)
                 {
                     if (FPDF_ImportPagesByIndex(dest, engine._document, p, (uint)all.Length, 0) == 0) throw new EngineException(WorkerErrorCode.PageError, "PDFium no pudo copiar las páginas.");
                 }
+                engine.ReleaseRead(); // la copia tiene lo suyo: lo que se leyó del original ya no hace falta
                 var (buffer, length) = SaveNative(dest, FPDF_NO_INCREMENTAL, (long)engine._bufferLength + Math.Max(1024 * 1024, (long)engine._bufferLength / 20));
                 _base = new NativeBuffer(buffer, length);
             }
@@ -251,6 +255,8 @@ internal sealed partial class PdfEngine
                         var (change, zones) = VisibleChange(_engine._document, built, pages[i]);
                         if (change <= 1) seen[pages[i]] = change;
                         else blamed.UnionWith(Blame(built, pages[i], zones, useful));
+                        _engine._read += useful.Where(image => image.Places.Any(u => u.Page == pages[i])).Sum(image => (long)image.Bytes);
+                        _engine.ReleaseBetweenPages();
                         Progress = new(CompressPhase.Checking, i + 1, pages.Count);
                         yield return true;
                     }
@@ -351,6 +357,8 @@ internal sealed partial class PdfEngine
             var steps = Enumerable.Range(0, _ladder.Length).Select(i => (Step: i, Scale: ScaleFor(image, _ladder[i]))).Where(s => s.Scale is not null).ToList();
             if (steps.Count == 0) return;
             if (Pixels(image) is not { } pixels) return;
+            steps.RemoveAll(s => Math.Max(pixels.Width, pixels.Height) * s.Scale > JpegEncoder.MaxSide);
+            if (steps.Count == 0) return;
             (byte[] Values, int Width, int Height)? opacity = null;
             if (image.Objects.Count == 1 && image.Stream.Mask is { } number && streams.TryGetValue(number, out var mask) &&
                 ImageStreams.Opacity(Base, mask, out int mw, out int mh) is { } values) opacity = (values, mw, mh);
@@ -528,10 +536,14 @@ internal sealed partial class PdfEngine
             // Lo que ya no hace falta, fuera antes de copiar el resultado: con cientos de MB, todo junto no cabe.
             if (_source != IntPtr.Zero) FPDF_CloseDocument(_source);
             _source = IntPtr.Zero;
-            if (_built is not null) ((IDisposable)_base).Dispose();
+            if (_built is not null)
+            {
+                RequireSameContents(ContentsOf(_base), ContentsOf(_built));
+                ((IDisposable)_base).Dispose();
+            }
             var picks = Enumerable.Range(0, _engine._pageCount).Select(i => new PagePick(0, i, 0)).ToArray();
             nuint length = ready.Length;
-            using var result = _engine.WithSameProtection(_engine.WithOutlineAndInfoNative(ready.Take(), length, picks), picks.Length);
+            using var result = _engine.WithSameProtection(_engine.WithForms(_engine.WithOutlineAndInfoNative(ready.Take(), length, picks), picks), picks.Length);
             int changed = _images.Values.Count(i => i.Chosen is not null);
             int kept = _images.Values.Where(i => i.GaveUp).SelectMany(i => i.Uses).Select(u => u.Page).Distinct().Count();
             return new CompressResult(changed, kept, result.Memory.ToArray(), _worstPage);
@@ -678,6 +690,7 @@ internal sealed partial class PdfEngine
         {
             if (Scale(page, obj, step, out _, out _) is not { } scale) continue;
             int w = Math.Max(1, (int)Math.Round(width * scale)), h = Math.Max(1, (int)Math.Round(height * scale));
+            if (w > JpegEncoder.MaxSide || h > JpegEncoder.MaxSide) continue;
             byte[] jpeg = JpegEncoder.Encode(w < width || h < height ? Resample.Downscale(values, width, height, channels, w, h) : values, w, h, channels, step.Quality);
             if (jpeg.Length <= rawLength * 0.9 && (best is null || jpeg.Length < best.Length)) best = jpeg;
         }

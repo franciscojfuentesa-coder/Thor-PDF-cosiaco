@@ -31,6 +31,7 @@ public partial class MainWindow
 
     private void Window_StateChanged(object? sender, EventArgs e)
     {
+        NoteIfMinimized();
         bool maximized = WindowState == WindowState.Maximized;
         // Maximizada con barra propia, la ventana sobresale de la pantalla el ancho del borde de redimensionado:
         // se compensa para que nada quede cortado.
@@ -60,12 +61,19 @@ public partial class MainWindow
             StatusText.Text = L.T("Abra un documento para traducir su texto.");
             return;
         }
+        OpenSidePanel(L.T("Traducir"));
+    }
+
+    /// <summary>Abre el panel lateral en una de sus pestañas.</summary>
+    private void OpenSidePanel(string tab)
+    {
+        if (Current is not { } doc) return;
         doc.IsSidePanelOpen = true;
         Dispatcher.InvokeAsync(() =>
         {
             foreach (var item in Descendants<TabItem>(Tabs))
             {
-                if (Equals(item.ToolTip, L.T("Traducir")))
+                if (Equals(item.ToolTip, tab))
                 {
                     item.IsSelected = true;
                     item.Focus();

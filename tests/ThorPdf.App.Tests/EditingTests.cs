@@ -30,6 +30,7 @@ public sealed class EditingTests : IDisposable
         RecentFiles.FilePath = Path.Combine(_dir, "recientes.json");
         Preferences.Reset();
         RecentFiles.Reset();
+        RecentFiles.SetEnabled(true); // como quien ya eligió recordar
         Preferences.Language = AppLanguage.Spanish;
         Preferences.Theme = AppTheme.Light;
     }
@@ -284,6 +285,7 @@ public sealed class EditingTests : IDisposable
     [Fact]
     public void ATextBoxSaved_IsUndoneAndRedoneWithTheKeyboard_InsideAndAfter() => With(1, (w, open) =>
     {
+        w.Topmost = true; // el ratón es el de verdad: si otra ventana quedó encima, le llega a ella
         var doc = open[0];
         WpfThread.Wait(doc.AddFreeTextAsync(doc.Pages[0], 0.2, 0.2, "Texto guardado", 14, 0x1F4FD8));
         string target = Path.Combine(_dir, "Con cuadro.pdf");

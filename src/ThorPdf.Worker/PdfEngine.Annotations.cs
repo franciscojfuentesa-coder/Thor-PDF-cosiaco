@@ -548,7 +548,7 @@ internal sealed partial class PdfEngine
         var items = new List<AnnotationInfo>();
         _listedChars = 0;
         bool truncated = false;
-        for (int p = 0; p < _pageCount && !truncated; p++) truncated = CollectAnnotations(p, items);
+        for (int p = 0; p < _pageCount && !truncated; p++, ReleaseBetweenPages()) truncated = CollectAnnotations(p, items);
         return new AnnotationListResult([.. items], truncated);
     }
 
@@ -570,6 +570,7 @@ internal sealed partial class PdfEngine
         if (page == IntPtr.Zero) return false;
         try
         {
+            CountRead(page);
             return CollectAnnotations(page, p, items);
         }
         finally

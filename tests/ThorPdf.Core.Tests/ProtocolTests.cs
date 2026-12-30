@@ -283,6 +283,32 @@ public class CodecTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeRenderPage(payload));
     }
 
+    /// <summary>Una zona puede ser de una página más grande que lo que se entrega de una vez, pero no salirse de ella ni pasar el tope.</summary>
+    [Fact]
+    public void RenderRequest_OfAPart_RoundTrips_AndTheAnswerHasItsSize()
+    {
+        var request = new RenderPageRequest(3, 40_000, 20_000, 1, ReadingMode.Dark, CommentView.Threads, new PixelArea(19_000, 39_000, 1000, 1000)); // girada: 20.000 × 40.000
+        Assert.Equal(request, MessageCodec.DecodeRenderPage(MessageCodec.Encode(request)));
+        Assert.Equal(1000, MessageCodec.DecodePageBitmap(MessageCodec.Encode(new PageBitmap(1000, 1000, new byte[4_000_000])), request).Width);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodePageBitmap(MessageCodec.Encode(new PageBitmap(999, 1000, new byte[3_996_000])), request));
+    }
+
+    [Theory]
+    [InlineData(100, 100, -1, 0, 10, 10)]
+    [InlineData(100, 100, 0, -1, 10, 10)]
+    [InlineData(100, 100, 91, 0, 10, 10)]
+    [InlineData(100, 100, 0, 91, 10, 10)]
+    [InlineData(100, 100, 0, 0, 0, 10)]
+    [InlineData(100, 100, int.MaxValue, 0, 10, 10)]
+    [InlineData(100_000, 100_000, 0, 0, 10_000, 10_000)]
+    [InlineData(200_000, 100, 0, 0, 10, 10)]
+    [InlineData(100, 0, 0, 0, 10, 10)]
+    public void RenderRequest_OfAPartOutOfRange_IsRejected(int width, int height, int left, int top, int partWidth, int partHeight)
+    {
+        var payload = MessageCodec.Encode(new RenderPageRequest(0, width, height, 0, Part: new PixelArea(left, top, partWidth, partHeight)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeRenderPage(payload));
+    }
+
     [Fact]
     public void String_WithInvalidUtf8_IsRejected()
     {
@@ -734,6 +760,7 @@ public class InteractionMessagesTests
     {
         var part = new RenderPartRequest(2, 0.1f, 0.2f, 0.9f, 1, 300, 200, true);
         Assert.Equal(part, MessageCodec.DecodeRenderPart(MessageCodec.Encode(part)));
+        Assert.Equal(part with { Reading = true }, MessageCodec.DecodeRenderPart(MessageCodec.Encode(part with { Reading = true })));
         foreach (var bad in new[]
         {
             part with { PageIndex = -1 }, part with { X0 = -0.1f }, part with { X1 = 0.1f }, part with { Y1 = float.NaN }, part with { Y1 = 1.1f },

@@ -128,10 +128,4 @@ public partial class MainWindow
         if (sender == _moveBorder) CancelMove();
         if (sender == _drawBorder) CancelDrawing();
     }
-
-    private void ApplyZoom(ViewModels.DocumentViewModel doc, double zoom)
-    {
-        CancelGestures();
-        doc.SetZoom(zoom);
-    }
 }

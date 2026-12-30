@@ -24,6 +24,18 @@ internal static class RealInput
         }
     }
 
+    public static void RightClick(Point at)
+    {
+        SetCursorPos((int)at.X, (int)at.Y);
+        Thread.Sleep(80);
+        Send(new Input { Type = 0, Data = new Data { Mouse = new MouseData { Flags = 8 } } });
+        Thread.Sleep(20);
+        Send(new Input { Type = 0, Data = new Data { Mouse = new MouseData { Flags = 16 } } });
+    }
+
+    /// <summary>La tecla de menú del teclado, junto a Ctrl derecho.</summary>
+    public static void PressMenuKey() => Press(0x5D);
+
     /// <summary>Lleva el cursor de a poco, como una mano: Windows junta los movimientos que llegan seguidos.</summary>
     public static void Move(Point from, Point to, int steps = 8)
     {
@@ -95,6 +107,9 @@ internal static class RealInput
         while (!window.Dispatcher.Invoke(() =>
         {
             window.Topmost = true;
+            // Windows solo deja ponerse delante a quien recibió o envió la última entrada: si la tuvo otro programa (en GitHub, la terminal del equipo), «Activate» no hace nada. Un
+            // movimiento de cero píxeles basta, y no cambia nada.
+            Send(new Input { Type = 0 });
             return (window.Activate() | window.IsActive) && ActiveProcess() == Environment.ProcessId;
         }))
         {

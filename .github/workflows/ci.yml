@@ -23,10 +23,27 @@ on:
   workflow_dispatch:
     inputs:
       paquetes:
-        description: Paquetes que se guardan, por 3 días
+        description: Paquetes que se guardan (el portable, 7 días; los demás, 3)
         type: choice
         options: [ninguno, portable, prueba, todos]
         default: ninguno
+      orden:
+        description: Orden de las pruebas de la ventana (el inverso encuentra las que dependen de otra)
+        type: choice
+        options: [normal, inverso]
+        default: normal
+      vistas:
+        description: Imágenes de la interfaz que se dejan en el registro, con comodines y separadas por espacios (comparador* menu*)
+        type: string
+        default: ''
+      medir:
+        description: En vez de compilar y probar, medir contra otra versión. Documentos de comparar.ps1, separados por espacios
+        type: string
+        default: ''
+      base:
+        description: Con qué rama o commit se compara al medir
+        type: string
+        default: estable/1.3.10-interna
 
 # Todo lee y nada escribe: aquí se compila y se prueba, pero no se publica (tools/ci/Test-Publication.ps1).
 permissions:
@@ -34,14 +51,14 @@ permissions:
 
 # Una sola compilación por rama a la vez: una nueva cancela la anterior (no en main, para que su resultado quede).
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}${{ inputs.medir && '-medir' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
     # Dependabot rehace todas sus propuestas cada vez que cambia main, y cada una costaba una compilación entera. Se compilan a pedido, eligiendo su rama en «Run workflow»;
     # ninguna se incorpora sin pasar la suite completa.
-    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]'
+    if: ${{ !inputs.medir && (github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]') }}
     runs-on: windows-latest
     timeout-minutes: 90
     env:
@@ -141,6 +158,8 @@ jobs:
         run: ./build.ps1 -Fase Prioritarias *>&1 | Tee-Object -FilePath prioritarias.log
       - name: 'Fase 3: regresión completa'
         shell: pwsh
+        env:
+          THOR_ORDEN: ${{ inputs.orden || 'normal' }}
         run: ./build.ps1 -Fase Regresion *>&1 | Tee-Object -FilePath regresion.log
       - name: 'Fase 4: carpeta portable y SBOM'
         shell: pwsh
@@ -211,7 +230,7 @@ jobs:
         if: steps.paquetes.outputs.portable == 'true'
         with:
           name: thor-pdf-portable
-          retention-days: 3
+          retention-days: 7
           path: |
             artifacts/*.zip
             artifacts/*-sbom.cdx.json
@@ -243,6 +262,12 @@ jobs:
         with:
           path: artifacts/historial
           key: historial-pruebas-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Vistas de la interfaz en el registro
+        if: always() && inputs.vistas
+        shell: pwsh
+        env:
+          VISTAS: ${{ inputs.vistas }}
+        run: ./tools/ci/Show-Views.ps1 -Names $env:VISTAS
       # Los registros van aparte de los paquetes. Incluyen las mediciones de memoria y tiempos, para comparar entre versiones.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -257,4 +282,71 @@ jobs:
             artifacts/ci/**
             artifacts/test-results/**
             artifacts/mediciones/*.txt
+          if-no-files-found: ignore
+
+  # Rendimiento contra una versión anterior, en la misma máquina y alternando rondas (tools/desarrollo/comparar-versiones). Solo a pedido; no entrega paquetes ni decide nada.
+  medir:
+    if: ${{ inputs.medir }}
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      CI: 'true'
+      CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      THORPDF_DESCARGAS: ${{ github.workspace }}/artifacts/descargas
+      DOCUMENTOS: ${{ inputs.medir }}
+      BASE: ${{ inputs.base }}
+      ACTUAL: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: global.json
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native/bergamot/win-x64
+          key: bergamot-${{ hashFiles('native/bergamot/*.cpp', 'native/bergamot/*.txt', 'native/bergamot/*.json', 'native/bergamot/*.ps1', 'native/build-bergamot.ps1') }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.THORPDF_DESCARGAS }}
+          key: descargas-${{ hashFiles('native/pdfium/pdfium.lock.json', 'native/qpdf/qpdf.lock.json', 'native/tesseract/tesseract.lock.json') }}
+      - name: Compilar las dos versiones
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:BASE -notmatch '^[\w./-]+$') { throw 'La base no es una rama ni un commit.' }
+          $commit = git rev-parse --verify --quiet "origin/$env:BASE^{commit}"
+          if (-not $commit) { $commit = git rev-parse --verify "$env:BASE^{commit}" }
+          if ($LASTEXITCODE -ne 0) { throw "No existe la base $env:BASE." }
+          $other = Join-Path $env:RUNNER_TEMP 'base'
+          git worktree add --detach $other $commit
+          # Si el traductor es el mismo no se compila dos veces: build-bergamot.ps1 comprueba el SHA-256 y, si no coincide, lo hace de nuevo.
+          if (Test-Path native/bergamot/win-x64) { Copy-Item native/bergamot/win-x64 (Join-Path $other 'native/bergamot') -Recurse }
+          foreach ($root in $PWD.Path, $other) { & (Join-Path $root 'build.ps1') -Fase Compilar; if ($LASTEXITCODE) { throw "No compiló: $root" } }
+          "THOR_BASE=$other" >> $env:GITHUB_ENV
+      - name: Medir
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $variants = [ordered]@{ ($env:BASE -replace '[^\w.-]', '-') = $env:THOR_BASE; ($env:ACTUAL -replace '[^\w.-]', '-') = $PWD.Path }
+          New-Item -ItemType Directory -Force resultados | Out-Null
+          foreach ($document in $env:DOCUMENTOS.Split(' ', [StringSplitOptions]::RemoveEmptyEntries)) {
+              if ($document -notmatch '^[a-z0-9-]+$') { throw "Documento desconocido: $document" }
+              $rounds = if ($document -like 'ciclos-*') { 3 } else { 9 }
+              ./tools/desarrollo/comparar-versiones/comparar.ps1 -Variants $variants -Work (Join-Path $env:RUNNER_TEMP 'medir') -Out "resultados/$document.csv" -Document $document -Rounds $rounds
+              if (Test-Path "resultados/$document.csv") { python tools/desarrollo/comparar-versiones/resumen.py "resultados/$document.csv" | Tee-Object -Append resultados/resumen.md }
+          }
+          Get-Content resultados/resumen.md -Encoding utf8 >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mediciones
+          retention-days: 3 # el resumen queda además en el registro
+          path: resultados/*
           if-no-files-found: ignore

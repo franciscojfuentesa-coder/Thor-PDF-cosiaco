@@ -11,6 +11,7 @@
 | Quiero… | Dónde |
 |---|---|
 | Abrir un PDF | Inicio › Abrir (Ctrl+O) o arrastrar el archivo a la ventana |
+| Usar lo que sirve en un lugar de la página | Botón derecho ahí mismo: copiar, resaltar, poner una nota, abrir un comentario… |
 | Buscar texto | Ctrl+F. Abajo del cuadro, la lista de resultados con su página |
 | Seguir donde iba | Abra el archivo: vuelve al mismo lugar, con su zoom |
 | Volver después de seguir un enlace | Alt+←, el botón lateral del mouse o la flecha de la barra de página |
@@ -25,6 +26,7 @@
 | Proteger con contraseña | Proteger › Poner contraseña |
 | Quitar datos ocultos antes de compartir | Proteger › Limpiar datos ocultos |
 | Tapar información de forma permanente | Proteger › Marcar zonas, y después Aplicar ocultación |
+| Ver qué cambió entre dos versiones | Herramientas › Comparar |
 | Reconocer texto de un escaneo | Herramientas › Reconocer texto (OCR) |
 | Traducir inglés ↔ español | Pestaña Traducir del panel lateral |
 | Crear un PDF desde imágenes u Office | Convertir › Crear un PDF: Desde imágenes / Desde Office |
@@ -37,7 +39,8 @@
 | ← / → | Página anterior o siguiente (con la página ampliada, primero la recorre a lo ancho) |
 | RePág / AvPág, o Mayús+Espacio / Espacio | Retroceder o avanzar una pantalla |
 | Inicio / Fin | Primera o última página |
-| Ctrl+rueda, Ctrl++ y Ctrl+− | Zoom |
+| Ctrl+rueda, Ctrl++ y Ctrl+− | Zoom. Con la rueda, hacia lo que está bajo el cursor |
+| Esc, sin soltar el botón del mouse | Cancela lo que está arrastrando |
 | Ctrl+0 / Ctrl+1 / Ctrl+2 | Ajustar a la página / tamaño real / ajustar al ancho |
 | Ctrl+Tab / Ctrl+Mayús+Tab | Pestaña siguiente o anterior |
 | Ctrl+G | Ir a una página |
@@ -57,6 +60,7 @@
   falta. La que está en uso queda marcada.
 - **Barra de página:** se oculta sola después de 3 segundos. Acerque el mouse a la parte de abajo del documento para verla. El
   botón del alfiler la deja fija debajo del documento. La página, el zoom y el modo de vista se ven siempre en la barra de estado.
+- **Zoom exacto:** haga clic en el porcentaje, escriba un número de 10 a 800 y pulse Enter; Esc lo deja como estaba. La flecha de al lado ofrece los más usados.
 - **Panel lateral:** arrastre su borde derecho para cambiar el ancho; doble clic lo restablece.
 - **Pestañas:** un punto antes del nombre indica cambios sin guardar. Con el botón derecho puede cerrar varias, copiar la ruta o abrir
   la ubicación del archivo. Arrástrelas para cambiarlas de orden (Esc lo cancela). Ctrl+Mayús+T vuelve a abrir la última que cerró, en el mismo lugar, pero no
@@ -65,7 +69,7 @@
   recordarla, también se borra. Si el archivo cambió, se abre desde el principio.
 - **Buscar:** «pagina» también encuentra «página»; marque «Distinguir tildes» para lo exacto. La ñ nunca se confunde con la n. La lista muestra un fragmento de
   cada resultado, y se puede detener la búsqueda sin perder lo encontrado.
-- **Recientes:** el buscador de Inicio mira el nombre y la carpeta de los últimos 20 archivos. Lo que escriba no se guarda.
+- **Recientes:** la primera vez, THOR pregunta si quiere que recuerde los PDF que abre; hasta que conteste no anota ninguno. Se cambia en Preferencias. El buscador de Inicio mira el nombre y la carpeta de los últimos 20 archivos. Lo que escriba no se guarda.
 
 ## Notas y comentarios
 
@@ -176,6 +180,21 @@ casilla para esas páginas. El OCR se equivoca, sobre todo con escaneos borrosos
 Pestaña Traducir del panel lateral, inglés ↔ español, sin conexión. Traduce la selección o la página actual y conserva párrafos y columnas. Si una cifra, un correo o una dirección no quedó igual que en
 el original, se lo dice. Es una traducción automática: revísela antes de usarla.
 
+## Comparar dos documentos
+
+Herramientas → **Comparar**. Elija el documento anterior y el nuevo; si ya tiene los dos abiertos, aparecen elegidos.
+
+- Se ven lado a lado, con los cambios señalados y en una lista a la derecha. Lo agregado va en verde y subrayado, lo eliminado en rojo y tachado, lo modificado en ámbar y lo que cambió de lugar en azul.
+- **F8** va al cambio siguiente y **Mayús+F8** al anterior, o haga clic en la lista.
+- **Mover juntos:** al desplazar un documento, el otro muestra la misma parte del texto, aunque esté en otra página.
+- **Ignorar encabezados y pies:** deja fuera lo que cambió arriba o abajo de las páginas, como la fecha o la numeración. El resumen dice cuántos cambios se ignoraron.
+- **Comparar imágenes:** busca también imágenes, sellos y dibujos agregados, eliminados, cambiados o en otro lugar. La misma imagen guardada por otro programa no cuenta como cambio. Si se ve igual pero no es
+  idéntica, THOR lo dice: un detalle muy pequeño, como una cifra en una hoja escaneada, puede no notarse.
+- **Guardar informe:** deja la lista de cambios en un archivo de Excel, con la página y el texto de antes y de después. Los dos PDF deben permitir copiar su contenido.
+- Al comienzo se compara **solo el texto**, y el formato no se compara nunca. Una página escaneada no tiene texto: THOR dice cuáles quedaron sin comparar. Si les reconoce el texto (OCR) antes, puede compararlas, pero los
+  errores del reconocimiento también parecerán cambios.
+- Los archivos no cambian y nada sale de su equipo. Un documento largo demora: se puede cancelar.
+
 ## Convertir a Word
 
 Convertir › Word, o Guardar como. Funciona sin Microsoft Word y el PDF no se modifica. THOR pregunta cómo debe quedar:
@@ -277,7 +296,8 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
   restricciones. Agregar sus páginas a otro documento, u ocultar información, necesita la contraseña de permisos: use antes Proteger › Quitar contraseña y trabaje con esa copia. En Propiedades se ve qué está
   permitido.
 - **Guardar una copia** conserva contraseña, permisos, formulario y adjuntos. Extraer, dividir o combinar páginas crea un documento nuevo, y THOR
-  avisa antes lo que ese documento perdería: adjuntos, formulario, capas ocultas, enlaces internos o marcadores. También en Procesar varios archivos.
+  avisa antes lo que ese documento perdería: adjuntos, capas ocultas, enlaces internos o marcadores. También en Procesar varios archivos. El formulario sí se
+  conserva y se puede seguir rellenando; si dos archivos usan el mismo nombre de campo, el agregado cambia de nombre para que cada uno guarde lo suyo.
 
 - **Al guardar**, THOR escribe aparte, comprueba el resultado y solo entonces reemplaza el archivo anterior.
 

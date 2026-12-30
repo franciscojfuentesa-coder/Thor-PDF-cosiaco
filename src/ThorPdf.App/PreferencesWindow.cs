@@ -521,13 +521,14 @@ internal sealed class PreferencesWindow : Window
                 remember.IsChecked = true;
                 return;
             }
-            RecentFiles.SetEnabled(enable);
+            MainWindow.ChooseRecent(this, enable);
+            remember.IsChecked = RecentFiles.Enabled;
             Refresh();
         };
         clear.Click += (_, _) =>
         {
             if (!Confirm(L.T("¿Borrar la lista de archivos recientes de este equipo?\n\nLos archivos no se borran; solo la lista."), L.T("Archivos recientes"))) return;
-            RecentFiles.Clear();
+            if (!RecentFiles.Clear()) MainWindow.TellRecentNotSaved(this, L.T("No se pudo borrar la lista del disco. Inténtelo otra vez en un momento."));
             Refresh();
         };
         Refresh();

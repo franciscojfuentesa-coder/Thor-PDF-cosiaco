@@ -21,6 +21,7 @@ public sealed partial class DocumentViewModel
     private bool _hideResolved;
     private CommentEntry? _selectedComment;
     private (int Page, int Index)? _selectedKey;
+    private int _selectedKind;
     private int _allComments, _pendingComments, _resolvedComments;
 
     // Los comentarios leídos, por página, ya agrupados con sus respuestas, y las conversaciones que se abrieron o cerraron a mano.
@@ -117,7 +118,7 @@ public sealed partial class DocumentViewModel
         {
             if (!Set(ref _selectedComment, value)) return;
             if (value is null) return; // la lista se rehízo: la marca de la página sigue hasta elegir otro
-            _selectedKey = (value.Info.PageIndex, value.Info.Index);
+            (_selectedKey, _selectedKind) = ((value.Info.PageIndex, value.Info.Index), value.Info.Subtype);
             FocusOnPage(value.Info);
         }
     }
@@ -126,7 +127,7 @@ public sealed partial class DocumentViewModel
     public void SelectComment(AnnotationInfo? info)
     {
         FocusOnPage(info);
-        _selectedKey = info is null ? null : (info.PageIndex, info.Index);
+        (_selectedKey, _selectedKind) = (info is null ? null : (info.PageIndex, info.Index), info?.Subtype ?? 0);
         if (info is not null && _threads.TryGetValue(info.PageIndex, out var page) &&
             page.FirstOrDefault(t => t.Replies.Any(r => r.Info.Index == info.Index)) is { } thread && !IsExpanded(thread))
         {
@@ -137,12 +138,34 @@ public sealed partial class DocumentViewModel
         SelectedComment = Comments.FirstOrDefault(IsSelected);
     }
 
-    private bool IsSelected(CommentEntry entry) => _selectedKey == (entry.Info.PageIndex, entry.Info.Index);
+    private bool IsSelected(CommentEntry entry) => _selectedKey == (entry.Info.PageIndex, entry.Info.Index) && _selectedKind == entry.Info.Subtype;
 
     private void FocusOnPage(AnnotationInfo? info)
     {
         foreach (var page in Pages.Where(p => p.CommentFocus is not null)) page.CommentFocus = null;
         if (info is not null && info.PageIndex < Pages.Count && info.Bounds is { Width: > 0, Height: > 0 }) Pages[info.PageIndex].CommentFocus = FocusRect(info.Bounds);
+    }
+
+    /// <summary>
+    /// Después de un cambio, el recuadro sigue a su comentario, y si ya no existe se quita: tiene su propia copia del lugar, y al deshacer una nota se quedaba solo en la
+    /// página. Se mira en el motor, esté o no abierto el panel.
+    /// </summary>
+    private async Task FollowSelectedAsync(int[] pages)
+    {
+        if (_selectedKey is not { } key || !pages.Contains(key.Page) || _client is not { IsFaulted: false } client) return;
+        try
+        {
+            var list = await client.ListPageAnnotationsAsync(key.Page, _lifetime.Token);
+            if (_selectedKey != key) return; // se eligió otro mientras se leía
+            // El tipo también: el número de una nota deshecha lo toma la anotación siguiente.
+            var now = list.Items.FirstOrDefault(i => i.Index == key.Index && i.Subtype == _selectedKind);
+            if (now is null) SelectComment(null);
+            else if (Pages[key.Page].CommentFocus is { } shown && shown.Bounds != now.Bounds) FocusOnPage(now);
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException)
+        {
+            // El motor se detuvo: al repetir los cambios en otro se vuelve a mirar.
+        }
     }
 
     private CommentFocus FocusRect(HitRect b)

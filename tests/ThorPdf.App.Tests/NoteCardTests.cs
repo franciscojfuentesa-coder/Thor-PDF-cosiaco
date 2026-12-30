@@ -35,6 +35,7 @@ public sealed class NoteCardTests : IDisposable
         RecentFiles.FilePath = Path.Combine(_dir, "recientes.json");
         Preferences.Reset();
         RecentFiles.Reset();
+        RecentFiles.SetEnabled(true); // como quien ya eligió recordar
         Preferences.Language = AppLanguage.Spanish;
         Preferences.Theme = AppTheme.Light;
     }
@@ -541,6 +542,113 @@ public sealed class NoteCardTests : IDisposable
         Assert.Equal("Respuesta a la nueva", CommentThread.Build(Read(again, 1)).Single().Replies.Single().Info.Contents);
     });
 
+    /// <summary>Lo que se ve del recuadro del comentario elegido, en todas las páginas.</summary>
+    private static int FramesShown(MainWindow w) => All<System.Windows.Shapes.Rectangle>(w).Count(r => r is { IsVisible: true, DataContext: CommentFocus });
+
+    /// <summary>
+    /// INC-002: crear una nota, cerrarla y deshacer dejaba su recuadro solo en la página. Con el panel de comentarios abierto o cerrado, y tampoco en lo que se guarda.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UndoingANote_TakesItsFrameWithIt(bool panel) => WithSample((w, doc) =>
+    {
+        if (panel) OpenComments(w, doc);
+        var before = Read(doc);
+        WpfThread.Wait(doc.AddNoteAsync(doc.Pages[0], 0.5, 0.2, "Nota ficticia", 0xFFD84D));
+        int added = Read(doc)[^1].Index;
+        Click(w, doc, added);
+        Press(w, "NoteClose");
+        Assert.NotNull(doc.Pages[0].CommentFocus);
+        WpfThread.PumpUntil(() => FramesShown(w) == 1);
+
+        WpfThread.Wait((Task)Call(w, "UndoLastAsync", doc)!);
+        WpfThread.PumpUntil(() => doc.Pages[0].CommentFocus is null, "El recuadro se quedó en la página.");
+        Assert.Equal(0, FramesShown(w));
+        Assert.Null(doc.SelectedComment);
+        Assert.Equal(before, Read(doc));
+
+        // Rehacer la devuelve, sin elegirla; otra anotación que tome su número tampoco queda elegida.
+        WpfThread.Wait((Task)Call(w, "RedoLastAsync", doc)!);
+        Assert.Equal(added, Read(doc)[^1].Index);
+        WpfThread.Wait((Task)Call(w, "UndoLastAsync", doc)!);
+        WpfThread.Wait(doc.AddStampAsync(doc.Pages[0], StampKind.Draft, 0.5, 0.5, 0xCC0000));
+        WpfThread.Pump();
+        Assert.Equal(0, FramesShown(w));
+        Assert.Null(doc.SelectedComment);
+        WpfThread.Wait((Task)Call(w, "UndoLastAsync", doc)!);
+
+        // El recuadro es solo de la pantalla: en el archivo no queda nada de la nota ni de él.
+        w.ChooseTarget = _ => Path.Combine(_dir, "Copia.pdf");
+        WpfThread.Wait(w.SaveCopyAsync(doc));
+        WpfThread.Wait(w.OpenFileAsync(Path.Combine(_dir, "Copia.pdf")));
+        Assert.Equal(before, Read(Documents(w)[^1]));
+    });
+
+    /// <summary>Lo mismo con las demás anotaciones, que se eligen desde el panel o con el botón derecho.</summary>
+    [Fact]
+    public void UndoingAnyAnnotation_TakesItsFrameWithIt() => WithSample((w, doc) =>
+    {
+        var page = doc.Pages[0];
+        async Task MarkAsync(MarkupKind kind)
+        {
+            doc.UpdateSelection(page, 0.11, 0.075, 0.4, 0.085);
+            while (!doc.HasMarkableSelection) await Task.Delay(10);
+            await doc.AddMarkupAsync(kind, 0xFFE100);
+        }
+        var before = Read(doc);
+        var ways = new Dictionary<string, Func<Task>>
+        {
+            ["cuadro de texto"] = () => doc.AddFreeTextAsync(page, 0.3, 0.5, "Texto ficticio", 12, 0x000000),
+            ["rectángulo"] = () => doc.AddShapeAsync(page, ShapeKind.Rectangle, 0.2, 0.6, 0.4, 0.7, 0xCC0000, 2),
+            ["flecha"] = () => doc.AddShapeAsync(page, ShapeKind.Arrow, 0.2, 0.6, 0.4, 0.7, 0xCC0000, 2),
+            ["trazo"] = () => doc.AddInkAsync(page, [(0.2, 0.6), (0.3, 0.7), (0.4, 0.6)], 0xCC0000, 2),
+            ["sello"] = () => doc.AddStampAsync(page, StampKind.Approved, 0.5, 0.6, 0x1B7340),
+            ["firma"] = () => doc.AddSignatureAsync(page, 0.2, 0.6, 0.4, 0.7, [[new Point(0, 0), new Point(1, 1)]], 0x000000, 2),
+            ["resaltado"] = () => MarkAsync(MarkupKind.Highlight),
+            ["subrayado"] = () => MarkAsync(MarkupKind.Underline),
+            ["tachado"] = () => MarkAsync(MarkupKind.StrikeOut),
+        };
+        foreach (var (name, add) in ways)
+        {
+            WpfThread.Wait(add());
+            var now = Read(doc);
+            Assert.True(now.Length > before.Length, name);
+            doc.SelectComment(now[^1]);
+            WpfThread.Pump();
+            Assert.True(FramesShown(w) == 1, name);
+            WpfThread.Wait((Task)Call(w, "UndoLastAsync", doc)!);
+            WpfThread.PumpUntil(() => page.CommentFocus is null, $"El recuadro se quedó en la página: {name}.");
+            Assert.True(FramesShown(w) == 0, name);
+            Assert.Equal(before, Read(doc));
+        }
+    });
+
+    /// <summary>Si el comentario sigue, su recuadro lo sigue: al moverlo, al deshacer el movimiento y cuando cambia otro.</summary>
+    [Fact]
+    public void TheFrame_FollowsItsComment() => WithSample((w, doc) =>
+    {
+        var page = doc.Pages[0];
+        var note = Read(doc).Single(a => a.Index == 4);
+        doc.SelectComment(note);
+        var at = page.CommentFocus!;
+        Mouse(w, doc, 4, new Vector(60, 40));
+        WpfThread.PumpUntil(() => doc.HasUnsavedChanges);
+        var moved = Read(doc).Single(a => a.Index == 4);
+        Assert.NotEqual(note.Bounds, moved.Bounds);
+        WpfThread.PumpUntil(() => page.CommentFocus?.Bounds == moved.Bounds, "El recuadro no siguió a la nota.");
+        WpfThread.Wait((Task)Call(w, "UndoLastAsync", doc)!);
+        WpfThread.PumpUntil(() => page.CommentFocus == at, "El recuadro no volvió con la nota.");
+        // Agregar y deshacer otra no lo toca.
+        WpfThread.Wait(doc.AddNoteAsync(page, 0.5, 0.2, "Otra", 0xFFD84D));
+        WpfThread.Wait((Task)Call(w, "UndoLastAsync", doc)!);
+        WpfThread.Pump();
+        Assert.Equal(at, page.CommentFocus);
+        // Eliminarla se lo lleva.
+        WpfThread.Wait(doc.DeleteCommentAsync(Read(doc).Single(a => a.Index == 4)));
+        Assert.Null(page.CommentFocus);
+    });
+
     [Fact]
     public void ThePanel_CollapsesHidesAndStepsThroughPending_InSyncWithThePage() => WithSample((w, doc) =>
     {
@@ -678,7 +786,7 @@ public sealed class NoteCardTests : IDisposable
         Run();
         Assert.Empty(Directory.GetFiles(outDir));
         Assert.Contains("contraseña", asked.Single(), StringComparison.Ordinal);
-        Assert.Contains("formulario", asked.Single(), StringComparison.Ordinal);
+        Assert.DoesNotContain("formulario", asked.Single(), StringComparison.Ordinal); // ese ya no se pierde
         answer = true;
         Run();
         Assert.Single(Directory.GetFiles(outDir));
@@ -803,19 +911,22 @@ public sealed class NoteCardTests : IDisposable
             WpfThread.Pump();
         }
 
-        // Extraer páginas sí crea otro documento: dice qué se pierde antes de hacerlo. La protección no se pierde: abierto sin la contraseña de permisos, la copia la conserva
-        // (RestrictionTests lo comprueba en los archivos guardados), y anunciar que se va sería falso.
+        // Extraer páginas crea otro documento. Ni el formulario ni la protección se pierden (abierto sin la contraseña de permisos, la copia la conserva: RestrictionTests lo comprueba en los
+        // archivos guardados): no hay nada que preguntar, y anunciar que se van sería falso.
         string? asked = null;
         w.AskPlainResult = text => { asked = text; return false; };
         var accepted = w.AcceptPlainResultAsync(secret, w, [new PagePick(0, 0, 0), new PagePick(0, 1, 0)]);
         WpfThread.Wait(accepted);
-        Assert.False(accepted.Result);
+        Assert.True(accepted.Result);
         Assert.False(secret.HasFullAccess);
-        Assert.DoesNotContain("contraseña", asked, StringComparison.Ordinal);
-        Assert.Contains("formulario", asked, StringComparison.Ordinal);
+        Assert.Null(asked);
 
         // Con la contraseña de permisos la copia sí sale sin protección, y ahí tiene que decirlo.
         Assert.Contains("contraseña y las restricciones", MainWindow.PlainResultText(encrypted: true, signed: false, form: true, several: false), StringComparison.Ordinal);
+        // De un formulario XFA, o de un archivo que no se pudo mirar, sí se avisa.
+        Assert.Contains("Parte del formulario", MainWindow.PlainResultText(false, false, form: true, several: false, new DocumentLosses(Form: true)), StringComparison.Ordinal);
+        Assert.Contains("Parte del formulario", MainWindow.PlainResultText(false, false, form: true, several: false), StringComparison.Ordinal);
+        Assert.Equal("", MainWindow.PlainResultText(false, false, form: true, several: false, new DocumentLosses()));
     });
 
     /// <summary>«Guardar como PDF» y «Guardar una copia» con un documento grande y sus cambios.</summary>

@@ -26,7 +26,14 @@ namespace ThorPdf.App.Tests;
 public sealed partial class UnfinishedParagraphTests : IDisposable
 {
     private const string Typed = "Texto que todavía no se aplicó: áéí 123";
-    private const int WM_SYSCOMMAND = 0x0112, SC_CLOSE = 0xF060;
+    private const int WM_CLOSE = 0x0010, WM_SYSCOMMAND = 0x0112, SC_CLOSE = 0xF060;
+
+    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr GetSystemMenu(IntPtr window, bool restore);
+    [DllImport("user32.dll")] private static extern int GetMenuState(IntPtr menu, int item, int flags);
+    [DllImport("user32.dll")] private static extern IntPtr GetCapture();
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
 
     private readonly string _previousPreferences = Preferences.FilePath, _previousRecent = RecentFiles.FilePath;
     private readonly string _dir = IOPath.Combine(IOPath.GetTempPath(), $"thor-parrafo-{Guid.NewGuid():N}");
@@ -38,6 +45,7 @@ public sealed partial class UnfinishedParagraphTests : IDisposable
         RecentFiles.FilePath = IOPath.Combine(_dir, "recientes.json");
         Preferences.Reset();
         RecentFiles.Reset();
+        RecentFiles.SetEnabled(true); // como quien ya eligió recordar
         Preferences.Language = AppLanguage.Spanish;
         Preferences.Theme = AppTheme.Light;
     }
@@ -94,14 +102,27 @@ public sealed partial class UnfinishedParagraphTests : IDisposable
             var preview = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent };
             tab.RaiseEvent(preview);
             if (!preview.Handled) tab.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+            // Y se suelta el botón: mientras una ventana tiene el ratón tomado, Windows no la deja cerrar con la «×». Solo se notaba si la ventana de la prueba era la activa.
+            if (Mouse.Captured is UIElement held) held.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+            Mouse.Capture(null);
             Settle();
         }
 
         /// <summary>Lo mismo que hacen la X y Alt+F4: Windows le manda a la ventana la orden de cerrar.</summary>
         public void CloseLikeWindows()
         {
-            _ = SendMessage(new WindowInteropHelper(window).Handle, WM_SYSCOMMAND, SC_CLOSE, 0);
+            var handle = new WindowInteropHelper(window).Handle;
+            bool heard = false;
+            IntPtr Listen(IntPtr h, int message, IntPtr w, IntPtr l, ref bool handled) { heard |= message == WM_CLOSE; return 0; }
+            HwndSource.FromHwnd(handle).AddHook(Listen);
+            string before = State(); // después ya puede estar cerrada
+            _ = SendMessage(handle, WM_SYSCOMMAND, SC_CLOSE, 0);
+            if (!heard) DocumentNoticesTests.Report($"Windows no pidió cerrar la ventana con la X. Antes: {before}. Después: {State()}.");
             Settle();
+
+            // Con qué puede negarse Windows a cerrarla: deshabilitada por otra que espera respuesta, sin esa opción en su menú o con el ratón tomado.
+            string State() => $"habilitada {IsWindowEnabled(handle)}, visible {IsWindowVisible(handle)}, menú de sistema {GetMenuState(GetSystemMenu(handle, false), SC_CLOSE, 0)}, ratón tomado por {GetCapture()}, " +
+                $"activa {GetForegroundWindow()}, esta {handle}, espera respuesta {ComponentDispatcher.IsThreadModal}, ventanas {string.Join(" | ", Application.Current.Windows.Cast<Window>().Select(w => $"{w.GetType().Name} «{w.Title}»"))}";
         }
 
         /// <summary>Espera a que terminen la pregunta, el motor y lo que venga después.</summary>

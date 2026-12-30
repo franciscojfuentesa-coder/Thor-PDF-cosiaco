@@ -4,6 +4,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using ThorPdf.App.ViewModels;
+using ThorPdf.Core.Storage;
 
 namespace ThorPdf.App;
 
@@ -173,7 +174,7 @@ public sealed class PerformanceWindow : Window
             L.T("Prueba de memoria"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (choice == MessageBoxResult.Cancel) return;
         string? path = null;
-        string? generated = null;
+        TempFiles.Holder? generated = null;
         if (choice == MessageBoxResult.Yes)
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = L.T("Documentos PDF|*.pdf"), Title = L.T("PDF para la prueba de memoria") };
@@ -184,13 +185,14 @@ public sealed class PerformanceWindow : Window
         {
             try
             {
-                generated = Path.Combine(Path.GetTempPath(), $"THOR-prueba-2000-paginas-{Guid.NewGuid():N}.pdf");
                 byte[] pdf = await Task.Run(() => ThorPdf.Core.Pdf.TestDocument.Build(2000));
-                await File.WriteAllBytesAsync(generated, pdf);
-                path = generated;
+                generated = TempFiles.TestPdf();
+                await generated.WriteAsync(pdf);
+                path = generated.Path;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                generated?.Dispose();
                 _report.Text = L.T("No se pudo crear el PDF de prueba: ") + ex.Message;
                 return;
             }
@@ -210,10 +212,7 @@ public sealed class PerformanceWindow : Window
         finally
         {
             test.IsEnabled = measure.IsEnabled = close.IsEnabled = true;
-            if (generated is not null)
-            {
-                try { File.Delete(generated); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            }
+            generated?.Dispose();
         }
     }
 

@@ -530,6 +530,7 @@ public static partial class IncrementalTrim
         {
             SkipSpace();
             int from = Position;
+            if (from > _pdf.Length) throw new FormatException(); // la tabla de un PDF dañado apunta fuera del archivo
             while (Peek() is >= '0' and <= '9') Position++;
             return Digits(_pdf[from..Position]);
         }

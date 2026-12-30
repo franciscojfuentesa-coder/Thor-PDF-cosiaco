@@ -106,6 +106,51 @@ public sealed partial class UnfinishedParagraphTests
         Assert.True(Contains(doc, 0, "todavía no se aplicó"));
     });
 
+    /// <summary>Cambiar de motor con todo en orden, para darle memoria: no se nota, y lo que no se guardó sigue ahí, también para deshacerlo.</summary>
+    [Fact]
+    public void MovingToAnotherEngine_KeepsEveryUnsavedChange() => WithParagraph(MessageBoxResult.Yes, s =>
+    {
+        var doc = s.Editing;
+        s.ClickTab(s.First); // aplica el párrafo
+        s.ClickTab(doc);
+        Change(doc);
+        WpfThread.Wait(doc.AddStampAsync(doc.Pages[0], StampKind.Approved, 0.5, 0.2, 0xE0322D));
+        WpfThread.Wait(doc.RotatePageAsync(doc.Pages[1], 1));
+        s.Settle();
+        s.Window.GoToPage(2);
+        s.Settle();
+        var before = (Comments(doc), Picture(doc, 0), Picture(doc, 1), doc.Pages[1].WidthPt, doc.Zoom, doc.CurrentPage, doc.CanUndoAnnotation, doc.Changes.Steps.Length);
+        int engine = doc.EngineProcessId!.Value;
+
+        Assert.True(WaitFor(doc.MoveToNewEngineAsync()));
+        s.Settle();
+
+        Assert.NotEqual(engine, doc.EngineProcessId);
+        Assert.False(doc.EngineStopped);
+        Assert.True(doc.HasUnsavedChanges);
+        Assert.Equal(before.Item1, Comments(doc));
+        Assert.True(before.Item2.AsSpan().SequenceEqual(Picture(doc, 0)), "La página 1 no quedó igual.");
+        Assert.True(before.Item3.AsSpan().SequenceEqual(Picture(doc, 1)), "La página 2 no quedó igual.");
+        Assert.Equal((before.WidthPt, before.Zoom, before.CurrentPage, before.CanUndoAnnotation, before.Length),
+            (doc.Pages[1].WidthPt, doc.Zoom, doc.CurrentPage, doc.CanUndoAnnotation, doc.Changes.Steps.Length));
+
+        // Una operación que avisa que no le alcanza la memoria se repite una sola vez, en el motor nuevo.
+        engine = doc.EngineProcessId!.Value;
+        int asked = 0;
+        var saved = s.Window.WithRoomAsync(doc, async e => ++asked == 1 ? throw NoRoom() : await e.SaveWithChangesAsync(CancellationToken.None));
+        WpfThread.Wait(saved);
+        Assert.Equal(2, asked);
+        Assert.NotEmpty(saved.Result);
+        Assert.NotEqual(engine, doc.EngineProcessId);
+        asked = 0;
+        var again = s.Window.WithRoomAsync<byte[]>(doc, _ => { asked++; throw NoRoom(); });
+        Assert.Throws<EngineErrorException>(() => WpfThread.Wait(again));
+        Assert.Equal(2, asked);
+        Assert.Equal(before.Item1, Comments(doc));
+
+        static EngineErrorException NoRoom() => new(WorkerErrorCode.OutOfMemory, "No alcanza (ficticio).");
+    });
+
     private static byte[] Png()
     {
         var pixels = new byte[60 * 40 * 3];

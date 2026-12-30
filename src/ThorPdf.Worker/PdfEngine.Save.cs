@@ -58,6 +58,7 @@ internal sealed partial class PdfEngine
             throw new EngineException(WorkerErrorCode.SignatureAtRisk,
                 "El autor certificó este documento y no permite cambiarlo así: si se guarda, los lectores mostrarán la firma como no válida.");
         }
+        RequireRoom(0.85); // menos de lo que se reserva de todos modos: nunca se niega un guardado que habría cabido
         PurgeAnnotations();
         OwnObjects();
         if (request.QuarterTurns == 0) return SaveCurrent(signed, request.AllowSignatureLoss);
@@ -91,6 +92,7 @@ internal sealed partial class PdfEngine
         var saved = WriteCurrent(signed, allowSignatureLoss);
         try
         {
+            if (!_savedIncrementally && !IsEncrypted) RequireSameAsOpen(saved); // agregado al final, lo que había no se toca
             ExpectCurrent(_savedIncrementally); // ahora: después el documento abierto puede seguir cambiando
             return saved;
         }
@@ -204,14 +206,18 @@ internal sealed partial class PdfEngine
     /// El documento con sus cambios, para que qpdf lo reescriba después solo con lo que se usa. Agregarlos al final no obliga a PDFium a cargar el documento entero, como sí hace
     /// escribirlo completo: con uno de 420 MB eran otros tantos, y ocultar no cabía en el motor cuando además estaba abierto desde la memoria (tras un OCR o crear campos).
     /// </summary>
-    private NativeBuffer SaveForRewriting()
+    /// <param name="whole">Es la copia entera de PDFium, y no el documento con los cambios al final.</param>
+    private NativeBuffer SaveForRewriting(out bool whole)
     {
-        if (IsEncrypted) return SaveDecrypted(); // sin cifrar no hay cómo agregarlo al final
+        whole = IsEncrypted;
+        if (whole) return SaveDecrypted(); // sin cifrar no hay cómo agregarlo al final
         if (OpenWithChanges() is { } open) return open;
         PurgeAnnotations();
         OwnObjects();
         long limit = IncrementalLimit(signed: false);
-        return Append(_document, _bufferLength, limit, limit, signed: false, encrypted: false) ?? SaveDecrypted();
+        if (Append(_document, _bufferLength, limit, limit, signed: false, encrypted: false) is { } appended) return appended;
+        whole = true;
+        return SaveDecrypted();
     }
 
     /// <summary>

@@ -32,6 +32,7 @@ public abstract class ConversionWindow : IDisposable
         RecentFiles.FilePath = Path.Combine(_dir, "recientes.json");
         Preferences.Reset();
         RecentFiles.Reset();
+        RecentFiles.SetEnabled(true); // como quien ya eligió recordar
         Preferences.Language = AppLanguage.Spanish;
     }
 
@@ -50,7 +51,8 @@ public abstract class ConversionWindow : IDisposable
         Directory.Delete(_dir, recursive: true);
     }
 
-    protected void With(byte[] pdf, Action<MainWindow, DocumentViewModel> test) => WpfThread.Run(() =>
+    /// <param name="leavesChanges">La prueba termina con un cambio sin guardar, porque no es de los que se deshacen.</param>
+    protected void With(byte[] pdf, Action<MainWindow, DocumentViewModel> test, bool leavesChanges = false) => WpfThread.Run(() =>
     {
         Localization.Install();
         ThorTheme.Refresh(Application.Current);
@@ -65,7 +67,7 @@ public abstract class ConversionWindow : IDisposable
             test(w, documents.Single());
             Assert.Empty(_waiting); // todo diálogo que se esperaba apareció
             Assert.Equal(pdf, File.ReadAllBytes(path)); // el original no se toca nunca
-            Assert.False(documents.Single().HasUnsavedChanges);
+            Assert.Equal(leavesChanges, documents.Single().HasUnsavedChanges);
         }
         finally
         {

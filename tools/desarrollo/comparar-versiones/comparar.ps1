@@ -5,7 +5,7 @@
   Compila todas y después alterna una ronda de cada una (un proceso nuevo por ronda), girando el orden, para que lo que cambie en la
   máquina las afecte por igual. Los resultados quedan en -Out; los resume resumen.py, que compara con la primera.
   Documentos: imagenes-300 o texto-100 (MB: abrir, saltar, guardar y cerrar), limite-511 (MB), navegar-texto-500, navegar-escaneo-100,
-  navegar-mixto-1000 (páginas: rueda, saltos y zoom), pestanas (1, 3, 5 y 10 documentos) y ciclos-imagenes-300 (abrir, editar, guardar y cerrar 20 veces).
+  navegar-mixto-1000 (páginas: rueda, saltos, zoom y búsqueda), pestanas (1, 3, 5 y 10 documentos) y ciclos-imagenes-300 (abrir, editar, guardar y cerrar 20 veces).
 .EXAMPLE
   ./comparar.ps1 -Variants ([ordered]@{ 'v1.3.5' = '..\v135'; actual = '.' }) -Work D:\medir -Document imagenes-500 -Out resultados.csv
 #>

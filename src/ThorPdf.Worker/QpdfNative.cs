@@ -196,6 +196,19 @@ internal static class QpdfNative
     public static extern void qpdf_oh_replace_stream_data(IntPtr qpdf, uint stream, byte[] buffer, UIntPtr length, uint filter, uint decodeParms);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_new_string(IntPtr qpdf, byte[] text);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern void qpdf_oh_set_array_item(IntPtr qpdf, uint oh, int at, uint item);
+
+    /// <summary>Los datos de un flujo; con nivel 0, tal como están guardados. Se sueltan con <see cref="qpdf_oh_free_buffer"/>.</summary>
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern unsafe int qpdf_oh_get_stream_data(IntPtr qpdf, uint stream, int decodeLevel, int* filtered, ref IntPtr buffer, out UIntPtr length);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern void qpdf_oh_free_buffer(ref IntPtr buffer);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern uint qpdf_oh_get_dict(IntPtr qpdf, uint oh);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]

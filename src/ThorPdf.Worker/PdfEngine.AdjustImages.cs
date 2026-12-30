@@ -198,7 +198,7 @@ internal sealed partial class PdfEngine
         if (image == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear la imagen.");
         try
         {
-            if (lossy)
+            if (lossy && width <= JpegEncoder.MaxSide && height <= JpegEncoder.MaxSide)
             {
                 var rgb = GC.AllocateUninitializedArray<byte>(checked(width * height * 3));
                 for (int i = 0, o = 0; o < rgb.Length; i += 4, o += 3) (rgb[o], rgb[o + 1], rgb[o + 2]) = (pixels[i + 2], pixels[i + 1], pixels[i]);

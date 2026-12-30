@@ -25,7 +25,17 @@ internal sealed partial class PdfEngine
     {
         PurgeAnnotations();
         OwnObjects();
-        return SaveWhole(_document, _bufferLength, IsEncrypted ? FPDF_REMOVE_SECURITY : FPDF_NO_INCREMENTAL);
+        var whole = SaveWhole(_document, _bufferLength, IsEncrypted ? FPDF_REMOVE_SECURITY : FPDF_NO_INCREMENTAL);
+        try
+        {
+            RequireSameAsOpen(whole);
+            return whole;
+        }
+        catch
+        {
+            whole.Wipe();
+            throw;
+        }
     }
 
     private static NativeBuffer SaveWhole(IntPtr document, nuint source, uint flags = FPDF_NO_INCREMENTAL)
@@ -80,6 +90,7 @@ internal sealed partial class PdfEngine
     public NativeBuffer RemoveProtectionNative()
     {
         RequireDocument();
+        RequireRoom();
         if (!IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Este documento no está protegido.");
         RequireFullPermissions();
         return SaveDecrypted();
@@ -91,6 +102,7 @@ internal sealed partial class PdfEngine
     public NativeBuffer ProtectNative(ProtectRequest request)
     {
         RequireDocument();
+        RequireRoom();
         RequireFullPermissions();
         if (!QpdfNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró qpdf junto al motor.");
 
@@ -98,30 +110,40 @@ internal sealed partial class PdfEngine
         {
             request = request with { PermissionsPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)) }; // nadie la conoce: los permisos quedan fijos
         }
-        var plain = SoundWithChanges() ?? SaveDecrypted();
+        ReleaseRead();
+        var plain = SoundForRewriting(out bool whole);
+        NativeBuffer? result = null;
         IntPtr q = QpdfNative.qpdf_init();
         try
         {
             if (q == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo iniciar qpdf.");
             QpdfNative.qpdf_silence_errors(q);
             Check(q, QpdfNative.qpdf_read_memory(q, Z("documento"), plain.Pointer, plain.Length, null), "leer el documento");
-            return WriteWithQpdf(q, plain.Rewritten, "cifrar el documento", request);
+            result = WriteWithQpdf(q, plain.Rewritten, "cifrar el documento", request);
+            QpdfNative.qpdf_cleanup(ref q);
+            // La copia entera de PDFium ya se comparó; si no, qpdf leyó la estructura del original y podría haberla entendido de otra manera.
+            if (!whole) RequireSameContents(ContentsOf(plain), ContentsOf(result, request.OpenPassword));
+            var done = result;
+            result = null; // ahora es de quien lo pidió
+            return done;
         }
         finally
         {
             if (q != IntPtr.Zero) QpdfNative.qpdf_cleanup(ref q); // primero qpdf, que todavía lee esa memoria
             plain.Wipe();
+            result?.Wipe();
         }
     }
 
-    /// <summary><see cref="OpenWithChanges"/>, solo si qpdf lo lee sin reparar nada; si no, conviene la copia entera de PDFium, con una estructura nueva.</summary>
-    private NativeBuffer? SoundWithChanges()
+    /// <summary><see cref="SaveForRewriting"/>, solo si qpdf lo lee sin reparar nada; si no, conviene la copia entera de PDFium, con una estructura nueva.</summary>
+    private NativeBuffer SoundForRewriting(out bool whole)
     {
-        if (OpenWithChanges() is not { } open) return null;
-        if (AnnotatedPages(open) is not null) return open;
-        open.Wipe();
+        var copy = SaveForRewriting(out whole);
+        if (whole || AnnotatedPages(copy) is not null) return copy;
+        copy.Wipe();
         NoteWholeCopy("reescribir", "qpdf tuvo que reparar algo");
-        return null;
+        whole = true;
+        return SaveDecrypted();
     }
 
     private static byte[] ToArray(NativeBuffer buffer)

@@ -48,15 +48,15 @@ public partial class MainWindow
     /// <summary>Prueba automática: escribe el informe en un archivo (para la compilación). Devuelve el código de salida.</summary>
     internal async Task<int> RunMemoryTestToFileAsync(string pdf, string reportPath)
     {
-        string? generated = null;
+        ThorPdf.Core.Storage.TempFiles.Holder? generated = null;
         var log = new System.Text.StringBuilder();
         try
         {
             if (pdf == "generar-2000")
             {
-                generated = Path.Combine(Path.GetTempPath(), $"THOR-prueba-2000-paginas-{Guid.NewGuid():N}.pdf");
-                await File.WriteAllBytesAsync(generated, await Task.Run(() => ThorPdf.Core.Pdf.TestDocument.Build(2000)));
-                pdf = generated;
+                generated = ThorPdf.Core.Storage.TempFiles.TestPdf();
+                await generated.WriteAsync(await Task.Run(() => ThorPdf.Core.Pdf.TestDocument.Build(2000)));
+                pdf = generated.Path;
             }
             // El avance se va escribiendo en el informe, por si la prueba no termina.
             string report = await RunMemoryTestAsync(pdf, new Progress<string>(line =>
@@ -75,7 +75,7 @@ public partial class MainWindow
         }
         finally
         {
-            if (generated is not null) File.Delete(generated);
+            generated?.Dispose();
         }
     }
 
@@ -86,7 +86,8 @@ public partial class MainWindow
         int withImage = _documents.Sum(d => d.Pages.Count(p => p.Image is not null));
         int withThumb = _documents.Sum(d => d.Pages.Count(p => p.Thumb is not null));
         int realized = _documents.Sum(d => d.Pages.Count(p => p.IsRealized));
-        long imageBytes = _documents.Sum(d => d.Pages.Sum(p => p.Image is System.Windows.Media.Imaging.BitmapSource b ? (long)b.PixelWidth * b.PixelHeight * 4 : 0));
+        long imageBytes = _documents.Sum(d => d.Pages.Sum(p => p.Image is System.Windows.Media.Imaging.BitmapSource b ? (long)b.PixelWidth * b.PixelHeight * 4 : 0)) +
+                          _documents.Sum(d => d.Pages.Sum(p => p.Detail is { Image: var part } ? (long)part.PixelWidth * part.PixelHeight * 4 : 0));
         return L.F($"      .NET: montón {gc.HeapSizeBytes >> 20} MB, comprometido {gc.TotalCommittedBytes >> 20} MB, fragmentado {gc.FragmentedBytes >> 20} MB, " +
                $"recolecciones gen2 {GC.CollectionCount(2)} · páginas con imagen {withImage} ({imageBytes >> 20} MB), realizadas {realized}, " +
                $"miniaturas {withThumb} · caché {RenderCache.PageBytes >> 20}+{RenderCache.ThumbBytes >> 20} MB · búferes {ThorPdf.Core.Ipc.PayloadPool.PooledBytes >> 20} MB · " +

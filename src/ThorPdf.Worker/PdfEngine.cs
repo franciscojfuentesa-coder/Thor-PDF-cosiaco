@@ -93,7 +93,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         RequireDocument();
         RequirePage(request.PageIndex);
-        return Render(_document, request, _form, request.Comments == CommentView.AsInFile ? null : this);
+        return Render(_document, request, _form, request.Comments == CommentView.AsInFile ? null : this, _darkPages);
     }
 
     private static byte[]? s_spare;
@@ -127,12 +127,12 @@ internal sealed partial class PdfEngine : IDisposable
     /// Dibuja una página. Con <paramref name="form"/> los campos de formulario se dibujan con el motor de formularios
     /// (muestra los valores actuales); sin él, con su apariencia guardada.
     /// </summary>
-    private static unsafe byte[] Render(IntPtr document, RenderPageRequest request, IntPtr form = default, PdfEngine? viewer = null)
+    /// <param name="darkPages">Qué es fotografía en cada página, para el modo oscuro (ver <see cref="DarkPage"/>).</param>
+    private static unsafe byte[] Render(IntPtr document, RenderPageRequest request, IntPtr form = default, PdfEngine? viewer = null, Dictionary<int, DarkPage>? darkPages = null)
     {
-        // Con 90/270 grados el resultado tiene ancho y alto intercambiados.
-        bool swapped = request.Rotation % 2 == 1;
-        int width = swapped ? request.PixelHeight : request.PixelWidth;
-        int height = swapped ? request.PixelWidth : request.PixelHeight;
+        // La página entera, ya girada, y la parte que se dibuja: todo se calcula como si fuera entera y se corre hasta la esquina de la zona. Así las zonas calzan entre sí.
+        var (width, height) = request.Turned;
+        var part = request.Part ?? new PixelArea(0, 0, width, height);
 
         IntPtr page = FPDF_LoadPage(document, request.PageIndex);
         if (page == IntPtr.Zero)
@@ -146,30 +146,30 @@ internal sealed partial class PdfEngine : IDisposable
         if (form != IntPtr.Zero) FORM_OnAfterLoadPage(page, form);
         try
         {
-            byte[] payload = MessageCodec.AllocatePageBitmap(width, height, Interlocked.Exchange(ref s_spare, null));
+            byte[] payload = MessageCodec.AllocatePageBitmap(part.Width, part.Height, Interlocked.Exchange(ref s_spare, null));
             fixed (byte* p = payload)
             {
-                bitmap = FPDFBitmap_CreateEx(width, height, FPDFBitmap_BGRx, (IntPtr)(p + MessageCodec.PageBitmapHeaderSize), width * 4);
+                bitmap = FPDFBitmap_CreateEx(part.Width, part.Height, FPDFBitmap_BGRx, (IntPtr)(p + MessageCodec.PageBitmapHeaderSize), part.Width * 4);
                 if (bitmap == IntPtr.Zero)
                 {
                     throw new EngineException(WorkerErrorCode.OutOfMemory, "Memoria insuficiente para renderizar la página.");
                 }
-                FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
-                FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, request.Rotation, FPDF_ANNOT);
+                FPDFBitmap_FillRect(bitmap, 0, 0, part.Width, part.Height, 0xFFFFFFFF);
+                FPDF_RenderPageBitmap(bitmap, page, -part.Left, -part.Top, width, height, request.Rotation, FPDF_ANNOT);
                 if (form != IntPtr.Zero)
                 {
                     uint* pixels = (uint*)(p + MessageCodec.PageBitmapHeaderSize);
-                    var overlay = CommentsOverFields(page, width, height, request.Rotation, pixels);
-                    FPDF_FFLDraw(form, bitmap, page, 0, 0, width, height, request.Rotation, FPDF_ANNOT);
-                    overlay?.Restore(pixels, width);
+                    var overlay = CommentsOverFields(page, width, height, request.Rotation, pixels, part);
+                    FPDF_FFLDraw(form, bitmap, page, -part.Left, -part.Top, width, height, request.Rotation, FPDF_ANNOT);
+                    overlay?.Restore(pixels, part.Width);
                 }
                 FPDFBitmap_Destroy(bitmap); // no libera el búfer externo
                 bitmap = IntPtr.Zero;
                 if (request.Mode != ReadingMode.Original)
                 {
-                    ApplyReadingMode(page, (uint*)(p + MessageCodec.PageBitmapHeaderSize), width, height, request.Rotation, request.Mode);
+                    ApplyReadingMode(page, (uint*)(p + MessageCodec.PageBitmapHeaderSize), width, height, part, request, darkPages);
                 }
-                if (threads is not null) DrawResolved(page, threads.Resolved, (uint*)(p + MessageCodec.PageBitmapHeaderSize), width, height, request.Rotation);
+                if (threads is not null) DrawResolved(page, threads.Resolved, (uint*)(p + MessageCodec.PageBitmapHeaderSize), width, height, request.Rotation, part);
             }
             return payload;
         }
@@ -206,7 +206,7 @@ internal sealed partial class PdfEngine : IDisposable
         }
     }
 
-    private static unsafe CommentOverlay? CommentsOverFields(IntPtr page, int width, int height, int rotation, uint* pixels)
+    private static unsafe CommentOverlay? CommentsOverFields(IntPtr page, int width, int height, int rotation, uint* pixels, PixelArea part)
     {
         int count = Math.Min(FPDFPage_GetAnnotCount(page), Limits.MaxListedAnnotations);
         if (count <= 1) return null;
@@ -236,8 +236,8 @@ internal sealed partial class PdfEngine : IDisposable
         {
             FPDF_PageToDevice(page, 0, 0, width, height, rotation, c.Left, c.Top, out int x1, out int y1);
             FPDF_PageToDevice(page, 0, 0, width, height, rotation, c.Right, c.Bottom, out int x2, out int y2);
-            int l = Math.Clamp(Math.Min(x1, x2) - 2, 0, width), r = Math.Clamp(Math.Max(x1, x2) + 2, 0, width);
-            int t = Math.Clamp(Math.Min(y1, y2) - 2, 0, height), b = Math.Clamp(Math.Max(y1, y2) + 2, 0, height);
+            int l = Math.Clamp(Math.Min(x1, x2) - 2 - part.Left, 0, part.Width), r = Math.Clamp(Math.Max(x1, x2) + 2 - part.Left, 0, part.Width);
+            int t = Math.Clamp(Math.Min(y1, y2) - 2 - part.Top, 0, part.Height), b = Math.Clamp(Math.Max(y1, y2) + 2 - part.Top, 0, part.Height);
             if (r > l && b > t) rects.Add((l, t, r, b));
         }
         if (rects.Count == 0) return null;
@@ -248,7 +248,7 @@ internal sealed partial class PdfEngine : IDisposable
         var with = new uint[w * h];
         for (int y = 0; y < h; y++)
         {
-            new ReadOnlySpan<uint>(pixels + (long)(top + y) * width + left, w).CopyTo(with.AsSpan(y * w, w));
+            new ReadOnlySpan<uint>(pixels + (long)(top + y) * part.Width + left, w).CopyTo(with.AsSpan(y * w, w));
         }
 
         // La misma zona, sin comentarios: se dibuja la página entera desplazada sobre un mapa de bits pequeño.
@@ -260,7 +260,7 @@ internal sealed partial class PdfEngine : IDisposable
             try
             {
                 FPDFBitmap_FillRect(small, 0, 0, w, h, 0xFFFFFFFF);
-                FPDF_RenderPageBitmap(small, page, -left, -top, width, height, rotation, 0);
+                FPDF_RenderPageBitmap(small, page, -part.Left - left, -part.Top - top, width, height, rotation, 0);
             }
             finally
             {
@@ -957,10 +957,12 @@ internal sealed partial class PdfEngine : IDisposable
             RequireDocument();
             RequireAssemblyAllowed();
             if (request.Pages.Any(p => !p.IsBlank && p.Shape is { } s && (s.Crops || s.Resizes))) RequireModifyAllowed(); // recortar o agrandar cambia la página
+            RequirePicks(request.Pages);
+            RequireRoom((double)request.Pages.Count(p => !p.IsBlank && p.Source == 0) / FPDF_GetPageCount(_document));
             PrepareProtection();
             PurgeAnnotations();
             OwnObjects();
-            RequirePicks(request.Pages);
+            ReleaseRead();
 
             IntPtr dest = FPDF_CreateNewDocument();
             if (dest == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear el documento nuevo.");
@@ -968,6 +970,7 @@ internal sealed partial class PdfEngine : IDisposable
             {
                 var pages = request.Pages;
                 ImportPages(dest, pages);
+                ReleaseRead(); // la copia tiene lo suyo: lo que se leyó del original ya no hace falta
 
                 var scaled = new Dictionary<int, FS_MATRIX>();
                 for (int i = 0; i < pages.Length; i++)
@@ -988,7 +991,18 @@ internal sealed partial class PdfEngine : IDisposable
                 FPDF_CloseDocument(dest); // antes de agregar el índice: lo importado ya no hace falta en memoria
                 dest = IntPtr.Zero;
                 if (scaled.Count > 0) (buffer, length) = ScaleAnnotationPoints(buffer, length, scaled);
-                var result = WithSameProtection(WithOutlineAndInfoNative(buffer, length, pages), pages.Length);
+                var built = WithForms(WithOutlineAndInfoNative(buffer, length, pages), pages);
+                try
+                {
+                    RequireSameContents([.. pages.Select(p => p.IsBlank ? null : p.Source == 0 ? ContentsOfOpen(p.PageIndex) : ContentsOf(_sources[p.Source - 1].Document, p.PageIndex).Contents)], ContentsOf(built),
+                        edited: i => scaled.ContainsKey(i) || pages[i].Source == 0 && _changedPages.Contains(pages[i].PageIndex), resized: i => pages[i].Shape is not null);
+                }
+                catch
+                {
+                    built.Wipe();
+                    throw;
+                }
+                var result = WithSameProtection(built, pages.Length);
                 if (!request.KeepSources) ReleaseSources();
                 ExpectSameProtection(pages.Length);
                 return result;
@@ -1303,6 +1317,8 @@ internal sealed partial class PdfEngine : IDisposable
         _pageCount = 0;
         _openedWithPassword = false;
         _changedPages.Clear();
+        _read = 0;
+        _darkPages.Clear();
         _expected = null;
         _recentCopies.Clear();
         ForgetNotes();

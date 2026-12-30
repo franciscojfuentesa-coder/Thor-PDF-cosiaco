@@ -16,6 +16,7 @@ using ThorPdf.Core;
 using ThorPdf.Core.Conversion;
 using ThorPdf.Core.Imaging;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Storage;
 using ThorPdf.Core.Translation;
 
 namespace ThorPdf.App;
@@ -26,6 +27,8 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        _viewer = CreateViewer(); // antes que la ventana: al armarse ya pregunta por él
+        (_pageElements, _elementPage) = (_viewer.Elements, _viewer.Shown);
         InitializeComponent();
         DataObject.AddCopyingHandler(this, RestrictedText_Copying);
         Deactivated += (_, _) => ReleaseArrow();
@@ -148,7 +151,8 @@ public partial class MainWindow : Window
         }
 
         long readMs = openTimer.ElapsedMilliseconds;
-        var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale, Nearness = Nearness };
+        var doc = new DocumentViewModel(fullPath, fileSize) { Nearness = Nearness, VisiblePart = _viewer.VisiblePart };
+        doc.SetScale(DpiScale);
         doc.Remember(fullPath, stamp);
         if (!_memoryTestOpen) doc.Place = RecentFiles.PlaceOf(fullPath, stamp);
         _documents.Insert(Math.Clamp(tab ?? _documents.Count, 0, _documents.Count), doc);
@@ -306,7 +310,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Abre el archivo para leerlo y mira que sea un PDF que se pueda abrir. Si no, por qué.</summary>
-    private static (Func<string>? Problem, FileStream? File) OpenPdfFile(string path)
+    internal static (Func<string>? Problem, FileStream? File) OpenPdfFile(string path)
     {
         var info = new FileInfo(path);
         if (!info.Exists) return (() => L.F($"No se encontró el archivo:\n{path}"), null);
@@ -415,9 +419,8 @@ public partial class MainWindow : Window
     {
         CancelGestures();
         _documents.Remove(doc);
-        foreach (var element in _elementPage.Where(kv => kv.Value.Owner == doc).Select(kv => kv.Key).ToList()) _elementPage.Remove(element);
         foreach (var element in _thumbPage.Where(kv => kv.Value.Owner == doc).Select(kv => kv.Key).ToList()) _thumbPage.Remove(element);
-        foreach (var page in _pageElements.Keys.Where(p => p.Owner == doc).ToList()) _pageElements.Remove(page);
+        _viewer.Forget(doc);
         await doc.DisposeAsync();
     }
 
@@ -507,12 +510,9 @@ public partial class MainWindow : Window
 
     private void Window_DpiChanged(object sender, DpiChangedEventArgs e)
     {
-        foreach (var d in _documents)
-        {
-            d.DpiScale = e.NewDpi.DpiScaleX;
-            foreach (var p in d.Pages) p.RenderedZoom = 0; // forzar nueva imagen nítida
-            foreach (var p in d.Pages.Where(p => p.IsRealized)) d.RequestRender(p);
-        }
+        // Cada imagen avisa también, por el mismo evento, la primera vez que se mide, con una escala que puede no ser la de la ventana: solo manda ella.
+        if (e.OriginalSource != this) return;
+        foreach (var d in _documents) d.SetScale(e.NewDpi.DpiScaleX);
     }
 
     private void HasDocument_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
@@ -520,28 +520,16 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Páginas visibles
 
-    /// <summary>Borde visible de cada página realizada: sirve para saber su posición en cualquier modo de vista.</summary>
-    private readonly Dictionary<PageViewModel, FrameworkElement> _pageElements = [];
-
-    /// <summary>
-    /// Qué página muestra cada elemento en pantalla. Al salir de pantalla (virtualización), WPF le quita el DataContext
-    /// ANTES de avisar Unloaded, así que la página se busca aquí y no en el DataContext: antes, por eso, ninguna página
-    /// soltaba nunca su imagen (cientos de MB por pestaña).
-    /// </summary>
-    private readonly Dictionary<FrameworkElement, PageViewModel> _elementPage = [];
+    /// <summary>El visor de las pestañas. Los nombres de siempre siguen aquí: esta ventana es la que une el visor con las herramientas.</summary>
+    private readonly PageViewer _viewer;
+    private readonly Dictionary<PageViewModel, FrameworkElement> _pageElements;
+    private readonly Dictionary<FrameworkElement, PageViewModel> _elementPage;
     private readonly Dictionary<FrameworkElement, PageViewModel> _thumbPage = [];
 
     private void Page_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: PageViewModel { Owner: { } doc } page } element)
+        if (sender is FrameworkElement { DataContext: PageViewModel { Owner: { } doc } page } element && _viewer.Realize(element))
         {
-            if (_elementPage.TryGetValue(element, out var previous) && previous != page) ReleasePage(element, previous);
-            _elementPage[element] = page;
-            _pageElements[page] = element;
-            page.IsRealized = true;
-            doc.RequestRender(page);
-            doc.RequestLinks(page);
-            doc.ShowHighlights(page);
             if (_textDoc == doc && page.TextBlocks.Count == 0) _ = LoadTextBlocksAsync(doc, page);
             if (_imageDoc == doc && page.ImageOverlays.Count == 0) _ = LoadImagesAsync(doc, page);
         }
@@ -551,83 +539,18 @@ public partial class MainWindow : Window
     {
         if (sender == _moveBorder) CancelMove();
         if (sender == _drawBorder) CancelDrawing();
-        if (sender is FrameworkElement element && _elementPage.Remove(element, out var page)) ReleasePage(element, page);
-    }
-
-    private void ReleasePage(FrameworkElement element, PageViewModel page)
-    {
-        if (_pageElements.TryGetValue(page, out var known) && known == element) _pageElements.Remove(page);
-        if (_pageElements.ContainsKey(page)) return; // otro elemento la sigue mostrando
-        page.IsRealized = false;
-        if (page.Highlights.Count > 0) page.Highlights.Clear(); // se vuelven a dibujar al volver
-        // La imagen pasa a una caché limitada; si se vuelve a la página no hay que dibujarla otra vez.
-        if (page.Owner is { } doc) doc.ReleaseImage(page);
-        else page.Image = null;
+        if (sender is FrameworkElement element) _viewer.Release(element);
     }
 
     private void Pages_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller) return;
+        if (Current is not { IsLoaded: true }) return;
         HideNoteTip();
         PlaceNoteCard();
-        // Cambió el área visible (ventana, panel lateral): en «Una página» y «Dos páginas» se vuelve a encajar.
-        // Se mira el tamaño del visor (no el área útil), para no oscilar cuando aparecen o desaparecen las barras.
-        var size = new Size(Math.Round(scroller.ActualWidth), Math.Round(scroller.ActualHeight));
-        if (size != _lastViewerSize)
-        {
-            _lastViewerSize = size;
-            if (doc.AutoFitView && doc.Mode != ViewMode.Continuous) ScheduleRefit(doc);
-        }
-        if (doc.Mode == ViewMode.SinglePage)
-        {
-            KeepPlace(doc);
-            UpdatePageBox();
-            return;
-        }
-
-        if (GetPagesHost() is { } host && PageInView(doc, host, scroller) is { } reading) doc.CurrentPage = reading;
-        KeepPlace(doc);
-        // El número de página queda al día en el acto; lo que lo muestra, una vez y después de dibujar. Escribirlo aquí, a mitad de la distribución de
-        // la ventana, obligaba a repetirla: al arrastrar la barra, las pausas largas casi se duplicaban.
-        if (_pageBoxQueued) return;
-        _pageBoxQueued = true;
-        Dispatcher.InvokeAsync(() =>
-        {
-            _pageBoxQueued = false;
-            UpdatePageBox();
-        }, DispatcherPriority.Background);
+        _viewer.Scrolled();
     }
 
-    private bool _pageBoxQueued;
-
-    private void Pages_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        _move++; // se mueve la persona: el salto anterior ya no corrige nada
-        if (Keyboard.Modifiers == ModifierKeys.Control && Current is { IsLoaded: true } doc)
-        {
-            ApplyZoom(doc, doc.NextZoomStep(e.Delta > 0));
-            doc.AutoFitView = false; // zoom elegido a mano: ya no se reencaja solo
-            UpdateToolbar();
-            e.Handled = true;
-            return;
-        }
-
-        // Página individual: la rueda al llegar al borde pasa a la página siguiente o anterior.
-        if (Current is { IsLoaded: true, Mode: ViewMode.SinglePage } single && GetScroller() is { } scroller)
-        {
-            if (e.Delta < 0 && scroller.VerticalOffset >= scroller.ScrollableHeight - 1 && single.CurrentPage < single.PageCount)
-            {
-                GoToPage(single.CurrentPage + 1);
-                e.Handled = true;
-            }
-            else if (e.Delta > 0 && scroller.VerticalOffset <= 1 && single.CurrentPage > 1)
-            {
-                GoToPage(single.CurrentPage - 1);
-                e.Handled = true;
-            }
-        }
-        if (!e.Handled && Current is { IsLoaded: true } && (_glideScroller ?? GetScroller()) is { } glided && GlideByWheel(glided, e)) e.Handled = true;
-    }
+    private void Pages_PreviewMouseWheel(object sender, MouseWheelEventArgs e) => e.Handled |= _viewer.Wheel(e);
 
     private bool _syncingMode;
 
@@ -654,139 +577,10 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Loaded);
     }
 
-    private DispatcherTimer? _refitTimer;
-    private Size _lastViewerSize;
-
-    private void ScheduleRefit(DocumentViewModel doc)
-    {
-        _refitTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
-        _refitTimer.Stop();
-        _refitTimer.Tick -= RefitTick;
-        _refitTimer.Tick += RefitTick;
-        _refitTimer.Start();
-    }
-
-    private void RefitTick(object? sender, EventArgs e)
-    {
-        _refitTimer?.Stop();
-        if (Current is { IsLoaded: true, AutoFitView: true } doc && doc.Mode != ViewMode.Continuous) FitWhole(doc);
-    }
-
-    /// <summary>
-    /// Encaja la vista para que se vea completa cualquier página (o par de páginas en «Dos páginas»): el zoom es el
-    /// mayor que deja caber la fila más ancha y la más alta del documento.
-    /// </summary>
-    private void FitWhole(DocumentViewModel doc)
-    {
-        if (WholeZoom(doc) is not { } zoom) return;
-        int current = doc.CurrentPage;
-        ApplyZoom(doc, zoom);
-        doc.AutoFitView = true;
-        UpdateToolbar();
-        GoToPage(current);
-    }
-
-    private double? WholeZoom(DocumentViewModel doc)
-    {
-        if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return null;
-        IEnumerable<IReadOnlyList<PageViewModel>> rows = doc.IsSpread
-            ? doc.Rows.Select(r => (IReadOnlyList<PageViewModel>)r.Pages)
-            : doc.Pages.Select(p => (IReadOnlyList<PageViewModel>)[p]);
-        var list = rows.ToList();
-        double width1 = list.Max(r => r.Sum(p => p.DisplayWidth)) / doc.Zoom;
-        double height1 = list.Max(r => r.Max(p => p.DisplayHeight)) / doc.Zoom;
-        int perRow = list.Max(r => r.Count);
-        // Se descuenta el ancho de una barra de desplazamiento para que, encajado, no aparezcan barras.
-        double bar = SystemParameters.VerticalScrollBarWidth;
-        double byWidth = (scroller.ActualWidth - bar - 16 - PageRow.PageMargin * perRow) / width1;
-        double byHeight = (scroller.ActualHeight - bar - 24) / height1;
-        return Math.Max(0.05, Math.Min(byWidth, byHeight));
-    }
-
     // ---------------------------------------------------------------- Navegación
 
-    /// <param name="top">Posición vertical relativa dentro de la página (0 = borde superior). Si es mayor que 0, se deja a un tercio de la vista.</param>
-    internal void GoToPage(int pageNumber, double top = 0)
-    {
-        if (Current is not { IsLoaded: true } doc || GetPagesHost() is not { } host || GetScroller() is not { } scroller) return;
-        CancelGestures();
-        StopGlide();
-        int move = ++_move;
-        int index = Math.Clamp(pageNumber, 1, doc.PageCount) - 1;
-        doc.CurrentPage = index + 1;
-        double inside = top * doc.Pages[index].DisplayHeight - (top > 0 ? scroller.ViewportHeight / 3 : 0);
-
-        if (doc.Mode == ViewMode.SinglePage)
-        {
-            doc.ShowSinglePage(index);
-            scroller.ScrollToVerticalOffset(Math.Max(0, inside));
-            Dispatcher.InvokeAsync(UpdatePageBox, DispatcherPriority.Loaded);
-            return;
-        }
-
-        // Posición estimada a partir de los tamaños conocidos de las filas (márgenes de 6 + 6 DIP y 8 arriba).
-        int row = doc.RowIndexOf(index);
-        doc.Place = PlaceAt(doc, scroller, row, (inside - 8) / doc.Rows[row].Height); // si se cambia de pestaña antes de terminar, se vuelve aquí
-        _settling = (doc, move);
-        double offset = 8 + 6;
-        for (int i = 0; i < row && i < doc.Rows.Count; i++) offset += doc.Rows[i].Height + PageViewModel.Gap;
-        scroller.ScrollToVerticalOffset(Math.Max(0, offset + inside - 8));
-
-        // Tras el diseño, alinear con precisión con la posición real de la página.
-        Dispatcher.InvokeAsync(() =>
-        {
-            if (move != _move || doc != Current) return; // entre medio se pidió otro lugar
-            // Con páginas de varios tamaños, o después de cambiar el zoom, WPF calcula mal lo que no ha armado y se queda corto.
-            double Inside(double height) => PageInset(doc, host, scroller, row, index) + inside - 8;
-            ScrollToRow(doc, host, scroller, row, Inside);
-            UpdatePageBox();
-            Settle(doc, move, row, Inside);
-        }, DispatcherPriority.Loaded);
-    }
-
-    /// <summary>En «Dos páginas», la más baja del par no empieza donde empieza la fila.</summary>
-    private double PageInset(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller, int row, int index) =>
-        doc.Rows[row].Pages.Count > 1 && RowArea(host, scroller, row) is { } area && _pageElements.TryGetValue(doc.Pages[index], out var element) &&
-        TopWithin(element, scroller) is { } top ? top - area.Top : 0;
-
-    /// <summary>Orden para dibujar una página que está en pantalla o cerca: menos es antes. Null si su elemento no está a la vista del visor.</summary>
-    internal int? Nearness(PageViewModel page)
-    {
-        const int Outside = 1_000_000; // más que cualquier posición dentro del visor
-        if (!CheckAccess() || !_pageElements.TryGetValue(page, out var element) || GetScroller() is not { } scroller || TopWithin(element, scroller) is not { } top) return null;
-        double height = scroller.ViewportHeight, bottom = top + element.ActualHeight;
-        if (top >= height) return Outside + (int)Math.Min(top - height, Outside);
-        if (bottom <= 0) return Outside + (int)Math.Min(-bottom, Outside) + 1;
-        return bottom > height / 3 ? (int)Math.Max(top, 0) : (int)height; // de la que ya se fue casi entera solo queda un borde: al final de las visibles
-    }
-
-    private static double? TopWithin(FrameworkElement element, ScrollViewer scroller)
-    {
-        try
-        {
-            return element.IsVisible && scroller.IsAncestorOf(element)
-                ? element.TransformToAncestor(scroller).Transform(new Point(0, 0)).Y
-                : null;
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
-    }
-
-    private void NextPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(StepTarget(1));
-    private void PreviousPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(StepTarget(-1));
-
-    /// <summary>Página destino al avanzar o retroceder: en «Dos páginas» se avanza de par en par.</summary>
-    private int StepTarget(int direction)
-    {
-        if (Current is not { } d) return 1;
-        if (!d.IsSpread) return d.CurrentPage + direction;
-        int row = d.RowIndexOf(d.CurrentPage - 1) + direction;
-        // Primera página de la fila: en «Dos», 1, 3, 5…; en «Libro», la portada y después 2, 4, 6…
-        int first = d.Mode == ViewMode.Book ? (row <= 0 ? 1 : row * 2) : row * 2 + 1;
-        return Math.Clamp(first, 1, d.PageCount);
-    }
+    private void NextPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(_viewer.StepTarget(1));
+    private void PreviousPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(_viewer.StepTarget(-1));
 
     // ---------------------------------------------------------------- Menú
 
@@ -818,34 +612,6 @@ public partial class MainWindow : Window
         int current = doc.CurrentPage;
         SetZoom(_ => Math.Min(byWidth, byHeight));
         GoToPage(current);
-    }
-
-    private void FitWidth(DocumentViewModel doc)
-    {
-        if (doc != Current || WidthZoom(doc) is not { } zoom) return;
-        int current = doc.CurrentPage;
-        SetZoom(_ => zoom);
-        doc.FitsWidth = true;
-        GoToPage(current);
-    }
-
-    private double? WidthZoom(DocumentViewModel doc)
-    {
-        if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return null;
-        // Fila más ancha a zoom 1: en doble página, la suma de las dos páginas más sus márgenes.
-        int perRow = doc.IsSpread ? 2 : 1;
-        double widest = doc.IsSpread
-            ? doc.Rows.Max(r => r.Pages.Sum(p => p.DisplayWidth)) / doc.Zoom
-            : doc.Pages.Max(p => p.DisplayWidth) / doc.Zoom;
-        return (scroller.ViewportWidth - 16 - PageRow.PageMargin * perRow) / widest;
-    }
-
-    private void SetZoom(Func<DocumentViewModel, double> zoom)
-    {
-        if (Current is not { IsLoaded: true } doc) return;
-        ApplyZoom(doc, zoom(doc));
-        doc.AutoFitView = false; // zoom manual o «ajustar al ancho»: no se reencaja solo
-        UpdateToolbar();
     }
 
     // ---------------------------------------------------------------- Texto, pantalla completa, seguridad
@@ -1043,8 +809,14 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Escape && (CancelTabDrag() || CancelDragWithEsc()))
+        if (e.Key == Key.Escape && _escSpent)
         {
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && CancelWithEsc())
+        {
+            _escSpent = _escWatch?.IsEnabled == true; // si sigue apretada, Windows la repite
             e.Handled = true;
             return;
         }
@@ -1307,7 +1079,7 @@ public partial class MainWindow : Window
         var window = new OcrWindow(doc.Title, doc.PageCount, Math.Clamp(doc.CurrentPage, 1, doc.PageCount),
             async () =>
             {
-                if (!doc.IsEncrypted) return await client.SaveWithChangesAsync(CancellationToken.None);
+                if (!doc.IsEncrypted) return await WithRoomAsync(doc, engine => engine.SaveWithChangesAsync(CancellationToken.None));
                 // Documento protegido: se trabaja sobre una copia sin cifrar (con la contraseña de permisos si hace falta).
                 try
                 {
@@ -1941,12 +1713,12 @@ public partial class MainWindow : Window
             return;
         }
         if (!ConfirmExternalApp("Microsoft Word")) return;
-        string temp = Path.Combine(Path.GetTempPath(), $"thorpdf-{Guid.NewGuid():N}.pdf");
         try
         {
-            byte[] pdf = await client.SaveWithChangesAsync(CancellationToken.None);
-            await File.WriteAllBytesAsync(temp, pdf);
-            if (!await RunOfficeJobAsync((tell, ct) => OfficeConverter.PdfToWordAsync(temp, target, tell, ct), L.T("Guardar como Word"), L.T("Convirtiendo con Microsoft Word…"), target, openResult: false,
+            byte[] pdf = await WithRoomAsync(doc, engine => engine.SaveWithChangesAsync(CancellationToken.None));
+            using var temp = TempFiles.Pdf();
+            await temp.WriteAsync(pdf);
+            if (!await RunOfficeJobAsync((tell, ct) => OfficeConverter.PdfToWordAsync(temp.Path, target, tell, ct), L.T("Guardar como Word"), L.T("Convirtiendo con Microsoft Word…"), target, openResult: false,
                     instead: () => ConvertWithoutWordAsync(doc, target), offer: WordFailed)) return;
             if (File.Exists(target))
             {
@@ -1957,10 +1729,6 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
         {
             ErrorDialog.Show(this, L.T("No se pudo guardar como Word."), ex);
-        }
-        finally
-        {
-            try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { }
         }
     }
 
@@ -2084,10 +1852,10 @@ public partial class MainWindow : Window
         {
             byte[] pdf = await WorkAsync(L.T("Crear documento"), L.F($"generando {picks.Length} páginas en el motor aislado…"), async (show, ct) =>
             {
-                byte[] made = await client.BuildDocumentAsync(new BuildDocumentRequest(picks, keepSources), CancellationToken.None);
+                byte[] made = await WithRoomAsync(doc, engine => engine.BuildDocumentAsync(new BuildDocumentRequest(picks, keepSources), CancellationToken.None));
                 ct.ThrowIfCancellationRequested();
                 show.Finish(L.T("comprobando y guardando…"));
-                await WriteAtomicAsync(target, made, client, doc);
+                await WriteAtomicAsync(target, made, doc.Client, doc);
                 return made;
             }, owner: owner);
             ShowDone(L.F($"{doneMessage}: {target} ({picks.Length} páginas, {pdf.Length / 1024.0:N0} KB)."));
@@ -2823,7 +2591,7 @@ public partial class MainWindow : Window
             return;
         }
         if (AskTarget(doc, L.T(" - oculto"), L.T("Guardar la copia con la información oculta como")) is not { } target) return;
-        await RunFileJobAsync(() => client.RedactAsync(request, CancellationToken.None), target, L.T("Información ocultada"), doc, unlockOwner: true);
+        await RunFileJobAsync(() => WithRoomAsync(doc, engine => engine.RedactAsync(request, CancellationToken.None)), target, L.T("Información ocultada"), doc, unlockOwner: true);
         if (File.Exists(target)) doc.ClearRedactions();
     }
 
@@ -3274,14 +3042,14 @@ public partial class MainWindow : Window
         _organizing = true;
         try
         {
-            var report = await WorkAsync(L.T("Limpiar"), L.T("buscando datos ocultos…"), (_, _) => client.InspectHiddenAsync(CancellationToken.None), canCancel: false);
+            var report = await WorkAsync(L.T("Limpiar"), L.T("buscando datos ocultos…"), (_, _) => WithRoomAsync(doc, engine => engine.InspectHiddenAsync(CancellationToken.None)), canCancel: false);
             StatusText.Text = L.T("Listo.");
             if (SanitizeDialog.Ask(this, doc.Title, report, doc.CanAnnotate, doc.CanFillForms) is not { } options) return;
             if (AskTarget(doc, L.T(" - limpio"), L.T("Guardar el documento limpio como")) is not { } target) return;
             var result = await WorkAsync(L.T("Limpiar"), L.T("limpiando y verificando el resultado…"), async (_, _) =>
             {
-                var made = await client.SanitizeAsync(options, CancellationToken.None);
-                await WriteAtomicAsync(target, made.Pdf, client, doc);
+                var made = await WithRoomAsync(doc, engine => engine.SanitizeAsync(options, CancellationToken.None));
+                await WriteAtomicAsync(target, made.Pdf, doc.Client, doc);
                 return made;
             }, canCancel: false);
             bool verified = result.Verification == Verification.Complete;
@@ -3315,7 +3083,7 @@ public partial class MainWindow : Window
         }
         if (ProtectDialog.Ask(this, doc.Title) is not { } request) return;
         if (AskTarget(doc, L.T(" - protegido"), L.T("Guardar el PDF protegido como")) is not { } target) return;
-        await RunFileJobAsync(() => client.ProtectAsync(request, CancellationToken.None), target, L.T("PDF protegido guardado"), doc, unlockOwner: true);
+        await RunFileJobAsync(() => WithRoomAsync(doc, engine => engine.ProtectAsync(request, CancellationToken.None)), target, L.T("PDF protegido guardado"), doc, unlockOwner: true);
     }
 
     private async void Unprotect_Click(object sender, RoutedEventArgs e)
@@ -3330,7 +3098,7 @@ public partial class MainWindow : Window
                 L.T("Se guardará una copia sin contraseña ni restricciones; el original seguirá protegido.\n\n¿Continuar?"),
                 L.T("Quitar contraseña"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) != MessageBoxResult.Yes) return;
         if (AskTarget(doc, L.T(" - sin contraseña"), L.T("Guardar la copia sin contraseña como")) is not { } target) return;
-        await RunFileJobAsync(() => client.RemoveProtectionAsync(CancellationToken.None), target, L.T("Copia sin contraseña guardada"), doc, unlockOwner: true);
+        await RunFileJobAsync(() => WithRoomAsync(doc, engine => engine.RemoveProtectionAsync(CancellationToken.None)), target, L.T("Copia sin contraseña guardada"), doc, unlockOwner: true);
     }
 
     /// <summary>Ni «limpio» ni «ocultado»: la copia se guardó, pero no se pudo confirmar que no quede nada.</summary>
@@ -3408,6 +3176,13 @@ public partial class MainWindow : Window
         new BatchWindow(initial) { Owner = this }.ShowDialog();
     }
 
+    private void Compare_Click(object sender, RoutedEventArgs e)
+    {
+        var open = _documents.Where(d => d is { IsLoaded: true, FilePath: not null }).OrderByDescending(d => d == Current).ToList();
+        var dialog = new ComparisonDialog([.. open.Select(d => d.FilePath!)], open.Where(d => d.HasUnsavedChanges).Select(d => d.FilePath!)) { Owner = this };
+        if (dialog.ShowDialog() == true && dialog.Choice is var (old, @new)) new ComparisonWindow(old, @new).Show();
+    }
+
     private void OrganizerView_Executed(object sender, ExecutedRoutedEventArgs e) => OrganizerView_Click(sender, e);
 
     /// <summary>
@@ -3424,7 +3199,7 @@ public partial class MainWindow : Window
                 await file.WriteAsync(pdf);
             },
             engine is null ? null : (file, length) => engine.VerifyFileAsync(file, length, CancellationToken.None),
-            doc is null ? null : now => doc.IsAsKnownAsync(target, now));
+            doc is null ? null : now => doc.IsAsKnownAsync(target, now), origin: doc?.FilePath);
         if (pdf.Length > LargeBufferBytes) AfterLargeWork?.Invoke();
     }
 
@@ -3712,12 +3487,12 @@ public partial class MainWindow : Window
 
     private void UpdateToolbar()
     {
-        if (ZoomText is null || PageCountText is null || PageBox is null || ViewModeBox is null) return;
+        if (ZoomBox is null || PageCountText is null || PageBox is null || ViewModeBox is null) return;
         var doc = Current;
         _syncingMode = true;
         ViewModeBox.SelectedIndex = (int)(doc?.Mode ?? ViewMode.Continuous);
         _syncingMode = false;
-        ZoomText.Text = doc?.ZoomText ?? "";
+        UpdateZoomBox();
         PageCountText.Text = doc is { IsLoaded: true } ? L.F($"de {doc.PageCount}") : "";
         Title = doc is null ? "THOR PDF" : $"{doc.Title} — THOR PDF";
         UpdatePageBox();
@@ -3735,11 +3510,7 @@ public partial class MainWindow : Window
         FollowCurrentPage();
     }
 
-    private ItemsControl? GetPagesHost() => FindDescendant<ItemsControl>(Tabs, "PagesHost");
-
-    private ScrollViewer? GetScroller() => GetPagesHost() is { } host ? FindDescendant<ScrollViewer>(host, "Scroller") : null;
-
-    private static T? FindDescendant<T>(DependencyObject root, string? name = null) where T : FrameworkElement
+    internal static T? FindDescendant<T>(DependencyObject root, string? name = null) where T : FrameworkElement
     {
         int count = VisualTreeHelper.GetChildrenCount(root);
         for (int i = 0; i < count; i++)

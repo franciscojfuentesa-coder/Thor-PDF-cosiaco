@@ -32,11 +32,13 @@ internal sealed partial class PdfEngine
         RequireFullPermissions();
         if (!QpdfNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró qpdf junto al motor.");
         foreach (var a in request.Areas) RequirePage(a.PageIndex);
+        RequireRoom();
+        ReleaseRead();
         // El texto que había bajo las zonas, para comprobar después que no quede en ninguna otra parte del archivo.
         var phrases = TextUnderAreas(request.Areas, out bool allText);
 
         var pages = request.Areas.GroupBy(a => a.PageIndex).ToDictionary(g => g.Key, g => g.ToList());
-        var plain = SaveForRewriting();
+        var plain = SaveForRewriting(out _);
         NativeBuffer? result = null;
         try
         {
@@ -50,16 +52,18 @@ internal sealed partial class PdfEngine
             }
             // Los campos de las páginas ocultadas siguen enlazados desde el formulario del documento (con sus valores).
             // Se quita el formulario completo y, para no perder lo que ya se ve, los demás campos se fijan en la página.
+            var contents = ContentsOf(plain);
             bool hadFields = pages.Keys.Any(HasFields);
             if (hadFields)
             {
                 int[] others = [.. annotated.Where(i => !pages.ContainsKey(i))];
                 plain = WithOwnAttributes(plain, others);
-                plain = Flattened(plain, others);
+                plain = WithoutForms(() => Flattened(plain, others));
             }
             result = ReplacePages(plain, pages, hadFields);
             plain.Wipe(); // cada copia que ya no hace falta se suelta: con cientos de MB, juntas no caben en el motor
             RequireOnlyAnImage(result, pages.Keys);
+            RequireSameContents(contents, ContentsOf(result), replaced: pages.ContainsKey);
             var done = VerifyRedaction(result, phrases, allText, hadFields);
             result = null; // ahora es de quien lo pidió
             return done;
@@ -126,21 +130,24 @@ internal sealed partial class PdfEngine
     /// todas a la vez había otra copia entera en memoria.
     /// </summary>
     /// <param name="first">Lo que hay que hacer en cada página antes de fijarla.</param>
-    private static NativeBuffer Flattened(NativeBuffer pdf, IEnumerable<int> pages, Action<IntPtr>? first = null)
+    internal static NativeBuffer Flattened(NativeBuffer pdf, IEnumerable<int> pages, Action<IntPtr>? first = null)
     {
-        IntPtr temp = IntPtr.Zero;
+        IntPtr temp = IntPtr.Zero, form = IntPtr.Zero, info = IntPtr.Zero;
         long loaded = 0;
         try
         {
             foreach (int index in pages)
             {
-                if (temp == IntPtr.Zero) temp = FPDF_LoadMemDocument64(pdf.Pointer, pdf.Length, (byte[]?)null);
-                if (temp == IntPtr.Zero) throw new EngineException(WorkerErrorCode.FileCorrupt, "No se pudo preparar la copia para ocultar.");
+                if (temp == IntPtr.Zero)
+                {
+                    temp = FPDF_LoadMemDocument64(pdf.Pointer, pdf.Length, (byte[]?)null);
+                    if (temp == IntPtr.Zero) throw new EngineException(WorkerErrorCode.FileCorrupt, "No se pudo preparar la copia para ocultar.");
+                    (form, info) = StartForms(temp);
+                }
                 IntPtr page = FPDF_LoadPage(temp, index);
                 if (page == IntPtr.Zero) continue;
                 loaded += PictureBytes(page);
-                first?.Invoke(page);
-                _ = FPDFPage_Flatten(page, FLAT_NORMALDISPLAY);
+                Flatten(page, form, first);
                 FPDF_ClosePage(page);
                 if (loaded > Math.Min(MaxFlattenedBytes, (long)(pdf.Capacity - pdf.Length) / 2)) Save();
             }
@@ -150,6 +157,7 @@ internal sealed partial class PdfEngine
         catch
         {
             // Primero el documento, que todavía lee de esa memoria.
+            EndForms(ref form, ref info);
             if (temp != IntPtr.Zero) FPDF_CloseDocument(temp);
             pdf.Wipe();
             throw;
@@ -164,6 +172,7 @@ internal sealed partial class PdfEngine
                 NoteWholeCopy("fijar los campos");
                 whole = SaveWhole(temp, pdf.Length);
             }
+            EndForms(ref form, ref info);
             FPDF_CloseDocument(temp); // antes de soltar la memoria que está leyendo
             (temp, loaded) = (IntPtr.Zero, 0);
             if (whole is null) return;
@@ -198,6 +207,8 @@ internal sealed partial class PdfEngine
         double scale = RedactDpi / 72;
         if (bw * scale * bh * scale > MaxRedactPixels) scale = Math.Sqrt(MaxRedactPixels / (double)(bw * bh));
         int pw = Math.Max(1, (int)Math.Ceiling(bw * scale)), ph = Math.Max(1, (int)Math.Ceiling(bh * scale));
+        // Ningún programa hace hojas de más de ocho metros: es un PDF dañado. Achicarla hasta que cupiera la dejaría ilegible.
+        if (pw > JpegEncoder.MaxSide || ph > JpegEncoder.MaxSide) throw new EngineException(WorkerErrorCode.PageError, $"La página {index + 1} es demasiado grande para convertirla en imagen.");
 
         // Se dibuja la página sin su giro propio (/Rotate), para que la imagen ocupe la página tal cual está en
         // el archivo. Se usa el documento abierto, con su motor de formularios, para ver los valores actuales.

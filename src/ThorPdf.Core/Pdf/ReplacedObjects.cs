@@ -5,15 +5,16 @@ using System.Text;
 namespace ThorPdf.Core.Pdf;
 
 /// <summary>
-/// Versiones nuevas de objetos que ya existen, para agregarlas al final de un PDF sin copiarlo ni tocar lo que había. La tabla de referencias es de la misma clase que la última del
+/// Versiones nuevas de objetos que ya existen, y si hace falta otros nuevos, para agregarlas al final de un PDF sin copiarlo ni tocar lo que había. La tabla de referencias es de la misma clase que la última del
 /// archivo: mezclarlas confunde a los lectores estrictos.
 /// </summary>
 public static class ReplacedObjects
 {
     /// <param name="objects">Número, generación y contenido de cada objeto, como se escribe entre «obj» y «endobj».</param>
+    /// <param name="added">También puede haber objetos nuevos, con números que el archivo no usaba.</param>
     /// <returns>Lo que va a continuación del PDF.</returns>
     /// <exception cref="FormatException">La estructura del archivo no se entiende: no hay que agregarle nada.</exception>
-    public static byte[] Tail(ReadOnlySpan<byte> pdf, IEnumerable<(int Number, int Generation, string Body)> objects)
+    public static byte[] Tail(ReadOnlySpan<byte> pdf, IEnumerable<(int Number, int Generation, string Body)> objects, bool added = false)
     {
         ArgumentNullException.ThrowIfNull(objects);
         try
@@ -29,6 +30,7 @@ public static class ReplacedObjects
             Write("\n");
             foreach (var (number, generation, body) in objects)
             {
+                if (added) size = Math.Max(size, checked(number + 1));
                 if (number <= 0 || number >= size || !rows.TryAdd(number, (checked(pdf.Length + (int)tail.Position), generation))) throw new FormatException("Número de objeto inválido.");
                 Write(string.Create(CultureInfo.InvariantCulture, $"{number} {generation} obj\n{body}\nendobj\n"));
             }

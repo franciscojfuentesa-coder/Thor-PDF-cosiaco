@@ -24,6 +24,7 @@ public partial class MainWindow
     private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         _focusFromMouse = true;
+        if (e.ChangedButton == MouseButton.Left) WatchEsc();
         StopGlide(); // un clic detiene el desplazamiento: si no, la página seguiría moviéndose bajo el mouse
         if (HandleSideButton(e.ChangedButton)) e.Handled = true;
     }
@@ -41,13 +42,13 @@ public partial class MainWindow
         if ((modifiers != ModifierKeys.None && !space) || Current is not { IsLoaded: true } || !KeysAreForTheDocument(focus)) return false;
         switch (key)
         {
-            case Key.Up: ScrollLine(-1); return true;
-            case Key.Down: ScrollLine(1); return true;
-            case Key.Left: StepSideways(-1); return true;
-            case Key.Right: StepSideways(1); return true;
-            case Key.PageUp: ScrollScreen(-1); return true;
-            case Key.PageDown: ScrollScreen(1); return true;
-            case Key.Space: ScrollScreen(modifiers == ModifierKeys.Shift ? -1 : 1); return true;
+            case Key.Up: _viewer.ScrollLine(-1); return true;
+            case Key.Down: _viewer.ScrollLine(1); return true;
+            case Key.Left: _viewer.StepSideways(-1); return true;
+            case Key.Right: _viewer.StepSideways(1); return true;
+            case Key.PageUp: _viewer.ScrollScreen(-1); return true;
+            case Key.PageDown: _viewer.ScrollScreen(1); return true;
+            case Key.Space: _viewer.ScrollScreen(modifiers == ModifierKeys.Shift ? -1 : 1); return true;
             case Key.Home: JumpTo(1); return true;
             case Key.End: JumpTo(Current.PageCount); return true;
             default: return false;
@@ -78,50 +79,6 @@ public partial class MainWindow
         Tabs.SelectedItem = _documents[(index + _documents.Count) % _documents.Count];
         return true;
     }
-
-    private void ScrollLine(int direction)
-    {
-        if (Current is not { } doc || GetScroller() is not { } scroller) return;
-        if (doc.Mode == ViewMode.SinglePage && (doc.AutoFitView || AtEdge(scroller, direction))) StepPage(direction);
-        else ScrollBy(scroller, direction * LineStep);
-    }
-
-    /// <summary>Una pantalla, dejando a la vista un poco de lo anterior. Con la página (o el par) encajada, la página siguiente.</summary>
-    private void ScrollScreen(int direction)
-    {
-        if (Current is not { } doc || GetScroller() is not { } scroller) return;
-        if (doc.Mode != ViewMode.Continuous && doc.AutoFitView) StepPage(direction); // ya se ve entera
-        else if (AtEdge(scroller, direction) && doc.Mode == ViewMode.SinglePage) StepPage(direction);
-        else ScrollBy(scroller, direction * scroller.ViewportHeight * 0.9);
-    }
-
-    /// <summary>← y →: página anterior y siguiente. Si la página ampliada no cabe a lo ancho, primero se recorre hasta el borde.</summary>
-    private void StepSideways(int direction)
-    {
-        if (GetScroller() is not { } scroller) return;
-        bool room = direction > 0 ? scroller.HorizontalOffset < scroller.ScrollableWidth - 1 : scroller.HorizontalOffset > 1;
-        if (room) scroller.ScrollToHorizontalOffset(scroller.HorizontalOffset + direction * LineStep);
-        else GoToNeighbor(direction);
-    }
-
-    /// <summary>Página vecina al llegar al borde: hacia atrás se entra por el final de la página, para seguir leyendo.</summary>
-    private void StepPage(int direction)
-    {
-        if (!GoToNeighbor(direction) || direction > 0 || Current is not { Mode: ViewMode.SinglePage, AutoFitView: false }) return;
-        Dispatcher.InvokeAsync(() => GetScroller()?.ScrollToEnd(), DispatcherPriority.Loaded);
-    }
-
-    private bool GoToNeighbor(int direction)
-    {
-        if (Current is not { } doc) return false;
-        int target = StepTarget(direction);
-        if (target < 1 || target > doc.PageCount || target == doc.CurrentPage) return false;
-        GoToPage(target);
-        return true;
-    }
-
-    private static bool AtEdge(ScrollViewer scroller, int direction) =>
-        direction > 0 ? scroller.VerticalOffset >= scroller.ScrollableHeight - 1 : scroller.VerticalOffset <= 1;
 
     /// <summary>Lleva el teclado al documento sin dibujar el recuadro de foco alrededor de todo el visor.</summary>
     private void FocusViewer()

@@ -19,6 +19,9 @@ public sealed record HighlightRect(double X, double Y, double W, double H, bool 
     }
 }
 
+/// <summary>Una marca del comparador (lienzo 1000 x 1000).</summary>
+public sealed record ChangeMark(double X, double Y, double W, double H, Brush Fill, Brush? Edge = null);
+
 /// <summary>Rectángulo de selección de texto (lienzo 1000 x 1000).</summary>
 public sealed record SelectionRect(double X, double Y, double W, double H);
 
@@ -131,11 +134,29 @@ public sealed class PageViewModel : ObservableObject
     internal bool PendingKnown { get; set; }
     internal bool CountingPending { get; set; }
 
-    public ImageSource? Image { get => _image; set => Set(ref _image, value); }
+    public ImageSource? Image
+    {
+        get => _image;
+        set
+        {
+            Set(ref _image, value);
+            if (value is null) Detail = null; // va encima: sola no dice nada
+        }
+    }
+
+    /// <summary>Con mucho zoom, la zona que se ve, nítida.</summary>
+    public PageDetail? Detail { get => _detail; set => Set(ref _detail, value); }
+    private PageDetail? _detail;
+
+    public bool IsDetailRendering { get; set; }
+
     public ImageSource? Thumb { get => _thumb; set => Set(ref _thumb, value); }
 
     /// <summary>Giro con el que se dibujó la miniatura actual.</summary>
     public int ThumbRotation { get; set; }
+
+    /// <summary>Para qué modo de lectura, comentarios y monitor se dibujó la miniatura.</summary>
+    internal (Core.Ipc.ReadingMode Mode, Core.Ipc.CommentView Comments, double Scale) ThumbLook { get; set; }
 
     public string? Error
     {
@@ -149,11 +170,14 @@ public sealed class PageViewModel : ObservableObject
     public bool IsRealized { get; set; }
     public bool IsThumbRealized { get; set; }
 
-    /// <summary>Zoom y rotación con los que se generó la imagen actual.</summary>
+    /// <summary>Zoom y rotación con los que se generó la imagen actual. Con mucho zoom, el de la imagen es menor que el de la vista.</summary>
     public double RenderedZoom { get; set; }
     public int RenderedRotation { get; set; }
     public ReadingMode RenderedMode { get; set; }
     public CommentView RenderedComments { get; set; }
+
+    /// <summary>La escala del monitor con que se dibujó.</summary>
+    public double RenderedScale { get; set; }
 
     public bool IsRendering { get; set; }
     public bool IsThumbRendering { get; set; }
@@ -162,6 +186,9 @@ public sealed class PageViewModel : ObservableObject
     public HitRect[]? SearchHits { get; set; }
 
     public ObservableCollection<HighlightRect> Highlights { get; } = [];
+
+    /// <summary>Lo señalado al comparar, solo mientras la página está en pantalla.</summary>
+    public ObservableCollection<ChangeMark> Marks { get; } = [];
 
     /// <summary>Selección de texto actual en esta página (normalizada a la página sin rotar).</summary>
     public HitRect[]? SelectionHits { get; set; }

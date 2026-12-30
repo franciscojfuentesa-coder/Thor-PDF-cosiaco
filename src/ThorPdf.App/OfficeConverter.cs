@@ -174,7 +174,8 @@ public static class OfficeConverter
     public static async Task LibreOfficeToPdfAsync(string soffice, string source, string target, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        string work = Path.Combine(Path.GetTempPath(), $"thorpdf-lo-{Guid.NewGuid():N}");
+        using var held = ThorPdf.Core.Storage.TempFiles.WorkFolder();
+        string work = held.Path;
         string profile = Path.Combine(work, "perfil"), output = Path.Combine(work, "salida");
         Directory.CreateDirectory(profile);
         Directory.CreateDirectory(output);
@@ -227,7 +228,8 @@ public static class OfficeConverter
         }
         finally
         {
-            await DeleteFolderAsync(work);
+            await DeleteFolderAsync(profile);
+            await DeleteFolderAsync(output);
         }
     }
 

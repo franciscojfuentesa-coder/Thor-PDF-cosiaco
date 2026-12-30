@@ -18,7 +18,7 @@ public class ReadingModeTests(ITestOutputHelper helper)
     /// Página 1: título rojo, texto negro, una foto (directa) y otra dentro de un formulario XObject. Página 2: un escaneo
     /// (imagen blanca con renglones negros) a toda página.
     /// </summary>
-    private static byte[] Document()
+    internal static byte[] Document()
     {
         byte[] photo = Jpeg(200, 150, (x, y) => ((byte)(40 + x / 2), (byte)(90 + y / 2), 150));
         byte[] scan = Jpeg(595, 842, (x, y) => y % 20 < 5 && x is > 50 and < 540 ? ((byte)20, (byte)20, (byte)20) : ((byte)250, (byte)250, (byte)248));

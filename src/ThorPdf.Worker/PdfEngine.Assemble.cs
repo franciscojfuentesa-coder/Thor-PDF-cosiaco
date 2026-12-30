@@ -33,6 +33,7 @@ internal sealed partial class PdfEngine
         foreach (var group in picks.Select((Pick, Final) => (Pick, Final)).Where(x => !x.Pick.IsBlank).GroupBy(x => x.Pick.Source))
         {
             IntPtr source = group.Key == 0 ? _document : _sources[group.Key - 1].Document;
+            DrawFields(source, group.Select(x => x.Pick.PageIndex).Distinct());
             var together = new List<(PagePick Pick, int Final)>();
             var apart = new List<(PagePick Pick, int Final)>();
             var seen = new HashSet<int>();

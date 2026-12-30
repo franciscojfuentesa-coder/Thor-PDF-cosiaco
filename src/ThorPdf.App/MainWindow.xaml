@@ -88,6 +88,7 @@
                     LostMouseCapture="Page_LostMouseCapture" SizeChanged="Page_SizeChanged">
                 <Grid>
                     <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <local:DetailLayer Detail="{Binding Detail}" />
                     <!-- Resaltados de búsqueda y selección en un lienzo de 1000 x 1000 estirado sobre la página -->
                     <Viewbox Stretch="Fill" IsHitTestVisible="False">
                         <Grid Width="1000" Height="1000">
@@ -715,6 +716,8 @@
                         ToolTip="{local:T 'Reconoce el texto de páginas escaneadas para poder buscarlo y copiarlo, sin internet'}" />
                 <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C1;" Content="{local:T 'Traducir'}" Click="OpenTranslatePanel_Click"
                         ToolTip="{local:T 'Abre el panel de traducción (inglés ↔ español, sin internet)'}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE89A;" Content="{local:T 'Comparar'}" Click="Compare_Click"
+                        ToolTip="{local:T 'Muestra qué texto cambió entre dos versiones de un documento'}" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B7;" Content="{local:T 'Procesar varios archivos'}" Click="Batch_Click"
                         ToolTip="{local:T 'Gira, extrae, divide, combina o comprime muchos archivos de una vez'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
@@ -940,6 +943,13 @@
                             <Border Height="1" Background="{DynamicResource Thor.Border}" />
                             <TextBlock x:Name="RecentEmptyText" Margin="18,14" TextWrapping="Wrap" Foreground="{DynamicResource Thor.SubText}"
                                        Text="{local:T 'Los PDF que abra aparecerán aquí.'}" />
+                            <!-- Mientras no conteste, THOR no anota ningún PDF. Los dos botones pesan lo mismo a propósito -->
+                            <WrapPanel x:Name="RecentAskPanel" Margin="18,0,18,14" Visibility="Collapsed">
+                                <Button x:Name="RecentYesButton" MinWidth="120" Margin="0,0,8,0" Content="{local:T 'Recordar'}" Click="RecentYes_Click"
+                                        AutomationProperties.HelpText="{Binding Text, ElementName=RecentEmptyText}" />
+                                <Button x:Name="RecentNoButton" MinWidth="120" Content="{local:T 'No recordar'}" Click="RecentNo_Click"
+                                        AutomationProperties.HelpText="{Binding Text, ElementName=RecentEmptyText}" />
+                            </WrapPanel>
                             <ItemsControl x:Name="RecentList" Margin="6,4,6,6" Focusable="False" Tag="1">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -1464,7 +1474,7 @@
                                               VirtualizingPanel.ScrollUnit="Pixel"
                                               ScrollViewer.CanContentScroll="True"
                                               ScrollViewer.ScrollChanged="Pages_ScrollChanged"
-                                              PreviewMouseWheel="Pages_PreviewMouseWheel" SizeChanged="PagesHost_SizeChanged"
+                                              PreviewMouseWheel="Pages_PreviewMouseWheel" SizeChanged="PagesHost_SizeChanged" ContextMenuOpening="Pages_ContextMenuOpening"
                                               Margin="{Binding PageBarSpace, RelativeSource={RelativeSource AncestorType=local:MainWindow}, FallbackValue=0}"
                                               Focusable="True" KeyboardNavigation.IsTabStop="True"
                                               AutomationProperties.Name="{local:T 'Páginas del documento'}">
@@ -1616,7 +1626,11 @@
                     <Border Style="{StaticResource Thor.Separator}" Height="22" Margin="4,0" />
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE71F;" Command="NavigationCommands.DecreaseZoom"
                             ToolTip="{local:T 'Reducir (Ctrl+−)'}" AutomationProperties.Name="{local:T 'Reducir zoom'}" />
-                    <TextBlock x:Name="ZoomText" VerticalAlignment="Center" Width="52" TextAlignment="Center" AutomationProperties.Name="{local:T 'Nivel de zoom'}" />
+                    <TextBox x:Name="ZoomBox" Width="76" Height="28" IsUndoEnabled="False" TextWrapping="WrapWithOverflow" MaxLength="8" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                             KeyDown="ZoomBox_KeyDown" GotKeyboardFocus="ZoomBox_GotKeyboardFocus" LostKeyboardFocus="ZoomBox_LostKeyboardFocus"
+                             ToolTip="{local:T 'Zoom, de 10 a 800 %; escriba el número y pulse Enter'}" AutomationProperties.Name="{local:T 'Nivel de zoom'}" />
+                    <Button x:Name="ZoomList" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE70E;" Width="24" MinWidth="24" Click="ZoomList_Click"
+                            ToolTip="{local:T 'Elegir el zoom de una lista'}" AutomationProperties.Name="{local:T 'Elegir el zoom de una lista'}" />
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE8A3;" Command="NavigationCommands.IncreaseZoom"
                             ToolTip="{local:T 'Ampliar (Ctrl++)'}" AutomationProperties.Name="{local:T 'Ampliar zoom'}" />
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE9A6;" Command="local:AppCommands.FitWidth"

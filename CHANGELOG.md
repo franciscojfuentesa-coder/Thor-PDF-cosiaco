@@ -2,6 +2,75 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.0-rc.1] — en preparación
+
+- Candidata: lo mismo que la 1.4.0-beta.6, sin funciones nuevas. Las pruebas de ventana ya no dependen de la que corrió antes.
+- Al deshacer una nota, o cualquier otra anotación, desaparece también el recuadro que la señalaba. Si el comentario cambia de lugar, el recuadro lo sigue. Era solo de la pantalla: nunca quedó en el PDF.
+- Convertir a Word, Excel y PowerPoint usa menos memoria: cada página se dibuja en el mismo lugar que la anterior, en vez de dejar varias copias suyas hasta que .NET las recogiera.
+
+## [1.4.0-beta.6] — en preparación
+
+- **El formulario ya no se pierde** al insertar, combinar, extraer, dividir, reorganizar o comprimir. Antes los recuadros quedaban a la vista, pero ningún programa los reconocía como campos. Ahora se conserva todo
+  lo suyo: valor, nombre, descripción, letra, alineación, obligatorio, opciones, grupos, largo máximo, reglas y orden de cálculo (THOR no ejecuta esas reglas). Si dos documentos usan el mismo nombre de campo, el que
+  se agrega pasa a llamarse, por ejemplo, «nombre_2»: con el mismo nombre serían un solo campo y uno perdería lo escrito. Lo mismo al duplicar una página, que así se puede rellenar distinto. Una firma digital
+  sigue sin conservarse, y su recuadro queda solo como dibujo. De un formulario XFA quedan los campos corrientes, y se avisa.
+
+## [1.4.0-beta.5] — en preparación
+
+- **Comparar imágenes:** en el comparador, un botón busca también imágenes, sellos y dibujos agregados, eliminados, cambiados o en otro lugar. La misma imagen guardada por otro programa no se confunde con una
+  cambiada; si se ve igual pero no es idéntica, se dice. Un logotipo que cambió en todas las páginas es un solo cambio.
+- **Ignorar encabezados y pies** al comparar, solo si se pide. El resumen dice cuántos cambios se ignoraron, y nunca da por iguales los documentos si ignoró alguno.
+- **Un PDF descargado de internet sigue marcado como tal** después de guardarlo, para que Windows y otros programas lo traten con el mismo cuidado. Una copia guardada con otro nombre lleva la marca, pero no la
+  dirección de la que se descargó. Antes se perdía al guardar.
+- **Corregido:** al pasar la ventana a un monitor con otra escala, las páginas ya vistas y las miniaturas quedaban borrosas.
+- **Guardar informe** de la comparación en Excel, con la página y el texto de antes y de después. Exige que los dos PDF permitan copiar, y ningún texto se ejecuta como fórmula.
+
+## [1.4.0-beta.4] — en preparación
+
+- **Con Ctrl y la rueda, el zoom se acerca a lo que está bajo el cursor**, que no se mueve de ahí. Antes el lugar quedaba donde resultara.
+- **Corregido:** con varios pasos de zoom seguidos, cada uno corría un poco la vista y se podía terminar en la página anterior.
+- **Botón derecho sobre la página** (o la tecla de menú, o Mayús+F10): un menú corto según lo que haya debajo. Con texto seleccionado, copiar, resaltar, subrayar, tachar, buscarlo o traducirlo; en un comentario,
+  abrirlo, su estado o eliminarlo; en un enlace, seguirlo o copiar la dirección; y en la página, poner una nota o un texto justo ahí. Lo que el autor no permite aparece apagado y dice por qué.
+- **Zoom alto nítido y con menos memoria:** desde cerca del 400 % se dibuja solo la parte de la página que se ve, y no la hoja entera. Una A4 al 800 % ocupaba 217 MB en imágenes por página. Antes, con la pantalla de
+  Windows al 150 % o más, el zoom más alto se veía borroso; ya no.
+- **Documentos grandes con menos memoria:** el motor suelta las fotos que ya leyó en vez de guardarlas hasta cerrar el documento. Con un PDF ficticio de 420 MB, frente a la 1.3.10, proteger, limpiar, crear
+  campos o comprimir ocupan unos 400 MB menos, y varias operaciones seguidas, cerca de 800 MB menos (ocultar una sola vez, igual que antes). El tope de 2 GB del motor no cambia. Proteger ese archivo tarda 15
+  segundos en vez de 12: ahora relee la copia cifrada y comprueba que no le falte nada. Medido en Linux; falta Windows.
+- **Lo escrito en los campos ya no se pierde al fijarlos.** Muchos formularios no traen dibujado su contenido. Al ocultar, limpiar, comprimir o armar un documento nuevo sin haber mostrado antes esas páginas, el valor
+  podía desaparecer de la copia sin aviso, o no verse en otros lectores. Ahora se dibuja primero.
+- **Minimizada, THOR suelta más memoria:** si pasa un rato así y no hay cambios pendientes, el motor de la pestaña que se estaba leyendo también descansa. Al volver, la página está a la vista de inmediato.
+
+## [1.4.0-beta.3] — en preparación
+
+- **Comparar dos documentos** (Herramientas → Comparar): los muestra lado a lado con lo agregado, lo eliminado, lo modificado y lo que cambió de lugar, señalado en las páginas y en una lista que se recorre con
+  F8. Reconoce páginas agregadas, eliminadas o movidas, y no confunde un cambio de márgenes, de letra o de columnas con un cambio de texto. Compara solo el texto y dice qué páginas no pudo comparar.
+  Todo ocurre en el equipo, con cada PDF en su propio motor aislado.
+
+## [1.4.0-beta.2] — en preparación
+
+Trabajo interno: nada cambia al usar el programa.
+
+- **El visor es una pieza propia** (`Viewer/PageViewer`, `Viewer/PageArea`): ya se pueden mostrar dos documentos a la vez, cada uno con su lugar, su zoom y su motor aislado. La memoria
+  de las imágenes sigue siendo una sola, con el mismo tope. Lo necesitan el comparador y las ventanas separadas.
+- **Pruebas en Linux** con la misma versión de qpdf que en Windows.
+
+## [1.4.0-beta.1] — en preparación
+
+Privacidad, seguridad e integridad. Todavía sin probar por personas.
+
+- **Archivos recientes:** en una instalación nueva, THOR pregunta si los recuerda y mientras tanto no anota ninguno. Si la lista guardada está dañada tampoco anota: la aparta, sin
+  borrarla, y pregunta. Quien actualiza conserva su elección.
+- **Páginas completas:** antes de entregar una copia, THOR comprueba que a ninguna página le falte su contenido. Si le falta, avisa y no la entrega.
+- **Documentos de unos 500 MB:** una operación que no cabe en la memoria permitida avisa antes de empezar, en vez de cerrar el motor a la mitad. Si alcanza con uno nuevo, la ventana
+  cambia de motor sola y conserva los cambios sin guardar. El tope de 2 GB sigue igual.
+- **Restos temporales:** si Windows o THOR se cierran de golpe a mitad de una conversión, la próxima vez se borran las copias que quedaron. Solo toca archivos de THOR que nadie usa.
+- **Esc al arrastrar** un cuadro, una nota, una imagen o un dibujo: cancela aunque el teclado esté en otra parte, como la búsqueda.
+- **Zoom:** se escribe en la barra de página o se elige de una lista, y no se pierde el lugar.
+- **Corregido:** una hoja o una imagen desmesurada, de más de 65.535 puntos por lado, cerraba el motor al ocultar o comprimir, y una tabla interna
+  dañada impedía ocultar o proteger. Aparecieron en una campaña nueva de mensajes y PDF dañados al azar.
+- **Nombre y logotipo:** aclaración en [MARCA.md](MARCA.md). La licencia no cambia.
+- **Compilación:** las pruebas que esperan un texto que cambió van primero, y se puede invertir el orden para encontrar las que dependen de otra.
+
 ## [1.3.10-beta.1] — en preparación
 
 Mantenimiento, sin funciones nuevas. Compilación completa en Windows el 2026-12-29: 1.474 de 1.474 pruebas. No se publica por separado: entra en la 1.4.0.

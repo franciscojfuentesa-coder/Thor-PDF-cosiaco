@@ -537,7 +537,7 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         RequirePage(request.PageIndex);
-        RequireCopyAllowed();
+        RequireCopyAllowed(request.Reading);
         IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
         try
@@ -551,7 +551,7 @@ internal sealed partial class PdfEngine
                 if (bitmap == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "Memoria insuficiente para renderizar la página.");
                 double wide = request.PixelWidth / (double)(request.X1 - request.X0), tall = request.PixelHeight / (double)(request.Y1 - request.Y0);
                 FPDF_RenderPageBitmap(bitmap, page, (int)Math.Round(-request.X0 * wide), (int)Math.Round(-request.Y0 * tall), (int)Math.Round(wide), (int)Math.Round(tall), 0,
-                    request.WithText || !HasFieldIn(page, request) ? FPDF_ANNOT : 0);
+                    request.WithText || request.Reading || !HasFieldIn(page, request) ? FPDF_ANNOT : 0);
                 FPDFBitmap_Destroy(bitmap); // no libera el búfer externo
             }
             return payload;

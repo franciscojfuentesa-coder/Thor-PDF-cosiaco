@@ -172,5 +172,5 @@ La ventana y el aislamiento solo se prueban en Windows. Desde Linux se puede ade
 | `tools/desarrollo/faltan-traducciones.py` | Textos sin traducir |
 | `tools/desarrollo/verificar-lectores.py` | Abre los PDF guardados con otros lectores |
 | `tools/desarrollo/conversiones/` | Mide la calidad de las conversiones con documentos inventados |
-| `tools/desarrollo/comparar-versiones/` | Compara dos versiones en el mismo equipo (Windows) |
+| `tools/desarrollo/comparar-versiones/` | Compara dos versiones en el mismo equipo (Windows). En GitHub: «Run workflow» con `medir`, por ejemplo `navegar-mixto-1000 pestanas`, y `base` |
 | `tools/desarrollo/esperar-ci.sh` | Espera la compilación de GitHub y resume el resultado |

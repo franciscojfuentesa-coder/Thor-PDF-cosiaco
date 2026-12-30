@@ -11,6 +11,7 @@
 | I want to… | Where |
 |---|---|
 | Open a PDF | Home › Open (Ctrl+O), or drag the file into the window |
+| Use what applies to a spot on the page | Right-click right there: copy, highlight, add a note, open a comment… |
 | Search for text | Ctrl+F. Below the box, the list of results with their page |
 | Continue where I was | Open the file: it returns to the same place, with its zoom |
 | Go back after following a link | Alt+←, the mouse side button or the arrow in the page bar |
@@ -25,6 +26,7 @@
 | Protect with a password | Protect › Set password |
 | Remove hidden data before sharing | Protect › Clean hidden data |
 | Permanently redact information | Protect › Mark areas, then Apply redaction |
+| See what changed between two versions | Tools › Compare |
 | Recognize text in a scan | Tools › Recognize text (OCR) |
 | Translate English ↔ Spanish | Translate tab of the side panel |
 | Create a PDF from images or Office files | Convert › Create a PDF: From images / From Office |
@@ -37,7 +39,8 @@
 | ← / → | Previous or next page (on a zoomed page, it first moves across it) |
 | PgUp / PgDn, or Shift+Space / Space | Back or forward one screen |
 | Home / End | First or last page |
-| Ctrl+wheel, Ctrl++ and Ctrl+− | Zoom |
+| Ctrl+wheel, Ctrl++ and Ctrl+− | Zoom. With the wheel, towards what is under the pointer |
+| Esc, while still holding the mouse button | Cancels what you are dragging |
 | Ctrl+0 / Ctrl+1 / Ctrl+2 | Fit page / actual size / fit width |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+G | Go to a page |
@@ -57,6 +60,7 @@
   missing. The one in use stays highlighted.
 - **Page bar:** it hides by itself after 3 seconds. Move the mouse near the bottom of the document to see it. The pin button keeps it
   below the document. The page, zoom and view mode are always shown in the status bar.
+- **Exact zoom:** click the percentage, type a number from 10 to 800 and press Enter; Esc leaves it as it was. The arrow next to it offers the usual ones.
 - **Side panel:** drag its right edge to change the width; double-click restores it.
 - **Tabs:** a dot before the name means unsaved changes. Right-click to close several, copy the path or open the file location.
   Drag them to change their order (Esc cancels). Ctrl+Shift+T reopens the last one you closed, at the same place, but not the changes you chose not to save. THOR
@@ -65,7 +69,7 @@
   remembering it also deletes it. If the file changed, it opens from the start.
 - **Search:** “pagina” also finds “página”; check “Match accents” for exact text. The letter ñ is never confused with n. The list shows a fragment of each result,
   and you can stop the search and keep what was found.
-- **Recent files:** the search box on Home looks at the name and folder of the last 20 files. What you type is not saved.
+- **Recent files:** the first time, THOR asks whether to remember the PDFs you open; until you answer, it records none. You can change it in Preferences. The search box on Home looks at the name and folder of the last 20 files. What you type is not saved.
 
 ## Notes and comments
 
@@ -175,6 +179,21 @@ for those pages. OCR makes mistakes, especially with blurry scans or handwriting
 Translate tab in the side panel, English ↔ Spanish, offline. It translates the selection or the current page and keeps paragraphs and columns. If a figure, an email or an address didn't stay the same as
 in the original, it tells you. It is a machine translation: review it before using it.
 
+## Comparing two documents
+
+Tools → **Compare**. Choose the old document and the new one; if you already have both open, they are chosen for you.
+
+- They are shown side by side, with the changes marked and in a list on the right. Added text is green and underlined, removed text is red and struck through, changed text is amber and text that moved is blue.
+- **F8** goes to the next change and **Shift+F8** to the previous one, or click the list.
+- **Move together:** when you scroll one document, the other shows the same part of the text, even if it is on another page.
+- **Ignore headers and footers:** leaves out what changed at the top or bottom of the pages, such as the date or the numbering. The summary says how many changes were ignored.
+- **Compare images:** also looks for images, stamps and drawings that were added, removed, changed or moved. The same image saved by another program does not count as a change. If it looks the same but is not
+  identical, THOR says so: a very small detail, such as one digit on a scanned page, may go unnoticed.
+- **Save report:** puts the list of changes in an Excel file, with the page and the text before and after. Both PDFs must allow copying their content.
+- At first **only the text** is compared, and formatting is never compared. A scanned page has no text: THOR tells you which ones were not compared. If you recognize their text (OCR) first, they can be compared, but
+  recognition mistakes will look like changes too.
+- The files do not change and nothing leaves your computer. A long document takes a while: you can cancel.
+
 ## Converting to Word
 
 Convert › Word, or Save as. It works without Microsoft Word and the PDF isn't changed. THOR asks how it should turn out:
@@ -275,7 +294,8 @@ They are stored only on your computer. “Restore defaults” goes back to the i
   same password and the same restrictions. Adding its pages to another document, or redacting, requires the permissions password: first use Protect › Remove password and work with that copy. Properties
   shows what is allowed.
 - **Save a copy** keeps the password, permissions, form and attachments. Extracting, splitting or merging pages creates a new document,
-  and THOR tells you first what it would lose: attachments, form, hidden layers, internal links or bookmarks. Also in Process several files.
+  and THOR tells you first what it would lose: attachments, hidden layers, internal links or bookmarks. Also in Process several files. The form is kept and can still
+  be filled in; if two files use the same field name, the added one is renamed so each keeps its own data.
 
 - **When saving**, THOR writes a separate file, checks the result and only then replaces the previous one.
 

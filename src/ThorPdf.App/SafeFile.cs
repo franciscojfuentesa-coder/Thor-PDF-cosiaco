@@ -41,9 +41,10 @@ internal static class SafeFile
     /// <param name="known">Si el destino sigue como THOR lo vio la última vez; null si no lo conoce. Entonces basta con que no cambie
     /// mientras se guarda.</param>
     /// <param name="missing">Se llama si en el destino no hay ningún archivo, al empezar y justo antes de ponerlo; si lanza, no se crea.</param>
+    /// <param name="origin">El archivo del que sale el contenido: si vino de internet, el nuevo también lo dice.</param>
     /// <returns>Cómo quedó el archivo.</returns>
     public static async Task<FileStamp> WriteAsync(string target, Func<FileStream, Task> write, Func<SafeFileHandle, long, Task>? check = null,
-        Func<SafeFileHandle, Task<bool?>>? known = null, Action? missing = null)
+        Func<SafeFileHandle, Task<bool?>>? known = null, Action? missing = null, string? origin = null)
     {
         target = Path.GetFullPath(target);
         string temp = Beside(target, TempSuffix);
@@ -65,6 +66,7 @@ internal static class SafeFile
                     throw;
                 }
             }
+            OriginMark.Carry(temp, target, origin);
             Reached?.Invoke("escrito", temp);
             FileStamp written;
             using (var file = File.OpenHandle(temp, FileMode.Open, FileAccess.Read, FileShare.Read))

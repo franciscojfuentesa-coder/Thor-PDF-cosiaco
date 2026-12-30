@@ -33,6 +33,7 @@ public sealed class ToolBarTests : IDisposable
         RecentFiles.FilePath = Path.Combine(_dir, "recientes.json");
         Preferences.Reset();
         RecentFiles.Reset();
+        RecentFiles.SetEnabled(true); // como quien ya eligió recordar
         Preferences.Language = AppLanguage.Spanish;
         Preferences.Theme = AppTheme.Light;
     }
@@ -100,7 +101,7 @@ public sealed class ToolBarTests : IDisposable
         Refresh(w);
         var tools = Rows(w).SelectMany(r => r.Buttons).ToList();
         string[] enabled = [.. tools.Where(b => b.IsEnabled).Select(ToolRow.Label)];
-        Assert.Equal(["Abrir", "Pantalla completa", "Seguridad y autoprueba", "Desde imágenes", "Desde Office", "Procesar varios archivos",
+        Assert.Equal(["Abrir", "Pantalla completa", "Seguridad y autoprueba", "Desde imágenes", "Desde Office", "Comparar", "Procesar varios archivos",
             "Medir rendimiento", "Preferencias", "Atajos de teclado", "Acerca de THOR PDF"], enabled);
         Assert.All(tools.Where(b => !b.IsEnabled), b =>
         {

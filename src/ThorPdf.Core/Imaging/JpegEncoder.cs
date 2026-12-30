@@ -79,13 +79,16 @@ public static class JpegEncoder
         return c;
     }
 
+    /// <summary>Lo más ancho o alto que admite el formato.</summary>
+    public const int MaxSide = 65535;
+
     /// <summary>
     /// Codifica píxeles: <paramref name="channels"/> = 1 (gris) o 3 (R, G, B), filas contiguas sin relleno.
     /// <paramref name="quality"/> de 1 a 100 (escala IJG).
     /// </summary>
     public static byte[] Encode(ReadOnlySpan<byte> pixels, int width, int height, int channels, int quality)
     {
-        if (width is < 1 or > 65535 || height is < 1 or > 65535) throw new ArgumentOutOfRangeException(nameof(width), "Tamaño de imagen fuera de rango.");
+        if (width is < 1 or > MaxSide || height is < 1 or > MaxSide) throw new ArgumentOutOfRangeException(nameof(width), "Tamaño de imagen fuera de rango.");
         if (channels is not (1 or 3)) throw new ArgumentOutOfRangeException(nameof(channels));
         if (pixels.Length < (long)width * height * channels) throw new ArgumentException("Faltan píxeles.", nameof(pixels));
         quality = Math.Clamp(quality, 1, 100);

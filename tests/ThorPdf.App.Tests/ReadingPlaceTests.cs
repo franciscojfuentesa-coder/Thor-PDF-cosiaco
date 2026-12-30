@@ -35,6 +35,7 @@ public sealed class ReadingPlaceTests : IDisposable
         RecentFiles.FilePath = Path.Combine(_dir, "recientes.json");
         Preferences.Reset();
         RecentFiles.Reset();
+        RecentFiles.SetEnabled(true); // como quien ya eligió recordar
         Preferences.Language = AppLanguage.Spanish;
         Preferences.Theme = AppTheme.Light;
     }
@@ -527,16 +528,30 @@ public sealed class ReadingPlaceTests : IDisposable
         GC.Collect();
         long memory = GC.GetTotalMemory(true);
         double longest = 0;
+        // La ventana trabaja como siempre, sin pausas: antes esta prueba la detenía entre página y página y la búsqueda parecía diez veces más lenta. Cuánto tarda en responder lo pregunta
+        // otro hilo, con la prioridad de una tecla.
         void Watch(Task task)
         {
-            var frame = Stopwatch.StartNew();
-            while (!task.IsCompleted)
+            var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            bool done = false;
+            double worst = 0;
+            var asking = new Thread(() =>
             {
-                frame.Restart();
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Input);
-                longest = Math.Max(longest, frame.Elapsed.TotalMilliseconds);
-                Thread.Sleep(1);
-            }
+                while (!Volatile.Read(ref done))
+                {
+                    var asked = Stopwatch.StartNew();
+                    ui.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Input);
+                    worst = Math.Max(worst, asked.Elapsed.TotalMilliseconds);
+                    Thread.Sleep(20);
+                }
+                ui.BeginInvoke(() => frame.Continue = false);
+            }) { IsBackground = true };
+            task.ContinueWith(_ => Volatile.Write(ref done, true), TaskScheduler.Default);
+            asking.Start();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            asking.Join();
+            longest = Math.Max(longest, worst);
             task.GetAwaiter().GetResult();
         }
 
@@ -571,6 +586,143 @@ public sealed class ReadingPlaceTests : IDisposable
         Report($"Más de 100.000 coincidencias: {clock.ElapsedMilliseconds} ms; memoria de la ventana: +{grown / 1048576.0:0.0} MB");
         Assert.True(grown < 40L << 20);
         Assert.Contains("primeras 5000", doc.SearchSummary, StringComparison.Ordinal);
+    });
+
+    /// <summary>Cuánto demora cada paso de zoom, y si depende de cuántas páginas tenga el documento.</summary>
+    [Fact]
+    public void Zooming_CostsTheSame_InLongDocuments() => Session(w =>
+    {
+        var medians = new List<double>();
+        foreach (int pages in new[] { 10, 200, 2000 })
+        {
+            var doc = Open(w, File_($"Zoom {pages}.pdf", pages));
+            w.GoToPage(pages / 2);
+            WpfThread.PumpUntil(() => doc.Pages[pages / 2 - 1].Image is not null);
+            // Desde el 100 %, para volver exactamente al mismo zoom y poder comparar el lugar.
+            while (doc.Zoom > 1.001) NavigationCommands.DecreaseZoom.Execute(null, w);
+            while (doc.Zoom < 0.999) NavigationCommands.IncreaseZoom.Execute(null, w);
+            Assert.Equal(1, doc.Zoom);
+            w.GoToPage(pages / 2);
+            WpfThread.Pump();
+            var place = w.CapturePlace(doc)!;
+            var all = new List<double>();
+            var own = new List<double>();
+            for (int i = 0; i < 24; i++)
+            {
+                // Como Ctrl y la rueda: un paso, y la ventana lo muestra antes del siguiente.
+                var step = Stopwatch.StartNew();
+                (i / 6 % 2 == 0 ? NavigationCommands.IncreaseZoom : NavigationCommands.DecreaseZoom).Execute(null, w);
+                own.Add(step.Elapsed.TotalMilliseconds);
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+                all.Add(step.Elapsed.TotalMilliseconds);
+            }
+            var clock = Stopwatch.StartNew();
+            WpfThread.PumpUntil(() => doc.Pages.Where(p => p.IsRealized).All(p => p.Image is not null && !p.IsRendering && Math.Abs(p.RenderedZoom - doc.Zoom) < 0.001));
+            Assert.Equal(1, doc.Zoom);
+            Same(place, w.CapturePlace(doc), 4);
+            Assert.Equal(pages / 2, doc.CurrentPage);
+
+            var ratios = doc.Pages.Select(p => p.DisplayWidth).ToList();
+            double here = doc.Zoom;
+            var bare = Stopwatch.StartNew();
+            for (int i = 0; i < 10; i++) foreach (var p in doc.Pages.Where(p => !p.IsRealized)) p.ApplyZoom(here * (i % 2 == 0 ? 1.1 : 1), doc.Rotation);
+            double loop = bare.Elapsed.TotalMilliseconds / 10;
+            Assert.Equal(ratios, doc.Pages.Select(p => p.DisplayWidth));
+
+            all.Sort();
+            own.Sort();
+            medians.Add(all[12]);
+            Report($"Zoom con {pages:N0} páginas: cada paso {all[12]:0.0} ms (p95 {all[22]:0.0}), {own[12]:0.0} hasta recolocar; recorrer las páginas que no se ven, {loop:0.00} ms; nítido {clock.ElapsedMilliseconds} ms después del último");
+        }
+        // Con margen de sobra: solo detiene un cambio que lo vuelva proporcional al largo del documento.
+        Assert.True(medians[2] < medians[0] * 4 + 50, $"Con 2.000 páginas, {medians[2]:0} ms por paso; con 10, {medians[0]:0} ms.");
+    });
+
+    /// <summary>Con Ctrl y la rueda, lo que está bajo el cursor sigue ahí, también si los pasos llegan seguidos, y aunque se acerque y se aleje muchas veces.</summary>
+    [Theory]
+    [InlineData(ViewMode.Continuous)]
+    [InlineData(ViewMode.TwoPage)]
+    [InlineData(ViewMode.SinglePage)]
+    public void ZoomingAtTheCursor_KeepsThatPointUnderIt(ViewMode mode) => Session(w =>
+    {
+        var doc = Open(w, File_("Bajo el cursor.pdf", 40, mixed: mode != ViewMode.SinglePage));
+        doc.SetMode(mode);
+        WpfThread.Pump();
+        w.GoToPage(21);
+        WpfThread.Pump();
+        var viewer = (PageViewer)typeof(MainWindow).GetField("_viewer", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+        viewer.ZoomAt(doc, 2, new Point(-1, -1));
+        WpfThread.Pump();
+        var scroller = Scroller(w);
+        scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 40);
+        WpfThread.Pump();
+        var cursor = new Point(scroller.ViewportWidth * 0.55, scroller.ViewportHeight * 0.4);
+        // La página bajo el cursor, y qué punto de ella: en proporción, para compararlo con cualquier zoom.
+        (int Page, double U, double V)? Under() => viewer.Elements.Where(e => e.Key.Owner == doc && e.Value.IsVisible)
+            .Select(e => (Page: e.Key.Number, At: scroller.TranslatePoint(cursor, e.Value), e.Value.ActualWidth, e.Value.ActualHeight))
+            .Where(e => e.At.X >= 0 && e.At.Y >= 0 && e.At.X <= e.ActualWidth && e.At.Y <= e.ActualHeight)
+            .Select(e => ((int, double, double)?)(e.Page, e.At.X / e.ActualWidth, e.At.Y / e.ActualHeight)).FirstOrDefault();
+        var before = Under();
+        Assert.NotNull(before);
+        foreach (double[] steps in new double[][] { [3], [4, 6, 4, 3, 2], [3, 4, 6, 8, 6, 4, 3, 2, 3, 2] })
+        {
+            foreach (double zoom in steps)
+            {
+                viewer.ZoomAt(doc, zoom, cursor);
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+            WpfThread.Pump();
+            var after = Under();
+            Assert.True(after is { } a && before is { } b && a.Page == b.Page && Math.Abs(a.U - b.U) < 0.01 && Math.Abs(a.V - b.V) < 0.01,
+                $"{mode}, {string.Join(" → ", steps)}: estaba {before} y quedó {after}. Vista {scroller.ViewportWidth:0}×{scroller.ViewportHeight:0} en {scroller.HorizontalOffset:0}, {scroller.VerticalOffset:0} de " +
+                $"{scroller.ExtentWidth:0}×{scroller.ExtentHeight:0}; zoom {doc.Zoom}, página {doc.CurrentPage}; páginas: {string.Join("; ", viewer.Elements.Where(e => e.Key.Owner == doc).Select(e => $"{e.Key.Number} {(e.Value.IsVisible ? e.Value.TransformToAncestor(scroller).TransformBounds(new Rect(e.Value.RenderSize)).ToString(System.Globalization.CultureInfo.InvariantCulture) : "oculta")}"))}.");
+        }
+    });
+
+    /// <summary>Minimizada, la pestaña elegida también descansa; al volver, la página está a la vista y su motor se abre solo.</summary>
+    [Fact]
+    public void Minimized_TheCurrentTabRests_AndComesBackShowingItsPage() => Session(w =>
+    {
+        var doc = Open(w, File_("Minimizar.pdf", 30));
+        w.GoToPage(12);
+        WpfThread.PumpUntil(() => doc.Pages[11].Image is not null && !doc.Pages[11].IsRendering);
+        WpfThread.PumpUntil(() => doc.CanHibernate);
+        var place = w.CapturePlace(doc)!;
+
+        w.WindowState = WindowState.Minimized;
+        WpfThread.Pump();
+        Assert.NotNull(w.MinimizedSince);
+        WpfThread.Wait(w.RestIdleTabsAsync());
+        Assert.False(doc.IsHibernated); // recién minimizada, no
+
+        w.MinimizedSince = DateTime.UtcNow - TimeSpan.FromMinutes(4);
+        WpfThread.UntilFree(doc);
+        WpfThread.Wait(w.RestIdleTabsAsync());
+        Assert.True(doc.IsHibernated);
+        Assert.Null(doc.EngineProcessId);
+        Assert.NotNull(doc.Pages[11].Image);
+
+        var clock = Stopwatch.StartNew();
+        w.WindowState = WindowState.Normal;
+        WpfThread.Pump();
+        Assert.NotNull(doc.Pages[11].Image); // nunca en blanco
+        Assert.Null(w.MinimizedSince);
+        WpfThread.PumpUntil(() => doc.EngineProcessId is not null);
+        Report($"Volver de minimizada con el motor en reposo: la página, a la vista desde el comienzo; el motor, {clock.ElapsedMilliseconds} ms");
+        Same(place, w.CapturePlace(doc));
+        w.GoToPage(25);
+        WpfThread.PumpUntil(() => doc.Pages[24].Image is not null);
+
+        // Con cambios sin guardar no descansa.
+        w.AskBeforeExit = _ => MessageBoxResult.Yes; // al terminar se cierra sin guardarlos
+        WpfThread.Wait(doc.RotatePageAsync(doc.Pages[24], 1));
+        w.WindowState = WindowState.Minimized;
+        WpfThread.Pump();
+        w.MinimizedSince = DateTime.UtcNow - TimeSpan.FromMinutes(4);
+        WpfThread.Wait(w.RestIdleTabsAsync());
+        Assert.False(doc.IsHibernated);
+        w.WindowState = WindowState.Normal;
+        WpfThread.Pump();
     });
 
     [Fact]
