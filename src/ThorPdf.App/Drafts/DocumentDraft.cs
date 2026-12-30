@@ -96,6 +96,7 @@ internal sealed class DocumentDraft(DocumentViewModel doc)
                     Append(_file, slice.Steps);
                     _written = slice.Count;
                 }
+                DropRecovered(); // el nuevo pudo empezar antes de saber de cuál venía
                 Tell(null);
                 return true;
             }
@@ -162,8 +163,13 @@ internal sealed class DocumentDraft(DocumentViewModel doc)
             _file = null;
             DraftFolder.Remove(path);
         }
-        if (_recovered is { } before && DraftFolder.Remove(before)) _recovered = null;
+        DropRecovered();
         (_start, _written) = (-1, 0);
+    }
+
+    private void DropRecovered()
+    {
+        if (_recovered is { } before && DraftFolder.Remove(before)) _recovered = null;
     }
 
     /// <summary>El documento se cierra, guardado o porque se eligió no guardar: no queda borrador. Si es Windows el que se cierra, queda.</summary>

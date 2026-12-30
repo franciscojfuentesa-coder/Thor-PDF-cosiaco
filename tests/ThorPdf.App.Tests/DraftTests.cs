@@ -286,6 +286,27 @@ public sealed partial class DraftTests : ConversionWindow
         Assert.Empty(DraftFiles);
     });
 
+    /// <summary>Al recuperar, el borrador nuevo puede quedar escrito antes de que se le diga de cuál viene: el viejo se borra igual, o tras otra caída se ofrecería dos veces el mismo documento.</summary>
+    [Fact]
+    public void TheRecoveredDraft_Goes_EvenIfTheNewOneWasFirst() => InThor(() =>
+    {
+        Preferences.DraftDays = 7;
+        string path = Pdf("Ficticio.pdf", Document(2));
+        Window(w =>
+        {
+            var doc = Open(w, path);
+            Note(doc);
+            Safe(doc);
+            string now = Assert.Single(DraftFiles), before = Path.Combine(Drafts, "anterior" + DraftFolder.Extension);
+            File.WriteAllBytes(before, new byte[500]);
+            doc.Draft.Replaces(before);
+            Safe(doc); // sin ningún cambio más
+            Assert.Equal([now], DraftFiles);
+        }, crash: true);
+        Window(w => Assert.Equal("", string.Join("\n", Recover(w, 1))));
+        Assert.Empty(DraftFiles);
+    });
+
     /// <summary>El archivo cambió, o ya no está: no se le aplica nada, se dice por qué y el borrador sigue ahí por si vuelve.</summary>
     [Fact]
     public void AnotherFileInItsPlace_IsNotTouched() => InThor(() =>
