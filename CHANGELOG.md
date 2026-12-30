@@ -7,6 +7,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - **Comparar con un documento escaneado da muchos menos cambios falsos:** además de leer la foto con OCR, THOR dibuja las dos páginas y mira cada lugar en que el texto no coincide. Los puntos de un índice, un logotipo leído como
   letras, las rayas de una tabla o una palabra mal leída ya no aparecen como cambios si se ven iguales. Las imágenes de un documento se buscan en la foto del otro, y se avisa de un timbre o una firma que el otro no tiene.
   Un informe de prueba convertido en fotos pasó de 20 cambios falsos a ninguno, y todas las cifras, nombres, fechas y montos cambiados a propósito se siguen encontrando. Se puede desmarcar para ver la lista tal como se leyó.
+- **Comparar con una hoja de más o de menos:** los encabezados ya no aparecen todos como cambiados. Y si a cada documento le falta el encabezado en una hoja distinta, ahora se dicen las dos.
 - **Leer usa menos memoria:** las páginas que ya se vieron se guardan comprimidas, sin perder un solo punto. Caben muchas más en la mitad del espacio, y volver a ellas sigue sin pedirlas de nuevo al motor.
 - **Convertir páginas con fotos a Word y PowerPoint tarda menos:** cada imagen se prepara en cerca de dos tercios del tiempo, y queda idéntica.
 - **Un documento que se cierra suelta su archivo antes de darse por cerrado,** también si el cierre se pidió dos veces.
