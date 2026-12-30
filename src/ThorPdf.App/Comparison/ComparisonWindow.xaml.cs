@@ -408,10 +408,13 @@ public sealed partial class ComparisonWindow : Window
     internal void Step(int direction)
     {
         if (_entries.Count == 0) return;
-        int at = Changes.SelectedIndex;
-        // Al final no da la vuelta sin avisar: se queda, y la posición lo dice.
-        Changes.SelectedIndex = at < 0 ? (direction > 0 ? 0 : _entries.Count - 1) : Math.Clamp(at + direction, 0, _entries.Count - 1);
-        if (Selected is { } entry) Changes.ScrollIntoView(entry);
+        int at = Changes.SelectedIndex, count = _entries.Count;
+        // Del último pasa al primero, y al revés; «1 de 5» dice en cuál se está.
+        int next = at < 0 ? (direction > 0 ? 0 : count - 1) : (at + direction + count) % count;
+        Changes.SelectedIndex = next;
+        if (Selected is not { } entry) return;
+        if (next == at) GoTo(entry); // hay uno solo
+        Changes.ScrollIntoView(entry);
     }
 
     private void UpdatePosition() => Position.Text = _entries.Count == 0 ? "" : L.F($"{Changes.SelectedIndex + 1} de {_entries.Count}");
@@ -445,7 +448,8 @@ public sealed partial class ComparisonWindow : Window
             case Key.OemMinus or Key.Subtract when keys == ModifierKeys.Control: Zoom(0.8); break;
             case Key.D2 or Key.NumPad2 when keys == ModifierKeys.Control: FitBoth(); break;
             case Key.F9 when keys == ModifierKeys.None: LookClosely(!IsClose); break;
-            case Key.Escape when keys == ModifierKeys.None && IsClose: LookClosely(false); break;
+            // Con un número a medio escribir, Esc es para dejarlo como estaba.
+            case Key.Escape when keys == ModifierKeys.None && IsClose && !_old.Pages.Editing && !_new.Pages.Editing: LookClosely(false); break;
             default: e.Handled = false; break;
         }
     }

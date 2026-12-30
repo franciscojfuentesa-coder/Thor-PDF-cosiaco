@@ -84,7 +84,9 @@ public sealed partial class ComparisonWindowTests(ITestOutputHelper output) : ID
             Assert.NotEmpty(entry.Text);
             w.Step(1);
         }
-        Assert.Equal(5, w.List.SelectedIndex); // en el último se queda
+        Assert.Equal(0, w.List.SelectedIndex); // del último vuelve al primero
+        w.Step(-1);
+        Assert.Equal(5, w.List.SelectedIndex); // y al revés
         w.Step(-1);
         Assert.Equal(4, w.List.SelectedIndex);
         SaveProblemDialogTests.Picture(w, "comparador");
