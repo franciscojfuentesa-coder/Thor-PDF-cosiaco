@@ -201,6 +201,9 @@ Herramientas → **Comparar**. Elija el documento anterior y el nuevo; si ya tie
 - **Leer escaneados (OCR):** reconoce el texto de esas páginas para poder compararlas, por ejemplo un contrato firmado en papel con su original. Tarda unos segundos por página. **El resultado es aproximado:** lo que parece
   un error de lectura, como una tilde o una viñeta, dice «dudoso», y con **Ignorar los cambios dudosos** se deja fuera. Una cifra distinta se muestra siempre, y conviene mirarla en la hoja: el reconocimiento también
   confunde números.
+- **Comprobar el OCR mirando las páginas:** viene marcada. Cuando THOR lee un escaneado, dibuja además las dos páginas y mira cada lugar en que el texto no coincide. Si se ven iguales, lo que falló fue la lectura y no
+  aparece en la lista; el resumen dice en cuántos lugares pasó. También busca en la foto las imágenes y los logotipos del otro documento, y los timbres o firmas que el otro no tiene. Desmárquela para ver la lista tal como
+  se leyó. Dos letras casi iguales, como «I» y «l», pueden no distinguirse en una foto mala, y los colores no se comparan.
 - Los archivos no cambian y nada sale de su equipo. Un documento largo demora: se puede cancelar.
 
 ## Convertir a Word

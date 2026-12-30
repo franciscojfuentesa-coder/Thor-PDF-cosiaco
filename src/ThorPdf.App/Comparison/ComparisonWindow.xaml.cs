@@ -20,6 +20,10 @@ public sealed partial class ComparisonWindow : Window
     private readonly ComparisonSide _old, _new;
     private List<ChangeEntry> _entries = [];
     private ComparisonResult? _result, _whole;
+
+    /// <summary>La comparación solo con lo que leyó el OCR, sin haber mirado las páginas; null si no se miró ninguna.</summary>
+    private ComparisonResult? _asRead;
+    private ComparisonResult? _looked;
     private CancellationTokenSource? _stopStep;
     private PageArea? _leader;
     private double _ratio = 1;
@@ -105,9 +109,12 @@ public sealed partial class ComparisonWindow : Window
             Progress.IsIndeterminate = true;
             var (old, @new) = (_old.Text!, _new.Text!);
             var result = await Task.Run(() => DocumentComparison.Compare(old, @new, ct), ct);
+            string? trouble = null;
+            if (result.Old.RecognizedPages + result.New.RecognizedPages > 0) (result, trouble) = await LookAtPagesAsync(result);
             await ShowAsync(result, ct);
             Options.IsEnabled = true;
             ExplainOptions();
+            if (trouble is not null) Notes.Text = trouble + " " + ComparisonWords.Notes(_result!);
         }
         catch (OperationCanceledException)
         {
@@ -172,6 +179,9 @@ public sealed partial class ComparisonWindow : Window
         IgnoreDoubtful.IsEnabled = whole.Changes.Any(c => c.Doubtful);
         if (!IgnoreDoubtful.IsEnabled) IgnoreDoubtful.ToolTip = L.T("No hay cambios dudosos. Solo aparecen al comparar texto reconocido (OCR).");
         else IgnoreDoubtful.ToolTip = L.T("Deja fuera lo que parece un error del reconocimiento de texto, como una tilde o una viñeta. Una cifra distinta se muestra siempre.");
+        CheckReading.IsEnabled = _looked is not null;
+        if (_looked is null) CheckReading.ToolTip = L.T("Solo sirve si hay páginas con texto reconocido (OCR) y la misma página en el otro documento.");
+        else CheckReading.ToolTip = L.T("Dibuja las dos páginas y deja fuera lo que el OCR leyó distinto pero se ve igual. Desmárquela para ver la lista tal como se leyó.");
         RecognizeButton.IsEnabled = _old.Unread.Count + _new.Unread.Count > 0;
         if (!RecognizeButton.IsEnabled) RecognizeButton.ToolTip = whole.Old.PagesWithoutText.Count + whole.New.PagesWithoutText.Count == 0
             ? L.T("Todas las páginas tienen texto: no hace falta.") : L.T("Ya se intentó con las páginas que no tienen texto.");
@@ -216,7 +226,9 @@ public sealed partial class ComparisonWindow : Window
             ct.ThrowIfCancellationRequested();
             _old.Use(texts[0]);
             _new.Use(texts[1]);
-            await ShowAsync(result, CancellationToken.None); // de aquí en adelante no se corta: la lista y las páginas deben hablar del mismo texto
+            // De aquí en adelante la lista y las páginas deben hablar del mismo texto: cancelar deja sin mirar lo que falte, y no lo leído.
+            (result, trouble) = await LookAtPagesAsync(result);
+            await ShowAsync(result, CancellationToken.None);
             if ((_old.Refused ?? _new.Refused) is { } why) trouble = L.F($"Hubo páginas que no se pudieron reconocer: {L.M(why)}");
         }
         catch (OperationCanceledException)
@@ -236,6 +248,69 @@ public sealed partial class ComparisonWindow : Window
             if (trouble is not null && IsVisible) Notes.Text = trouble + " " + ComparisonWords.Notes(_result!);
         }
     }
+
+    /// <summary>
+    /// Un OCR lee mal un logotipo, los puntos de un índice o una tabla, y cada error parecía un cambio. Se dibujan las dos páginas y se mira si dicen lo mismo en ese lugar. Cancelar se atiende entre una
+    /// página y otra, y deja la comparación de lo leído, sin mirar.
+    /// </summary>
+    private async Task<(ComparisonResult Result, string? Trouble)> LookAtPagesAsync(ComparisonResult read)
+    {
+        (_asRead, _looked) = (null, null);
+        CheckReading.IsChecked = true;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        var before = _stopStep;
+        _stopStep = stop;
+        var ct = stop.Token;
+        try
+        {
+            var (oldSizes, newSizes, result) = (_old.Sizes, _new.Sizes, read);
+            // Primero las páginas reconocidas del nuevo y después las del anterior: puede haber en los dos.
+            foreach (bool readIsNew in new[] { true, false })
+            {
+                var from = result;
+                if (await Task.Run(() => ScanReading.Plan(from, readIsNew, oldSizes, newSizes), ct) is not { } plan) continue;
+                var (model, photo) = readIsNew ? (_old, _new) : (_new, _old);
+                (Progress.IsIndeterminate, Progress.Maximum) = (false, plan.Pairs.Count);
+                Task looking = Task.CompletedTask;
+                for (int i = 0; i < plan.Pairs.Count; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    (Progress.Value, WorkText.Text) = (i, L.F($"Mirando las dos páginas juntas: {i + 1} de {plan.Pairs.Count}…"));
+                    var pair = plan.Pairs[i];
+                    // Mientras se mira una, los motores dibujan la que sigue.
+                    var drawn = await Task.WhenAll(model.DrawAsync(pair.Model), photo.DrawAsync(pair.Read));
+                    await looking;
+                    if (drawn is [{ } a, { } b]) looking = Task.Run(() => plan.Look(pair, a, b), CancellationToken.None);
+                }
+                await looking;
+                WorkText.Text = L.T("Buscando las diferencias…");
+                Progress.IsIndeterminate = true;
+                result = await Task.Run(() => plan.Finish(ct), ct);
+            }
+            if (result.Checks is not null) (_asRead, _looked) = (read, result);
+            return (result, null);
+        }
+        catch (OperationCanceledException) when (!_stop.IsCancellationRequested)
+        {
+            return (read, L.T("Se canceló antes de mirar todas las páginas: hay más errores del reconocimiento en la lista."));
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OutOfMemoryException)
+        {
+            return (read, L.F($"No se pudieron mirar las páginas, y hay más errores del reconocimiento en la lista: {L.M(ex.Message)}"));
+        }
+        finally
+        {
+            _stopStep = before;
+        }
+    }
+
+    /// <summary>La lista con lo que se miró en las páginas, o tal como lo leyó el OCR: nada queda oculto.</summary>
+    private void CheckReading_Click(object sender, RoutedEventArgs e) => Work = After(Work, async () =>
+    {
+        if ((CheckReading.IsChecked == true ? _looked : _asRead) is not { } whole) return;
+        await ShowAsync(whole, _stop.Token);
+        ExplainOptions();
+    });
 
     private void Pictures_Click(object sender, RoutedEventArgs e) => Work = After(Work, ComparePicturesAsync);
 
@@ -259,6 +334,13 @@ public sealed partial class ComparisonWindow : Window
             Progress.IsIndeterminate = true;
             var (a, b) = (_old.Looks!, _new.Looks!);
             var result = await Task.Run(() => FigureComparison.Add(whole, a, b, ct), ct);
+            // Sirven para las dos listas: la que se miró y la que solo se leyó.
+            if (_asRead is { Figures: null } asRead && _looked is { } looked)
+            {
+                var other = ReferenceEquals(whole, asRead) ? looked : asRead;
+                var both = await Task.Run(() => FigureComparison.Add(other, a, b, ct), ct);
+                (_asRead, _looked) = ReferenceEquals(whole, asRead) ? (result, both) : (both, result);
+            }
             await ShowAsync(result, ct);
         }
         catch (OperationCanceledException)

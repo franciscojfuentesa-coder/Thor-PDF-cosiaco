@@ -2,8 +2,9 @@ namespace ThorPdf.Core.Comparison;
 
 /// <summary>Lo que se comparó de las imágenes.</summary>
 /// <param name="Nearly">Las que se ven igual pero no lo son punto por punto: puede ser solo la manera de guardarlas, o un detalle muy pequeño.</param>
-/// <param name="Undrawn">Las que no se pudieron dibujar, y por eso no se compararon.</param>
-public sealed record FigureTotals(int Old, int New, int Nearly, int Undrawn);
+/// <param name="Undrawn">Las que no se pudieron dibujar, o no se pudieron buscar en la foto de su página, y por eso no se compararon.</param>
+/// <param name="Scanned">Las que se buscaron en la foto de su página, porque el otro documento es un escaneo.</param>
+public sealed record FigureTotals(int Old, int New, int Nearly, int Undrawn, int Scanned = 0);
 
 /// <summary>
 /// Qué imágenes, sellos y dibujos cambiaron. Se busca cada una por cómo se ve, no por su lugar: si un párrafo nuevo las corre, no cambiaron. La misma en muchas páginas, como un logotipo,
@@ -29,7 +30,7 @@ public static class FigureComparison
     {
         private readonly List<DocumentChange> _changes = [];
         private readonly List<(ComparedFigure Old, ComparedFigure New)> _anchors = [];
-        private int _nearly;
+        private int _nearly, _scanned, _unseen;
 
         private sealed record Item(ComparedFigure Figure, FigureLook Look, int Id);
 
@@ -37,6 +38,8 @@ public static class FigureComparison
         {
             var ids = Identify();
             List<Item> before = Items(text.Old, old, ids, ChangeKind.PageRemoved), after = Items(text.New, @new, ids, ChangeKind.PageAdded);
+            TakeScanned(before, fromOld: true);
+            TakeScanned(after, fromOld: false);
             TakeRunning(before, after);
 
             // Las que siguen, en el mismo orden.
@@ -81,8 +84,41 @@ public static class FigureComparison
             foreach (var g in left.Select(i => before[i]).GroupBy(i => i.Id).Where(g => !renewed.Exists(r => r.Item1 == g.Key))) Told(ChangeKind.FigureRemoved, g.Select(i => i.Figure), []);
             foreach (var g in free.Order().Select(n => after[n]).GroupBy(i => i.Id).Where(g => !renewed.Exists(r => r.Item2 == g.Key))) Told(ChangeKind.FigureAdded, [], g.Select(i => i.Figure));
 
-            var totals = new FigureTotals(text.Old.Figures.Count, text.New.Figures.Count, _nearly, old.Count(l => l is null) + @new.Count(l => l is null));
+            var totals = new FigureTotals(text.Old.Figures.Count, text.New.Figures.Count, _nearly, old.Count(l => l is null) + @new.Count(l => l is null) + _unseen, _scanned);
             return text.With(_changes, totals);
+        }
+
+        /// <summary>
+        /// Las que en el otro documento caen en una página escaneada. Ahí no hay imágenes sueltas: la página entera es una foto, y un logotipo que está en las dos parecía eliminado. Se dice lo que se vio al
+        /// buscarlas en la foto; si no se pudo, que no se compararon.
+        /// </summary>
+        private void TakeScanned(List<Item> items, bool fromOld)
+        {
+            var there = fromOld ? text.New : text.Old;
+            if (there.RecognizedPages == 0) return;
+            var found = new Dictionary<ComparedFigure, SeenFigure>();
+            var pages = (text.Checks?.Seen ?? new Dictionary<(bool, int), SeenPage>()).Where(p => p.Key.Old != fromOld).OrderBy(p => p.Key.Page).Select(p => p.Value).ToList();
+            // La misma página puede haberse mirado junto a dos: vale donde esté.
+            foreach (var f in pages.SelectMany(p => p.Figures)) if (!found.TryGetValue(f.Figure, out var known) || f.Same < known.Same) found[f.Figure] = f;
+            var differ = new List<(Item Item, SeenFigure Seen)>();
+            items.RemoveAll(item =>
+            {
+                if (found.TryGetValue(item.Figure, out var seen))
+                {
+                    _scanned++;
+                    if (seen.Same != SameZone.Yes) differ.Add((item, seen));
+                    return true;
+                }
+                if (!there.IsRecognized(PageOf(item.Figure, fromOld))) return false;
+                _unseen++;
+                return true;
+            });
+            foreach (var g in differ.GroupBy(d => (d.Item.Id, d.Seen.Same, d.Seen.Empty)))
+            {
+                List<ComparedFigure> here = [.. g.Select(d => d.Item.Figure)], other = g.Key.Empty ? [] : [.. g.Select(d => d.Seen.There)];
+                Told(!g.Key.Empty ? ChangeKind.FigureModified : fromOld ? ChangeKind.FigureRemoved : ChangeKind.FigureAdded, fromOld ? here : other, fromOld ? other : here, doubtful: g.Key.Same == SameZone.Unsure);
+            }
+            foreach (var ink in pages.SelectMany(p => p.Ink)) Told(fromOld ? ChangeKind.FigureAdded : ChangeKind.FigureRemoved, fromOld ? [] : [ink], fromOld ? [ink] : []);
         }
 
         private void Same(Item a, Item b)
@@ -178,13 +214,13 @@ public static class FigureComparison
             return Math.Min(0.99, place / 2 + pages * 0.3 + shape / 10 + size / 10);
         }
 
-        private void Told(ChangeKind kind, IEnumerable<ComparedFigure> before, IEnumerable<ComparedFigure> after, IReadOnlyList<int>? missing = null)
+        private void Told(ChangeKind kind, IEnumerable<ComparedFigure> before, IEnumerable<ComparedFigure> after, IReadOnlyList<int>? missing = null, bool doubtful = false)
         {
             List<ComparedFigure> a = [.. before.OrderBy(f => f.Page)], b = [.. after.OrderBy(f => f.Page)];
             int oldPage = a.Count > 0 ? a[0].Page : missing?[0] ?? PageOf(b[0], fromOld: false), newPage = b.Count > 0 ? b[0].Page : missing?[0] ?? PageOf(a[0], fromOld: true);
             _changes.Add(new DocumentChange(kind, At(text.Old, a.Count > 0 ? a[0] : b[0] with { Page = oldPage }), At(text.New, b.Count > 0 ? b[0] : a[0] with { Page = newPage }))
             {
-                OldFigures = a, NewFigures = b, OldPage = oldPage, NewPage = newPage, Missing = missing ?? [],
+                OldFigures = a, NewFigures = b, OldPage = oldPage, NewPage = newPage, Missing = missing ?? [], Doubtful = doubtful,
             });
         }
 

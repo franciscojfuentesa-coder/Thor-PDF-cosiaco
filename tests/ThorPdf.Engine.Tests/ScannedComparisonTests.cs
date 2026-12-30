@@ -89,7 +89,12 @@ public sealed class ScannedComparisonTests(ITestOutputHelper output)
     [Fact]
     public void ThePlantedChanges_AreFoundInAScan()
     {
-        var result = Compare("cambiada-libreoffice", 200, 0.7, 12).WithoutDoubtful();
+        HasThePlantedChanges(Compare("cambiada-libreoffice", 200, 0.7, 12).WithoutDoubtful());
+    }
+
+    /// <summary>Los seis cambios del contrato, y pocos más.</summary>
+    internal static void HasThePlantedChanges(ComparisonResult result)
+    {
         var by = result.Changes.ToLookup(c => c.Kind);
         Assert.Contains(by[ChangeKind.Modified], c => Text(result.New, c.New) == "PALABRANUEVA");
         Assert.Contains(by[ChangeKind.Modified], c => Text(result.New, c.New) == "9.999");

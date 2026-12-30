@@ -19,6 +19,9 @@ public enum ComparedWordFlags : byte
 
     /// <summary>Empieza un renglón.</summary>
     Line = 8,
+
+    /// <summary>La leyó un OCR donde el otro documento no dice nada, y las dos hojas se parecen ahí: quizás está en las dos.</summary>
+    Unsure = 16,
 }
 
 /// <summary>Una palabra y su lugar: <paramref name="X"/>, <paramref name="Y"/>, <paramref name="W"/> y <paramref name="H"/> van de 0 a 1 dentro de la página.</summary>
@@ -96,6 +99,24 @@ public sealed class ComparedText
         _edges.Clear();
         _known.Clear();
         return this;
+    }
+
+    /// <summary>El mismo documento con sus páginas leídas de nuevo: ver <see cref="ScanReading"/>.</summary>
+    internal ComparedText Reread(IEnumerable<IReadOnlyList<ComparedWord>> pages, IEnumerable<ComparedWord> runningWords, IEnumerable<RunningLine> running)
+    {
+        var text = new ComparedText { FiguresTruncated = FiguresTruncated, Hidden = Hidden, Truncated = Truncated };
+        text._silent.AddRange(_silent);
+        text._recognized.UnionWith(_recognized);
+        text._figures.AddRange(_figures);
+        foreach (var page in pages)
+        {
+            text._starts.Add(text._words.Count);
+            text._words.AddRange(page);
+        }
+        text._runningWords.AddRange(runningWords);
+        text._running.AddRange(running);
+        text._finished = true;
+        return text;
     }
 
     private void TakeOut(List<(string Pattern, List<RunningText.Candidate> Lines)> repeated)

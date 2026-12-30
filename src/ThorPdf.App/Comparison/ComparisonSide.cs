@@ -152,6 +152,25 @@ internal sealed class ComparisonSide : IAsyncDisposable
         Looks = null; // las figuras son otras: la foto de una página reconocida ya no es una
     }
 
+    /// <summary>El tamaño de cada página, en puntos.</summary>
+    public IReadOnlyList<(float W, float H)> Sizes => [.. Document!.Pages.Select(p => (p.WidthPt, p.HeightPt))];
+
+    /// <summary>Dibuja una página para mirarla junto a la del otro documento.</summary>
+    /// <returns>Null si no se puede dibujar: no impide mirar las demás.</returns>
+    public async Task<SheetImage?> DrawAsync(RenderPartRequest page)
+    {
+        try
+        {
+            var client = Document?.Client ?? throw new EngineFaultedException(L.T("El motor aislado de este documento se detuvo."));
+            var drawn = await client.RenderPartAsync(page, CancellationToken.None);
+            return await Task.Run(() => new SheetImage(drawn.Pixels.AsSpan(drawn.Offset, page.PixelWidth * page.PixelHeight * 4), page.PixelWidth, page.PixelHeight));
+        }
+        catch (EngineErrorException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Dibuja cada imagen, sello o dibujo, de a uno. Cancelar se atiende entre uno y otro, y no pierde lo leído.</summary>
     public async Task LookAsync(Action<int> seen, CancellationToken ct)
     {

@@ -58,6 +58,7 @@ internal static class ComparisonWords
         if (r.Old.RecognizedPages + r.New.RecognizedPages > 0) 
         {
             notes.Add(L.T("El resultado es aproximado: hay páginas con texto reconocido (OCR), y sus errores parecen cambios."));
+            if (r.Checks is { } seen && seen.Misread + seen.Noise > 0) notes.Add(L.F($"En {seen.Misread + seen.Noise} lugares el OCR leyó otra cosa, pero las dos páginas se ven iguales: no están en la lista."));
             if (r.Changes.Any(c => c.Doubtful)) notes.Add(L.T("Los que dicen «dudoso» quizás lo sean. Revise también las cifras."));
         }
         if (r.Old.Hidden + r.New.Hidden > 0) notes.Add(L.T("Hay texto que está en el archivo pero no se ve en la página: no se comparó."));
@@ -69,7 +70,8 @@ internal static class ComparisonWords
             else if (figures.Nearly > 1) notes.Add(L.F($"{figures.Nearly} imágenes se ven iguales, pero no lo son punto por punto: puede ser solo la manera de guardarlas, o un detalle muy pequeño."));
             if (figures.Undrawn > 0) notes.Add(L.F($"No se pudieron comparar {figures.Undrawn} imágenes."));
             if (r.Old.FiguresTruncated || r.New.FiguresTruncated) notes.Add(L.F($"Hay demasiadas imágenes: se compararon las primeras {ComparedText.MaxFigures}."));
-            if (r.Old.RecognizedPages + r.New.RecognizedPages > 0) notes.Add(L.T("De las páginas con texto reconocido se compara el texto, no la foto."));
+            if (figures.Scanned > 0) notes.Add(L.T("Las imágenes de un documento se buscaron en la foto de la misma página del otro."));
+            else if (r.Old.RecognizedPages + r.New.RecognizedPages > 0) notes.Add(L.T("De las páginas con texto reconocido se compara el texto, no la foto."));
             notes.Add(L.T("Las imágenes se comparan por cómo se ven. No se compara el formato."));
         }
         return string.Join(" ", notes);

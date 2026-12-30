@@ -78,6 +78,9 @@ public sealed class ComparisonResult
     /// <summary>Los dudosos que no están en la lista, porque se pidió ignorarlos.</summary>
     public int IgnoredDoubtful { get; init; }
 
+    /// <summary>Lo que se miró en las dos páginas porque un OCR leyó otra cosa; null si no hizo falta o no se pudo.</summary>
+    public ScanChecks? Checks { get; init; }
+
     /// <summary>El mismo resultado sin los encabezados y pies. Lo que se saca se cuenta: quien lo lea tiene que saberlo.</summary>
     public ComparisonResult WithoutRunning() => Copy([.. Changes.Where(c => c.Kind != ChangeKind.Running)], Figures, Ignored + Count(ChangeKind.Running), IgnoredDoubtful);
 
@@ -92,8 +95,10 @@ public sealed class ComparisonResult
         return Copy([.. Changes.Where(c => c.Kind == ChangeKind.Running), .. rest], totals, Ignored, IgnoredDoubtful);
     }
 
+    internal ComparisonResult With(ScanChecks checks) => new() { Old = Old, New = New, Changes = Changes, Unrelated = Unrelated, Kept = Kept, Figures = Figures, Ignored = Ignored, IgnoredDoubtful = IgnoredDoubtful, Checks = checks };
+
     private ComparisonResult Copy(IReadOnlyList<DocumentChange> changes, FigureTotals? figures, int ignored, int doubtful) =>
-        new() { Old = Old, New = New, Changes = changes, Unrelated = Unrelated, Kept = Kept, Figures = figures, Ignored = ignored, IgnoredDoubtful = doubtful };
+        new() { Old = Old, New = New, Changes = changes, Unrelated = Unrelated, Kept = Kept, Figures = figures, Ignored = ignored, IgnoredDoubtful = doubtful, Checks = Checks };
 
     public int Count(ChangeKind kind) => Changes.Count(c => c.Kind == kind);
 
@@ -183,9 +188,12 @@ public static class DocumentComparison
                 return read && Misreading.MayBe(o.Text.Replace(" ", ""), n.Text.Replace(" ", "")) ? change with { Doubtful = true } : change;
             }
             if (change.Kind is not (ChangeKind.Added or ChangeKind.Removed or ChangeKind.Modified)) return change;
+            if ((change.Kind == ChangeKind.Added && Unsure(@new, change.New)) || (change.Kind == ChangeKind.Removed && Unsure(old, change.Old))) return change with { Doubtful = true };
             return (Read(old, change.Old) || Read(@new, change.New)) && Misreading.MayBe(Joined(old, change.Old), Joined(@new, change.New)) ? change with { Doubtful = true } : change;
 
             static string Joined(ComparedText text, WordSpan span) => string.Concat(text.Words.Skip(span.Start).Take(span.Length).Select(w => w.Text));
+
+            static bool Unsure(ComparedText text, WordSpan span) => text.Words.Skip(span.Start).Take(span.Length).All(w => (w.Flags & ComparedWordFlags.Unsure) != 0);
 
             // Donde no está, cuenta la página en que iría.
             static bool Read(ComparedText text, WordSpan span)
@@ -214,6 +222,8 @@ public static class DocumentComparison
                 // Está en los dos, pero en uno falta en más páginas. Las que se agregaron o se quitaron ya se dicen.
                 var absentOld = Absent(old, line, pages.Select(c => c.Kind == ChangeKind.PageRemoved ? c.OldPage : -1));
                 var absentNew = Absent(@new, same, pages.Select(c => c.Kind == ChangeKind.PageAdded ? c.NewPage : -1));
+                // Con las mismas páginas en los dos, las que tampoco lo tenían antes no son un cambio.
+                if (old.PageCount == @new.PageCount && !pages.Exists(c => c.Kind is ChangeKind.PageAdded or ChangeKind.PageRemoved or ChangeKind.PageMoved)) (absentOld, absentNew) = ([.. absentOld.Except(absentNew)], [.. absentNew.Except(absentOld)]);
                 if (absentNew.Count > absentOld.Count) changes.Add(new DocumentChange(ChangeKind.Running, default, default) { OldRunning = line, Missing = absentNew });
                 else if (absentOld.Count > absentNew.Count) changes.Add(new DocumentChange(ChangeKind.Running, default, default) { NewRunning = same, Missing = absentOld });
             }
