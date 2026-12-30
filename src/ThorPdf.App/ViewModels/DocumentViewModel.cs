@@ -522,6 +522,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         OnPropertyChanged(nameof(TabTitle));
         OnPropertyChanged(nameof(TabToolTip));
         OnPropertyChanged(nameof(ShowsRecoveryLost));
+        if (_draft is not null || (HasUnsavedChanges && Drafts.DraftStore.Enabled)) Draft.Touch();
     }
 
     public void Load(RenderClient client, DocumentInfo info)
@@ -540,6 +541,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     {
         _client = client;
         client.Changed += Changes.Add;
+        client.Changed += _ => _draft?.Touch();
         client.AnnotationsPurged += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
         {
             if (_client == client) NotesRenumbered();
@@ -571,6 +573,12 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         : EngineStopped ? DocumentEngine.Stopped
         : IsHibernated ? DocumentEngine.Resting
         : _client is null ? DocumentEngine.Opening : DocumentEngine.Active;
+
+    /// <summary>Vuelve de la última vez y todavía no se elige: sin archivo abierto ni motor. Al elegirla, otra ocupa su lugar.</summary>
+    public bool IsWaiting { get; init; }
+
+    /// <summary>En espera, y ya se está abriendo.</summary>
+    internal bool IsArriving { get; set; }
 
     /// <summary>La pestaña está en reposo: sin motor hasta que se vuelva a mirar.</summary>
     public bool IsHibernated { get; private set; }
@@ -908,6 +916,14 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         }
         EngineStopped = false;
         Error = null;
+        ShowRepeated(sizes);
+        UnsavedChanged();
+        HistoryChanged();
+    }
+
+    /// <summary>El motor repitió cambios por su cuenta: se dibuja y se lee todo otra vez.</summary>
+    private void ShowRepeated(PageSize[] sizes)
+    {
         _textBlocks.Clear();
         _pageAnnotations.Clear();
         ClearImageCache();
@@ -924,8 +940,6 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
             page.Thumb = null;
             if (page.IsThumbRealized) RequestThumbnail(page);
         }
-        UnsavedChanged();
-        HistoryChanged();
         if (_commentsPanelOpen) _ = LoadCommentsAsync();
         if (_selectedKey is { } selected) _ = FollowSelectedAsync([selected.Page]);
     }
@@ -975,6 +989,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         HasFullAccess = info.HasFullAccess;
         CanAnnotate = info.CanAnnotate;
         CanCopy = info.CanCopy;
+        OnPropertyChanged(nameof(CanCopy)); // la pestaña ya estaba en pantalla antes de saberlo
         (CanPrint, CanPrintSharp) = (info.CanPrint, info.CanPrintSharp);
         CanFillForms = info.CanFillForms;
         IsEncrypted = info.IsEncrypted;
@@ -2231,6 +2246,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async ValueTask DisposeAsync()
     {
         _searchCts?.Cancel();
+        _draft?.Close();
         await _lifetime.CancelAsync();
         if (_client is { } client)
         {

@@ -70,8 +70,7 @@ public partial class MainWindow
         bool Accept(string reason)
         {
             Mouse.OverrideCursor = null;
-            bool yes = AskSignatureLoss?.Invoke(reason) ?? MessageBox.Show(this, reason + "\n\n" + L.T("¿Guardar de todos modos?"), L.T("Documento con firma digital"),
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+            bool yes = AskSignatureLoss?.Invoke(reason) ?? AskDialog.Confirm(this, reason + "\n\n" + L.T("¿Guardar de todos modos?"), L.T("Documento con firma digital"), L.T("_Guardar de todos modos"));
             if (!yes) StatusText.Text = L.T("No se guardó: la firma digital sigue intacta.");
             return yes;
         }
@@ -267,8 +266,7 @@ public partial class MainWindow
         }
         string text = PlainResultText((doc is { IsEncrypted: true, HasFullAccess: true }) || _sources.Any(s => s.IsEncrypted), doc.IsSigned || _sources.Any(s => s.IsSigned),
             doc.FormKind != FormKind.None || _sources.Any(s => s.HasForm), _sources.Count > 0, WithPastedLosses(losses, pages), restricted: !doc.HasFullAccess);
-        return text.Length == 0 || (AskPlainResult?.Invoke(text) ?? MessageBox.Show(owner, text, L.T("Crear un documento nuevo"),
-            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
+        return text.Length == 0 || (AskPlainResult?.Invoke(text) ?? AskDialog.Confirm(owner, text, L.T("Crear un documento nuevo"), L.T("_Crear el documento")));
     }
 
     /// <summary>Los otros PDF que se cargaron para combinar o insertar en el documento nuevo.</summary>

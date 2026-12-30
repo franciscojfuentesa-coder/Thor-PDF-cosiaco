@@ -349,6 +349,31 @@ public sealed record ProcessedDocument(byte[] Pdf, string[] Notes)
     public Verification Verification { get; init; }
 }
 
+/// <summary>Por qué algo que está en la página no se ve.</summary>
+public enum HiddenReason : byte
+{
+    /// <summary>Texto con algo opaco encima.</summary>
+    Covered,
+    /// <summary>Bajo una zona que otro programa marcó para ocultar y nunca aplicó.</summary>
+    Unapplied,
+    /// <summary>Fuera de la hoja o del recorte.</summary>
+    OffPage,
+    /// <summary>Del mismo color que el fondo, o apagado.</summary>
+    SameColor,
+    /// <summary>Transparente, sin una foto detrás que lo explique.</summary>
+    Invisible,
+    /// <summary>Un recuadro sobre una foto que ahí tiene algo.</summary>
+    CoveredPicture,
+}
+
+/// <summary>Algo que no se ve, y su lugar (0..1 de la página).</summary>
+/// <param name="ByComment">Lo tapa solo un comentario: al quitar los comentarios quedaría a la vista.</param>
+public sealed record HiddenItem(HiddenReason Reason, string Text, float X1, float Y1, float X2, float Y2, bool ByComment = false);
+
+/// <param name="Recognized">Letras transparentes sobre una foto: lo normal en un escaneo con texto reconocido.</param>
+/// <param name="Truncated">No se pudo revisar todo.</param>
+public sealed record HiddenContent(HiddenItem[] Items, int Recognized, bool Truncated);
+
 /// <summary>Resultado de comprobar una copia limpiada u ocultada.</summary>
 public enum Verification
 {
@@ -1867,6 +1892,42 @@ public static partial class MessageCodec
         Require(flags < 64, "Permisos inválidos.");
         Require(!open.Contains('\0') && !owner.Contains('\0'), "Contraseña inválida.");
         return new ProtectRequest(open, owner, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 16) != 0, (flags & 32) != 0);
+    });
+
+    public static byte[] Encode(HiddenContent m) => Write(w =>
+    {
+        w.Write(m.Recognized);
+        w.Write(m.Truncated);
+        w.Write(m.Items.Length);
+        foreach (var i in m.Items)
+        {
+            w.Write((byte)i.Reason);
+            WriteString(w, Truncate(i.Text, Limits.MaxHiddenTextChars));
+            w.Write(i.X1);
+            w.Write(i.Y1);
+            w.Write(i.X2);
+            w.Write(i.Y2);
+            w.Write(i.ByComment);
+        }
+    });
+
+    public static HiddenContent DecodeHiddenContent(byte[] payload) => Read(payload, r =>
+    {
+        int recognized = r.ReadInt32();
+        Require(recognized >= 0 && recognized <= Limits.MaxPageTextChars, "Número de letras inválido.");
+        bool truncated = r.ReadBoolean();
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxHiddenItems, "Demasiados hallazgos en una página.");
+        var items = new HiddenItem[count];
+        for (int i = 0; i < count; i++)
+        {
+            var reason = (HiddenReason)r.ReadByte();
+            Require(Enum.IsDefined(reason), "Motivo desconocido.");
+            var item = new HiddenItem(reason, ReadString(r, Limits.MaxHiddenTextChars), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean());
+            Require(IsUnit(item.X1) && IsUnit(item.Y1) && IsUnit(item.X2) && IsUnit(item.Y2) && item.X2 > item.X1 && item.Y2 > item.Y1, "Zona inválida.");
+            items[i] = item;
+        }
+        return new HiddenContent(items, recognized, truncated);
     });
 
     public static byte[] Encode(HiddenDataReport m)

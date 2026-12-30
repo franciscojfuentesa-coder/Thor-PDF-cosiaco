@@ -283,6 +283,27 @@ public class RedactCodecTests
     }
 }
 
+public class HiddenContentCodecTests
+{
+    [Fact]
+    public void HiddenContent_RoundTripsAndValidates()
+    {
+        var item = new HiddenItem(HiddenReason.Covered, "RUT 1-9 ñ", 0.1f, 0.2f, 0.5f, 0.3f, ByComment: true);
+        var back = MessageCodec.DecodeHiddenContent(MessageCodec.Encode(new HiddenContent([item, item with { Reason = HiddenReason.CoveredPicture, Text = "" }], 12, true)));
+        Assert.Equal((12, true, 2, item), (back.Recognized, back.Truncated, back.Items.Length, back.Items[0]));
+        // El motor se trata como hostil: nada fuera de la hoja, sin motivo conocido ni en exceso.
+        foreach (var bad in new[]
+        {
+            new HiddenContent([item with { Reason = (HiddenReason)99 }], 0, false), new HiddenContent([item with { X2 = 0.05f }], 0, false),
+            new HiddenContent([item with { Y2 = float.NaN }], 0, false), new HiddenContent([], -1, false),
+            new HiddenContent([.. Enumerable.Repeat(item, Limits.MaxHiddenItems + 1)], 0, false),
+        })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeHiddenContent(MessageCodec.Encode(bad)));
+        }
+    }
+}
+
 public class ImagesToPdfCodecTests
 {
     [Fact]

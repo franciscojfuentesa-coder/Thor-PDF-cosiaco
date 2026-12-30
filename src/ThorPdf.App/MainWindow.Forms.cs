@@ -51,8 +51,8 @@ public partial class MainWindow
         }
         if (doc.IsSigned && !_signedFormWarned)
         {
-            if (MessageBox.Show(this, L.T("Este documento tiene firma digital. Si crea campos y guarda, la firma dejará de ser válida.\n\n¿Continuar?"),
-                    L.T("Identificar formularios"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (!AskDialog.Confirm(this, L.T("Este documento tiene firma digital. Si crea campos y guarda, la firma dejará de ser válida.\n\n¿Continuar?"),
+                    L.T("Identificar formularios"), L.T("_Crear los campos")))
             {
                 return;
             }

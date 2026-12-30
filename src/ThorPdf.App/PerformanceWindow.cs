@@ -167,11 +167,11 @@ public sealed class PerformanceWindow : Window
     private async Task MemoryTestAsync(Button test, Button measure, Button close)
     {
         if (_memoryTest is null) return;
-        var choice = MessageBox.Show(this,
+        var choice = AskDialog.Choose(this,
             L.T("La prueba abre el mismo PDF 1, 2, 5 y 10 veces en pestañas, recorre sus páginas y mide la memoria y los tiempos. " +
             "Al terminar cierra esas pestañas (sus documentos abiertos no se tocan). Puede tardar unos minutos.\n\n" +
-            "«Sí»: elegir un PDF (por ejemplo, uno muy grande).\n«No»: usar un PDF de prueba de 2.000 páginas que THOR genera y borra al terminar."),
-            L.T("Prueba de memoria"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            "Puede elegir un PDF (por ejemplo, uno muy grande) o usar uno de prueba de 2.000 páginas, que THOR genera y borra al terminar."),
+            L.T("Prueba de memoria"), L.T("_Elegir un PDF…"), L.T("_Usar el de prueba"), cancel: true, Weight.Plain, MessageBoxResult.Yes);
         if (choice == MessageBoxResult.Cancel) return;
         string? path = null;
         TempFiles.Holder? generated = null;

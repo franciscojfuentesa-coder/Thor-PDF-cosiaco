@@ -25,6 +25,7 @@
 | Save with comments | Ctrl+S · Save as (Ctrl+Shift+S) for PDF, Word, Excel, PowerPoint, text or images |
 | Protect with a password | Protect › Set password |
 | Remove hidden data before sharing | Protect › Clean hidden data |
+| Get a PDF ready to send | Protect › Check before sharing |
 | Permanently redact information | Protect › Mark areas, then Apply redaction |
 | See what changed between two versions | Tools › Compare |
 | Recognize text in a scan | Tools › Recognize text (OCR) |
@@ -65,6 +66,9 @@
 - **Tabs:** a dot before the name means unsaved changes. Right-click to close several, copy the path or open the file location.
   Drag them to change their order (Esc cancels). Ctrl+Shift+T reopens the last one you closed, at the same place, but not the changes you chose not to save. THOR
   forgets closed tabs when you exit.
+- **Tabs from last time:** if you turn it on in Preferences, THOR shows them again when it opens. Only the tab in view is opened; the others, when you choose them. A password-protected one asks for its password again.
+- **Two windows:** drag a tab out of the bar and release it to see it in its own window, for example on another screen; it is also in its right-click menu. Its unsaved changes and undo
+  history go with it. To bring it back, drag it to the tab bar of the other window. The same file is never open in both.
 - **Reading place:** when you reopen a PDF it continues where you left it. It is stored with the recent files: removing a file from the list, clearing it or not
   remembering it also deletes it. If the file changed, it opens from the start.
 - **Search:** “pagina” also finds “página”; check “Match accents” for exact text. The letter ñ is never confused with n. The list shows a fragment of each result,
@@ -83,6 +87,8 @@
 - **Pending by page:** the thumbnail shows how many conversations are still unresolved.
 - **Stop seeing comments:** “Hide comments” removes them from the screen only. They stay in the PDF, when printing and when sharing it: to remove them use Protect ›
   Clean hidden data.
+- **Export comments:** in Comment, or with the button in the panel. It saves **all** of them, including those the filter hides, with author, date, replies and status. In Excel or CSV you can sort them; the PDF is a list to
+  read or print. The document does not change. It is not available if the author of the PDF does not allow copying.
 - **Reply:** the Reply button, in the card or in the panel. Replies stay under the comment and can be collapsed, changed or deleted.
 - **Resolve and reopen:** in the card or in the panel. On the page the comment keeps its color and gets a green mark (on screen only: it is
   not printed). “History” shows who changed the state and when. Closing the card does not resolve it.
@@ -176,8 +182,8 @@ for those pages. OCR makes mistakes, especially with blurry scans or handwriting
 
 ## Translating
 
-Translate tab in the side panel, English ↔ Spanish, offline. It translates the selection or the current page and keeps paragraphs and columns. If a figure, an email or an address didn't stay the same as
-in the original, it tells you. It is a machine translation: review it before using it.
+Translate tab in the side panel, English ↔ Spanish, offline. It translates the selection or the current page and keeps paragraphs and columns. Emails, links, codes, ID numbers and figures
+stay as in the original; if one doesn't, it tells you. It is a machine translation: review it before using it.
 
 ## Comparing two documents
 
@@ -189,9 +195,11 @@ Tools → **Compare**. Choose the old document and the new one; if you already h
 - **Ignore headers and footers:** leaves out what changed at the top or bottom of the pages, such as the date or the numbering. The summary says how many changes were ignored.
 - **Compare images:** also looks for images, stamps and drawings that were added, removed, changed or moved. The same image saved by another program does not count as a change. If it looks the same but is not
   identical, THOR says so: a very small detail, such as one digit on a scanned page, may go unnoticed.
-- **Save report:** puts the list of changes in an Excel file, with the page and the text before and after. Both PDFs must allow copying their content.
-- At first **only the text** is compared, and formatting is never compared. A scanned page has no text: THOR tells you which ones were not compared. If you recognize their text (OCR) first, they can be compared, but
-  recognition mistakes will look like changes too.
+- **Save report:** puts the list of changes in Excel or a PDF, with the page and the text before and after. Both PDFs must allow copying their content.
+- At first **only the text** is compared, and formatting is never compared. A scanned page has no text: THOR tells you which ones were not compared.
+- **Read scans (OCR):** recognizes the text of those pages so they can be compared, such as a contract signed on paper with its original. It takes a few seconds per page. **The result is approximate:** what looks like a
+  recognition mistake, such as an accent or a bullet, says “doubtful”, and **Ignore doubtful changes** leaves it out. A different figure is always shown, and it is worth checking on the page: recognition also confuses
+  digits.
 - The files do not change and nothing leaves your computer. A long document takes a while: you can cancel.
 
 ## Converting to Word
@@ -258,6 +266,9 @@ Ctrl+P opens the choice of pages, with a preview of what will come out. Windows 
 
 - **Pages:** all, the current one, the ones you type (`8,11` · `1-5` · `1-5,8,11`) or only those with comments. Of those, you can keep just the even or the odd ones.
 - **Comments:** with or without them. It doesn't depend on “Hide comments”, which is for the screen only.
+- **Size:** fit to the sheet (as always), actual size or a percentage. At actual size, 100 mm in the document measure 100 mm on paper: useful for plans, labels and forms. If a page does
+  not fit, THOR warns that it will be cut off. Printers cannot print right up to the edge of the paper.
+- **Pages per sheet:** 1, 2, 4, 6 or 9, fitted and in order. In the Windows dialog leave its own scaling and multiple-page options as they are, so they are not applied twice.
 - **Summary:** adds sheets at the end with the text of the comments, their replies and their state.
 
 If the author of a protected PDF doesn't allow printing, THOR won't print it. With the permissions password you can.
@@ -275,6 +286,7 @@ Open them with the gear in the title bar or from Tools › Preferences.
 - **Comments:** the name new ones will carry (optional) and their size on screen: normal, large or extra large. The PDF does not change.
 - **Conversion to Word:** what to convert with, and whether to tell you before doing it on a computer without Microsoft Word.
 - **Recent files:** remember them or not, how many to show (5, 10, 15 or 20) and clear the list.
+- **When THOR is opened again:** show the tabs from last time, and keep drafts of your unsaved changes for 1, 3 or 7 days. Both are off by default and need “Remember the PDFs I open”.
 
 They are stored only on your computer. “Restore defaults” goes back to the initial settings.
 
@@ -287,6 +299,14 @@ They are stored only on your computer. “Restore defaults” goes back to the i
   checked (for example, visible text). No cleaning can guarantee that nothing is left.
   At the top it says whether the verification was full, partial or failed: in the last two cases, check the copy before sharing it.
 - **Covering is not removing:** a black rectangle or highlight only covers the data. To remove it, use Apply redaction.
+- **Check before sharing** (Protect › Permanent) does the whole process and creates a copy; the original does not change:
+  1. It looks for what someone covered and is still in the file: text under a rectangle, a highlight or an image, in the background colour, transparent, outside the page or on a layer that is off, and covered
+     parts of a photo. Choose a finding to see its page.
+  2. Tick what must be deleted. Covered items come ticked; the rest may be normal and is up to you. Each page with a ticked item becomes an image.
+  3. Check the hidden data (author, attachments, comments) and, if you want, ask for a password.
+  4. When finished, THOR looks at the copy again and shows a report of what it removed, what remained and what it does not check.
+
+  It does not read the document for you: visible information, in the text or in a photo, is not reported. A very small stroke or a partly covered area may go undetected.
 - **Digital signature:** comments are added after the signed part, without touching it; whoever verifies the signature will see that there were
   later changes. If saving would invalidate it, THOR asks first. Cleaning, redacting, protecting or editing text do invalidate it.
 - **PDF with restrictions:** if its author does not allow printing, copying, filling in, commenting, modifying or reorganizing, THOR respects it and tells you. Reading, searching and
@@ -309,6 +329,12 @@ They are stored only on your computer. “Restore defaults” goes back to the i
   changes stay pending until you save properly.
 - In these messages, Enter activates the highlighted button and Esc cancels. You can select and copy the file path.
 - If a document stops responding, “Reopen document” appears: the rest of THOR keeps working.
+- **Drafts** (Preferences › When THOR is opened again): each change is noted within a few seconds. If THOR closes unexpectedly, next time it asks which documents to recover. Check each one and save it.
+  - Recovered changes cannot be undone step by step: if you do not want them, close the document without saving.
+  - A paragraph you were typing and had not applied is not recovered.
+  - If the file changed afterwards, or is no longer in its place, THOR applies nothing to it and tells you.
+  - If THOR had been open for at least a minute, Windows may open it again by itself.
+  - They are encrypted on this computer. They are deleted when you save, when you close the document or when the time is up. None are kept for password-protected PDFs.
 - **Tools › Measure performance** shows, for each open document, the process number (PID) of its engine, its state (active, resting, stopped or
   recovering), its memory and its CPU. Use that PID to find it in Task Manager. It includes the file name, not its folder. The time spent
   typing a password, or that a tab was open without being looked at, is shown apart and not added to the opening time.

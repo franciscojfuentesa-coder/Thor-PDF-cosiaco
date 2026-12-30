@@ -35,6 +35,13 @@ public sealed class LargeProtectionTests : IDisposable
             Assert.Equal(Pages, info.PageCount);
         }
 
+        // Buscar lo tapado recorre todas las páginas y las dibuja: no puede ir juntando sus fotos.
+        await RunAsync("Buscar lo tapado en", async e =>
+        {
+            for (int page = 0; page < Pages; page++) await e.FindHiddenContentAsync(page, default);
+            return [];
+        });
+
         byte[] clean = await RunAsync("Limpiar", async e => (await e.SanitizeAsync(new SanitizeRequest(RemoveComments: true, KeepOutline: true), default)).Pdf);
         Assert.InRange(clean.LongLength, size * 9 / 10, size * 11 / 10);
 

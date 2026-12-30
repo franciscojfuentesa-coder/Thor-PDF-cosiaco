@@ -94,13 +94,13 @@ public static partial class TranslationText
             string[] lines = Lines(await translate(string.Join('\n', batch.Select(i => pieces[i].Text))).ConfigureAwait(false));
             if (lines.Length == batch.Count)
             {
-                for (int k = 0; k < lines.Length; k++) done[batch[k]] = lines[k];
+                for (int k = 0; k < lines.Length; k++) done[batch[k]] = await RestoreAsync(pieces[batch[k]].Text, lines[k], translate, ct).ConfigureAwait(false);
                 continue;
             }
             foreach (int i in batch) // no se sabe qué renglón corresponde a cuál: de a uno no hay duda
             {
                 ct.ThrowIfCancellationRequested();
-                done[i] = string.Join(' ', Lines(await translate(pieces[i].Text).ConfigureAwait(false)));
+                done[i] = await RestoreAsync(pieces[i].Text, string.Join(' ', Lines(await translate(pieces[i].Text).ConfigureAwait(false))), translate, ct).ConfigureAwait(false);
             }
         }
         var sb = new StringBuilder();
@@ -171,7 +171,5 @@ public static partial class TranslationText
             else lost.Add(m.Value);
         }
         return [.. lost.Distinct()];
-
-        static string Digits(string s) => string.Concat(s.Where(char.IsAsciiDigit));
     }
 }

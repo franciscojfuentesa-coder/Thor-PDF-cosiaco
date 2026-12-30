@@ -13,7 +13,7 @@ internal sealed partial class WordWriter
 
     private Section? _section;
 
-    private byte[] Write()
+    private void Write(ZipArchive zip)
     {
         ChooseStyles();
         if (_mode != WordMode.Layout) FindLists();
@@ -21,43 +21,41 @@ internal sealed partial class WordWriter
         else FlowPages();
         if (_body.Count == 0 || _body[^1].Table is not null) _body.Add(Spacer());
 
-        using var ms = new MemoryStream();
-        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        var kinds = _media.All.Select(m => Path.GetExtension(m.Name)[1..]).Distinct().Select(k => $"<Default Extension=\"{k}\" ContentType=\"image/{k}\"/>");
+        const string Word = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
+        string Parts(int count, string kind) => string.Concat(Enumerable.Range(1, count).Select(i => $"<Override PartName=\"/word/{kind}{i}.xml\" ContentType=\"{Word}{kind}+xml\"/>"));
+        Text(zip, "[Content_Types].xml", Head + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
+            $"<Default Extension=\"xml\" ContentType=\"application/xml\"/>{string.Concat(kinds)}<Override PartName=\"/word/document.xml\" ContentType=\"{Word}document.main+xml\"/>" +
+            $"<Override PartName=\"/word/styles.xml\" ContentType=\"{Word}styles+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"{Word}settings+xml\"/>" +
+            (_lists.Count > 0 ? $"<Override PartName=\"/word/numbering.xml\" ContentType=\"{Word}numbering+xml\"/>" : "") + Parts(_headers.Count, "header") + Parts(_footers.Count, "footer") + "</Types>");
+        const string Relations = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">";
+        Text(zip, "_rels/.rels", Head + Relations + $"<Relationship Id=\"rId1\" Type=\"{Rel}officeDocument\" Target=\"word/document.xml\"/></Relationships>");
+        using (var stream = zip.CreateEntry("word/document.xml", CompressionLevel.Optimal).Open())
+        using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
         {
-            var body = new StringBuilder(Head).Append("<w:document ").Append(Namespaces).Append(" mc:Ignorable=\"\"><w:body>");
-            foreach (var item in _body) Append(body, item);
-            body.Append(SectionXml(_section!)).Append("</w:body></w:document>");
-            var kinds = _media.Select(m => m.Data.IsJpeg ? "jpeg" : "png").Distinct().Select(k => $"<Default Extension=\"{k}\" ContentType=\"image/{k}\"/>");
-            const string Word = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
-            string Parts(int count, string kind) => string.Concat(Enumerable.Range(1, count).Select(i => $"<Override PartName=\"/word/{kind}{i}.xml\" ContentType=\"{Word}{kind}+xml\"/>"));
-            Text(zip, "[Content_Types].xml", Head + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
-                $"<Default Extension=\"xml\" ContentType=\"application/xml\"/>{string.Concat(kinds)}<Override PartName=\"/word/document.xml\" ContentType=\"{Word}document.main+xml\"/>" +
-                $"<Override PartName=\"/word/styles.xml\" ContentType=\"{Word}styles+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"{Word}settings+xml\"/>" +
-                (_lists.Count > 0 ? $"<Override PartName=\"/word/numbering.xml\" ContentType=\"{Word}numbering+xml\"/>" : "") + Parts(_headers.Count, "header") + Parts(_footers.Count, "footer") + "</Types>");
-            const string Relations = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">";
-            Text(zip, "_rels/.rels", Head + Relations + $"<Relationship Id=\"rId1\" Type=\"{Rel}officeDocument\" Target=\"word/document.xml\"/></Relationships>");
-            Text(zip, "word/document.xml", body.ToString());
-            var rels = new StringBuilder(Head).Append(Relations).Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"rStyles\" Type=\"{Rel}styles\" Target=\"styles.xml\"/><Relationship Id=\"rSettings\" Type=\"{Rel}settings\" Target=\"settings.xml\"/>");
-            if (_lists.Count > 0) rels.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"rNumbering\" Type=\"{Rel}numbering\" Target=\"numbering.xml\"/>");
-            for (int i = 0; i < _headers.Count; i++) rels.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"rHeader{i + 1}\" Type=\"{Rel}header\" Target=\"header{i + 1}.xml\"/>");
-            for (int i = 0; i < _footers.Count; i++) rels.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"rFooter{i + 1}\" Type=\"{Rel}footer\" Target=\"footer{i + 1}.xml\"/>");
-            for (int i = 0; i < _media.Count; i++) rels.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"rImage{i + 1}\" Type=\"{Rel}image\" Target=\"media/{_media[i].Name}\"/>");
-            for (int i = 0; i < _links.Count; i++) rels.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"rLink{i + 1}\" Type=\"{Rel}hyperlink\" Target=\"{Esc(_links[i])}\" TargetMode=\"External\"/>");
-            Text(zip, "word/_rels/document.xml.rels", rels.Append("</Relationships>").ToString());
-            Text(zip, "word/styles.xml", Styles());
-            Text(zip, "word/settings.xml", Head + "<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:defaultTabStop w:val=\"708\"/><w:characterSpacingControl w:val=\"doNotCompress\"/>" +
-                "<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>");
-            if (_lists.Count > 0) Text(zip, "word/numbering.xml", Numbering());
-            for (int i = 0; i < _headers.Count; i++) Text(zip, $"word/header{i + 1}.xml", $"{Head}<w:hdr {Namespaces}>{_headers[i]}</w:hdr>");
-            for (int i = 0; i < _footers.Count; i++) Text(zip, $"word/footer{i + 1}.xml", $"{Head}<w:ftr {Namespaces}>{_footers[i]}</w:ftr>");
-            foreach (var (name, data) in _media)
+            var part = new StringBuilder(Head).Append("<w:document ").Append(Namespaces).Append(" mc:Ignorable=\"\"><w:body>");
+            foreach (var item in _body)
             {
-                using var stream = zip.CreateEntry("word/media/" + name, CompressionLevel.NoCompression).Open(); // ya vienen comprimidas
-                stream.Write(data.Data);
+                Append(part, item);
+                writer.Write(part);
+                part.Clear();
             }
+            writer.Write(part.Append(SectionXml(_section!)).Append("</w:body></w:document>"));
         }
+        var rels = new StringBuilder(Head).Append(Relations).Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"rStyles\" Type=\"{Rel}styles\" Target=\"styles.xml\"/><Relationship Id=\"rSettings\" Type=\"{Rel}settings\" Target=\"settings.xml\"/>");
+        if (_lists.Count > 0) rels.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"rNumbering\" Type=\"{Rel}numbering\" Target=\"numbering.xml\"/>");
+        for (int i = 0; i < _headers.Count; i++) rels.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"rHeader{i + 1}\" Type=\"{Rel}header\" Target=\"header{i + 1}.xml\"/>");
+        for (int i = 0; i < _footers.Count; i++) rels.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"rFooter{i + 1}\" Type=\"{Rel}footer\" Target=\"footer{i + 1}.xml\"/>");
+        for (int i = 0; i < _media.All.Count; i++) rels.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"rImage{i + 1}\" Type=\"{Rel}image\" Target=\"media/{_media.All[i].Name}\"/>");
+        for (int i = 0; i < _links.Count; i++) rels.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"rLink{i + 1}\" Type=\"{Rel}hyperlink\" Target=\"{Esc(_links[i])}\" TargetMode=\"External\"/>");
+        Text(zip, "word/_rels/document.xml.rels", rels.Append("</Relationships>").ToString());
+        Text(zip, "word/styles.xml", Styles());
+        Text(zip, "word/settings.xml", Head + "<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:defaultTabStop w:val=\"708\"/><w:characterSpacingControl w:val=\"doNotCompress\"/>" +
+            "<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>");
+        if (_lists.Count > 0) Text(zip, "word/numbering.xml", Numbering());
+        for (int i = 0; i < _headers.Count; i++) Text(zip, $"word/header{i + 1}.xml", $"{Head}<w:hdr {Namespaces}>{_headers[i]}</w:hdr>");
+        for (int i = 0; i < _footers.Count; i++) Text(zip, $"word/footer{i + 1}.xml", $"{Head}<w:ftr {Namespaces}>{_footers[i]}</w:ftr>");
         _report.Links = _links.Count;
-        return ms.ToArray();
 
         static void Text(ZipArchive zip, string name, string xml)
         {
@@ -262,8 +260,7 @@ internal sealed partial class WordWriter
         {
             if (f.Place == FigurePlace.Behind)
             {
-                // El fondo de unas líneas acompaña a su texto.
-                var over = f.Plain < 0 || Large(page, f) ? [] : PageModel.Walk(blocks).OfType<ParagraphBlock>().Where(p => f.Box.Grow(2).Has(p.Box.X0, p.Box.CenterY)).ToList();
+                var over = Shaded(page, f);
                 foreach (var p in over) for (int i = 0; i < p.Runs.Count; i++) p.Runs[i] = p.Runs[i] with { Back = f.Plain };
                 if (over.Count == 0) stay.Add(f);
                 continue;
@@ -273,6 +270,10 @@ internal sealed partial class WordWriter
         }
         return (blocks, stay);
     }
+
+    /// <summary>Los párrafos a los que esa figura solo les da color de fondo. En texto corrido el color va con ellos, y la figura no se escribe.</summary>
+    internal static List<ParagraphBlock> Shaded(PageModel page, FigureBlock f) => f.Place != FigurePlace.Behind || f.Plain < 0 || Large(page, f) ? []
+        : [.. PageModel.Walk(page.Blocks).OfType<ParagraphBlock>().Where(p => f.Box.Grow(2).Has(p.Box.X0, p.Box.CenterY))];
 
     private static bool Large(PageModel page, FigureBlock f) => f.Box.Area > 0.3f * page.Width * page.Height;
 

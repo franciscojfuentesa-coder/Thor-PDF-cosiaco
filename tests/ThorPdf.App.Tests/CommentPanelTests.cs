@@ -21,7 +21,7 @@ namespace ThorPdf.App.Tests;
 /// dejar de verlos en pantalla, sin que la página ni la lista se muevan solas.
 /// </summary>
 [Collection("Preferencias")]
-public sealed class CommentPanelTests : IDisposable
+public sealed partial class CommentPanelTests : IDisposable
 {
     private readonly string _previousPreferences = Preferences.FilePath, _previousRecent = RecentFiles.FilePath;
     private readonly string _dir = Path.Combine(Path.GetTempPath(), $"thor-panel-{Guid.NewGuid():N}");
@@ -112,7 +112,7 @@ public sealed class CommentPanelTests : IDisposable
         }
     }
 
-    private void WithSample(Action<MainWindow, DocumentViewModel> test, bool panel = true) => WpfThread.Run(() =>
+    private void WithSample(Action<MainWindow, DocumentViewModel> test, bool panel = true, byte[]? pdf = null) => WpfThread.Run(() =>
     {
         Localization.Install();
         ThorTheme.Refresh(Application.Current);
@@ -122,7 +122,7 @@ public sealed class CommentPanelTests : IDisposable
             w.Show();
             WpfThread.Pump();
             string path = Path.Combine(_dir, "Comentarios.pdf");
-            File.WriteAllBytes(path, Sample());
+            File.WriteAllBytes(path, pdf ?? Sample());
             WpfThread.Wait(w.OpenFileAsync(path));
             var doc = Documents(w).Single();
             WpfThread.PumpUntil(() => doc.Pages[0].Image is not null);

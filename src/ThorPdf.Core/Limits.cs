@@ -146,6 +146,10 @@ public static class Limits
     /// <summary>Zonas a ocultar (redacción) en una sola operación.</summary>
     public const int MaxRedactAreas = 2_000;
 
+    /// <summary>Hallazgos por página al revisar lo que no se ve, y letras de cada uno.</summary>
+    public const int MaxHiddenItems = 500;
+    public const int MaxHiddenTextChars = 300;
+
     /// <summary>Crear PDF desde imágenes: cantidad de imágenes y píxeles por imagen ya decodificada.</summary>
     public const int MaxImagesPerPdf = 500;
 

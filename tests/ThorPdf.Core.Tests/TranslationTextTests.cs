@@ -37,6 +37,49 @@ public class TranslationTextTests
         Assert.Empty(result.Missing);
     }
 
+    /// <summary>Un traductor que inventa el correo, como el de verdad, pero respeta los números cortos.</summary>
+    private static Task<string> Careless(string s) => Task.FromResult(System.Text.RegularExpressions.Regex.Replace(s.Replace("ejemplo", "example", StringComparison.Ordinal), @"\d[\d.,-]{4,}\d", "1").ToUpperInvariant());
+
+    /// <summary>Que no respeta nada: ni los números que van en lugar de los datos.</summary>
+    private static Task<string> Hopeless(string s) => Task.FromResult(string.Concat(s.Where(c => !char.IsAsciiDigit(c) && c != '@')).ToUpperInvariant() + ".");
+
+    [Theory]
+    [InlineData("Escriba a ayuda@ejemplo.cl antes de las 17:30.", "ayuda@ejemplo.cl", "17:30")]
+    [InlineData("Vea https://ejemplo.cl/guia?a=1&b=2, o pida el folio F-00123-B.", "https://ejemplo.cl/guia?a=1&b=2,", "F-00123-B.")]
+    [InlineData("El RUT 12.345.678-K debe $ 1.250.990 desde 2026.", "12.345.678-K", "2026")]
+    [InlineData("Copie a ana@ejemplo.cl y a ana@ejemplo.cl; después, a luis@ejemplo.cl.", "ana@ejemplo.cl y a ana@ejemplo.cl;", "luis@ejemplo.cl.")]
+    public async Task WhatMustStay_Stays_EvenWithABadTranslator(string text, string first, string second)
+    {
+        foreach (var translator in new Func<string, Task<string>>[] { Careless, Hopeless })
+        {
+            var result = await TranslationText.RunAsync(text, translator);
+            Assert.Empty(result.Missing);
+            foreach (string wanted in new[] { first, second }) Assert.Contains(wanted, result.Text.Replace(" Y A ", " y a ", StringComparison.Ordinal), StringComparison.Ordinal);
+            Assert.DoesNotContain("701", result.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain(result.Text, char.IsControl);
+            Assert.EndsWith(".", result.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("..", result.Text, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Si nada se perdió, la frase es la primera que dio el traductor: no se pide otra vez.</summary>
+    [Fact]
+    public async Task AGoodTranslation_IsNotTouched()
+    {
+        int asked = 0;
+        var result = await TranslationText.RunAsync("Pagó 1.250,50 con AES-256 en abril.", _ => { asked++; return Task.FromResult("He paid 1,250.50 with AES-256 in April."); });
+        Assert.Equal(("He paid 1,250.50 with AES-256 in April.", 1), (result.Text, asked));
+    }
+
+    [Theory]
+    [InlineData("Firma Matilde Araneda.", "Signed by Matlede Araneda.", "Signed by Matilde Araneda.")]
+    [InlineData("Firma Rodolfo Pizarro.", "Signed by Rodolfo Pizaro.", "Signed by Rodolfo Pizarro.")]
+    [InlineData("En Abril llegó.", "It arrived in April.", "It arrived in April.")]
+    [InlineData("América Latina crece.", "Latin America grows.", "Latin America grows.")]
+    [InlineData("Vive en Nueva York.", "Lives in New York.", "Lives in New York.")]
+    public async Task ANameWithAWrongLetter_IsPutBack(string source, string said, string expected) =>
+        Assert.Equal(expected, (await TranslationText.RunAsync(source, _ => Task.FromResult(said))).Text);
+
     /// <summary>Un texto largo se traduce entero, por partes y en orden: antes se cortaba en 30.000 letras sin decirlo.</summary>
     [Fact]
     public async Task LongTexts_AreSplit_AndNothingIsLost()

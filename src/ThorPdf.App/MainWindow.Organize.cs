@@ -236,7 +236,7 @@ public partial class MainWindow
         if (existing.Length > 0)
         {
             string question = L.F($"Ya hay archivos con los nombres que se van a crear: {existing.Length}, desde «{Path.GetFileName(existing[0])}». ¿Desea reemplazarlos?");
-            if (!(AskReplace?.Invoke(question) ?? MessageBox.Show(this, question, L.T("Dividir documento"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)) return;
+            if (!(AskReplace?.Invoke(question) ?? AskDialog.Confirm(this, question, L.T("Dividir documento"), L.T("_Reemplazar"), Weight.Final))) return;
         }
 
         _organizing = true;

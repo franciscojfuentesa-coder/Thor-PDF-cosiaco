@@ -8,11 +8,12 @@ internal static class ComparisonWords
     public static string Summary(ComparisonResult r)
     {
         ArgumentNullException.ThrowIfNull(r);
-        if (r.Old.Words.Count == 0 && r.New.Words.Count == 0 && r.Changes.Count == 0 && r.Ignored == 0 && r.Figures is null or { Old: 0, New: 0 } && Empty(r))
+        if (r.Old.Words.Count == 0 && r.New.Words.Count == 0 && r.Changes.Count == 0 && r.Ignored + r.IgnoredDoubtful == 0 && r.Figures is null or { Old: 0, New: 0 } && Empty(r))
             return L.T("Ninguno de los dos documentos tiene texto que se pueda comparar.");
         if (r.Unrelated) return L.F($"Casi no tienen texto en común: no parecen versiones del mismo documento. {r.Changes.Count} cambios.");
         // Lo que se ignoró se cuenta siempre, y con algo ignorado nunca se dice que es igual.
         string ignored = r.Ignored switch { 0 => "", 1 => " " + L.T("Se ignoró 1 cambio en encabezados o pies."), _ => " " + L.F($"Se ignoraron {r.Ignored} cambios en encabezados o pies.") };
+        ignored += r.IgnoredDoubtful switch { 0 => "", 1 => " " + L.T("Se ignoró 1 cambio dudoso."), _ => " " + L.F($"Se ignoraron {r.IgnoredDoubtful} cambios dudosos.") };
         if (r.Changes.Count == 0) return Same(r) + ignored;
         var parts = new List<string>();
         void Add(string one, string many, params ChangeKind[] kinds)
@@ -40,8 +41,9 @@ internal static class ComparisonWords
 
     private static string Same(ComparisonResult r)
     {
-        bool text = r.Complete && r.Ignored == 0;
-        if (r.Figures is not { } figures) return text ? L.T("El texto es igual.") : r.Ignored > 0 && r.Complete ? L.T("No hay más diferencias en el texto.") : L.T("No hay diferencias en el texto que se pudo comparar.");
+        int left = r.Ignored + r.IgnoredDoubtful;
+        bool text = r.Complete && left == 0;
+        if (r.Figures is not { } figures) return text ? L.T("El texto es igual.") : left > 0 && r.Complete ? L.T("No hay más diferencias en el texto.") : L.T("No hay diferencias en el texto que se pudo comparar.");
         bool pictures = figures is { Nearly: 0, Undrawn: 0 } && !r.Old.FiguresTruncated && !r.New.FiguresTruncated;
         if (text && figures is { Old: 0, New: 0 }) return L.T("El texto es igual, y no hay imágenes.");
         return text && pictures ? L.T("El texto y las imágenes son iguales.") : L.T("No se ven diferencias en el texto ni en las imágenes que se pudieron comparar.");
@@ -53,7 +55,11 @@ internal static class ComparisonWords
         var notes = new List<string>();
         Silent(r.Old, L.T("anterior"));
         Silent(r.New, L.T("nuevo"));
-        if (r.Old.RecognizedPages + r.New.RecognizedPages > 0) notes.Add(L.T("Hay páginas escaneadas con texto reconocido (OCR): sus errores pueden parecer cambios."));
+        if (r.Old.RecognizedPages + r.New.RecognizedPages > 0) 
+        {
+            notes.Add(L.T("El resultado es aproximado: hay páginas con texto reconocido (OCR), y sus errores parecen cambios."));
+            if (r.Changes.Any(c => c.Doubtful)) notes.Add(L.T("Los que dicen «dudoso» quizás lo sean. Revise también las cifras."));
+        }
         if (r.Old.Hidden + r.New.Hidden > 0) notes.Add(L.T("Hay texto que está en el archivo pero no se ve en la página: no se comparó."));
         if (r.Old.Truncated || r.New.Truncated) notes.Add(L.T("Hay más texto del que se puede leer: una parte no se comparó."));
         if (r.Figures is not { } figures) notes.Add(L.T("Se compara solo el texto, no las imágenes ni el formato."));

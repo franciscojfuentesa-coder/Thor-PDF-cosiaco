@@ -242,6 +242,14 @@ public sealed class RenderClient : IAsyncDisposable
         return payload;
     }
 
+    /// <summary>Lo que una página tiene y no muestra.</summary>
+    public async Task<HiddenContent> FindHiddenContentAsync(int pageIndex, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.FindHiddenContent, MessageCodec.EncodeIndex(pageIndex), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.HiddenContent);
+        return MessageCodec.DecodeHiddenContent(payload);
+    }
+
     public async Task<HiddenDataReport> InspectHiddenAsync(CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.InspectHidden, ReadOnlyMemory<byte>.Empty, Limits.OpenTimeout, ct).ConfigureAwait(false);

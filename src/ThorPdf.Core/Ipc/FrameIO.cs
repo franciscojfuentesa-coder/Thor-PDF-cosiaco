@@ -146,6 +146,9 @@ public enum MessageType : byte
     CompressProgress = 164,
     /// <summary>Abandona la compresión en curso. Respuesta: Ok.</summary>
     CancelCompression = 165,
+    /// <summary>Lo que una página tiene y no muestra, para revisarla antes de compartir (la carga es el número de página). Respuesta: HiddenContent.</summary>
+    FindHiddenContent = 166,
+    HiddenContent = 167,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

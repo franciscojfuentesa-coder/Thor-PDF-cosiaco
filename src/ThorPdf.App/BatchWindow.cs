@@ -324,9 +324,9 @@ public sealed class BatchWindow : Window
     private bool AcceptLosses(string text)
     {
         if (_acceptedLosses.TryGetValue(text, out bool known)) return known;
-        return _acceptedLosses[text] = AskLosses?.Invoke(text) ?? MessageBox.Show(this,
+        return _acceptedLosses[text] = AskLosses?.Invoke(text) ?? AskDialog.Confirm(this,
             text + (SelectedOperation == BatchOperation.Merge ? "" : "\n\n" + L.T("La respuesta vale para los demás archivos de esta lista a los que les pase lo mismo.")),
-            L.T("Procesar varios archivos"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+            L.T("Procesar varios archivos"), (SelectedOperation == BatchOperation.Merge ? L.T("_Unir de todos modos") : L.T("_Continuar")), refuse: SelectedOperation == BatchOperation.Merge ? null : L.T("_Omitirlos"));
     }
 
     private void Report(string line)

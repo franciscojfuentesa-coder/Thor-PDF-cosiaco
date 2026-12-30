@@ -416,6 +416,11 @@ public sealed class RecoveryLimitsTests : IDisposable
         WpfThread.Wait(doc.AddNoteAsync(doc.Pages[0], 0.5, 0.5, Note, 0xFFE600));
         var refused = new List<string>();
 
+        Step("buscar lo tapado", async e =>
+        {
+            for (int page = 0; page < doc.PageCount; page++) await e.FindHiddenContentAsync(page, default);
+            return size;
+        });
         Step("revisar", async e => { await e.InspectHiddenAsync(default); return size; });
         Step("ocultar", async e => (await e.RedactAsync(new RedactRequest([new RedactArea(0, 0.1f, 0.1f, 0.4f, 0.2f)]), default)).Pdf.LongLength);
         Step("limpiar", async e => (await e.SanitizeAsync(new SanitizeRequest(RemoveComments: true, KeepOutline: true), default)).Pdf.LongLength);

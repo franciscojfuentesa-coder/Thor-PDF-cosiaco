@@ -52,8 +52,8 @@ public partial class MainWindow
         }
         if (doc.IsSigned && !_signedTextWarned)
         {
-            if (MessageBox.Show(this, L.T("Este documento tiene firma digital. Si lo modifica y guarda, la firma dejará de ser válida.\n\n¿Continuar?"),
-                    L.T("Imágenes"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (!AskDialog.Confirm(this, L.T("Este documento tiene firma digital. Si lo modifica y guarda, la firma dejará de ser válida.\n\n¿Continuar?"),
+                    L.T("Imágenes"), L.T("_Modificar")))
             {
                 return;
             }

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using ThorPdf.Core.Imaging;
 using ThorPdf.Core.Ipc;
 
@@ -15,11 +16,21 @@ public static class SlideConversion
 
     public static async Task<SlideResult> ConvertAsync(IPageSource source, IReadOnlyList<int>? pages = null, IProgress<ConversionProgress>? progress = null, CancellationToken ct = default)
     {
+        using var output = new MemoryStream();
+        var report = await WriteAsync(source, output, pages, progress, ct).ConfigureAwait(false);
+        return new SlideResult(output.ToArray(), report);
+    }
+
+    /// <summary>Escribe la presentación a medida que dibuja las páginas. Si algo falla, lo que quede en <paramref name="output"/> no sirve.</summary>
+    public static async Task<ConversionReport> WriteAsync(IPageSource source, Stream output, IReadOnlyList<int>? pages = null, IProgress<ConversionProgress>? progress = null, CancellationToken ct = default)
+    {
         ArgumentNullException.ThrowIfNull(source);
         pages ??= [.. Enumerable.Range(0, source.PageCount)];
         var document = await TextConversion.ReadAsync(source, pages, progress, ct).ConfigureAwait(false);
         var report = new ConversionReport { Pages = pages.Count };
-        var slides = new List<SlideData>(pages.Count);
+        if (pages.Count == 0) throw new ArgumentException("Se necesita al menos una página.", nameof(pages));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+        var deck = new OoxmlWriter.SlideDeck(zip);
         long used = 0;
         foreach (var page in document.Pages)
         {
@@ -43,11 +54,11 @@ public static class SlideConversion
             used += slide.Picture.Length;
             if (used > 2 * WordConversion.MaxPictures) throw new OutOfMemoryException(L.T("La presentación sería demasiado grande. Convierta el documento por partes."));
             report.Pictures++;
-            slides.Add(slide);
+            await Task.Run(() => deck.Add(slide), ct).ConfigureAwait(false);
         }
         progress?.Report(new ConversionProgress(ConversionStage.Writing, pages.Count, pages.Count));
-        byte[] pptx = await Task.Run(() => OoxmlWriter.Pptx(slides), ct).ConfigureAwait(false);
-        return new SlideResult(pptx, report);
+        await Task.Run(deck.Finish, ct).ConfigureAwait(false);
+        return report;
     }
 
     /// <summary>Sin pérdida mientras pese poco, que es lo normal en una página de texto. Una página con fotos grandes, en JPEG de calidad alta.</summary>

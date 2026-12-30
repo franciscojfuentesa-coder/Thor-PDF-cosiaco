@@ -44,8 +44,8 @@ public partial class MainWindow
         _askingParagraph = true;
         try
         {
-            answer = AskAboutParagraph?.Invoke() ?? MessageBox.Show(this, L.T("¿Aplicar los cambios del párrafo que está editando?"), L.T("Editar texto"),
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
+            answer = AskAboutParagraph?.Invoke() ?? AskDialog.Choose(this, L.T("¿Aplicar los cambios del párrafo que está editando?"), L.T("Editar texto"),
+                L.T("_Aplicar"), L.T("_Descartar"), cancel: true, Weight.Plain, MessageBoxResult.Yes);
         }
         finally
         {
@@ -167,10 +167,10 @@ public partial class MainWindow
     private bool ConfirmExit()
     {
         int unsaved = _documents.Count(d => d.HasUnsavedChanges);
-        return unsaved == 0 || (AskBeforeExit?.Invoke(unsaved) ?? MessageBox.Show(this,
+        return unsaved == 0 || (AskBeforeExit is { } ask ? ask(unsaved) == MessageBoxResult.Yes : AskDialog.Confirm(this,
             unsaved == 1
                 ? L.T("Hay un documento con cambios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?")
                 : L.F($"Hay {unsaved} documentos con cambios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?"),
-            L.T("Cambios sin guardar"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) == MessageBoxResult.Yes;
+            L.T("Cambios sin guardar"), L.T("_Salir sin guardar"), Weight.Final));
     }
 }

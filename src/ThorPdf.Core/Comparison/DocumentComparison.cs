@@ -48,6 +48,9 @@ public sealed record DocumentChange(ChangeKind Kind, WordSpan Old, WordSpan New)
     public IReadOnlyList<ComparedFigure> OldFigures { get; init; } = [];
     public IReadOnlyList<ComparedFigure> NewFigures { get; init; } = [];
 
+    /// <summary>En una página con texto reconocido (OCR), la diferencia es de las que ese reconocimiento deja por sí solo (<see cref="Misreading"/>). Puede ser un cambio de verdad: se muestra igual, y se dice.</summary>
+    public bool Doubtful { get; init; }
+
     public bool IsFigure => Kind >= ChangeKind.FigureAdded;
 }
 
@@ -62,9 +65,9 @@ public sealed class ComparisonResult
     public bool Unrelated { get; init; }
 
     /// <summary>
-    /// Se comparó todo lo que hay. Si no, «sin diferencias» sería falso: hay páginas sin texto, texto que no se ve o más del que se lee.
+    /// Se comparó todo lo que hay. Si no, «sin diferencias» sería falso: hay páginas sin texto, o con el que leyó un OCR, texto que no se ve o más del que se lee.
     /// </summary>
-    public bool Complete => Old.PagesWithoutText.Count == 0 && New.PagesWithoutText.Count == 0 && !Old.Truncated && !New.Truncated && Old.Hidden == 0 && New.Hidden == 0;
+    public bool Complete => Old.RecognizedPages == 0 && New.RecognizedPages == 0 && Old.PagesWithoutText.Count == 0 && New.PagesWithoutText.Count == 0 && !Old.Truncated && !New.Truncated && Old.Hidden == 0 && New.Hidden == 0;
 
     /// <summary>Lo que se comparó de las imágenes; null si no se pidió.</summary>
     public FigureTotals? Figures { get; init; }
@@ -72,19 +75,25 @@ public sealed class ComparisonResult
     /// <summary>Encabezados y pies que cambiaron y no están en la lista, porque se pidió ignorarlos.</summary>
     public int Ignored { get; init; }
 
+    /// <summary>Los dudosos que no están en la lista, porque se pidió ignorarlos.</summary>
+    public int IgnoredDoubtful { get; init; }
+
     /// <summary>El mismo resultado sin los encabezados y pies. Lo que se saca se cuenta: quien lo lea tiene que saberlo.</summary>
-    public ComparisonResult WithoutRunning() => Copy([.. Changes.Where(c => c.Kind != ChangeKind.Running)], Figures, Ignored + Count(ChangeKind.Running));
+    public ComparisonResult WithoutRunning() => Copy([.. Changes.Where(c => c.Kind != ChangeKind.Running)], Figures, Ignored + Count(ChangeKind.Running), IgnoredDoubtful);
+
+    /// <summary>El mismo resultado sin los dudosos, que también se cuentan.</summary>
+    public ComparisonResult WithoutDoubtful() => Copy([.. Changes.Where(c => !c.Doubtful)], Figures, Ignored, IgnoredDoubtful + Changes.Count(c => c.Doubtful));
 
     /// <summary>El mismo resultado, con lo que cambió en las imágenes en su lugar de la lista.</summary>
     internal ComparisonResult With(IEnumerable<DocumentChange> figures, FigureTotals totals)
     {
         var rest = Changes.Where(c => c.Kind != ChangeKind.Running && !c.IsFigure).Concat(figures).OrderBy(Page).ThenBy(c => c.New.Start).ThenBy(c => c.Old.Start).ThenBy(c => c.NewFigures.Count > 0 ? c.NewFigures[0].Y : 0);
         int Page(DocumentChange c) => c.IsFigure ? c.NewPage : New.Words.Count == 0 ? 0 : New.Words[Math.Min(c.New.Start, New.Words.Count - 1)].Page;
-        return Copy([.. Changes.Where(c => c.Kind == ChangeKind.Running), .. rest], totals, Ignored);
+        return Copy([.. Changes.Where(c => c.Kind == ChangeKind.Running), .. rest], totals, Ignored, IgnoredDoubtful);
     }
 
-    private ComparisonResult Copy(IReadOnlyList<DocumentChange> changes, FigureTotals? figures, int ignored) =>
-        new() { Old = Old, New = New, Changes = changes, Unrelated = Unrelated, Kept = Kept, Figures = figures, Ignored = ignored };
+    private ComparisonResult Copy(IReadOnlyList<DocumentChange> changes, FigureTotals? figures, int ignored, int doubtful) =>
+        new() { Old = Old, New = New, Changes = changes, Unrelated = Unrelated, Kept = Kept, Figures = figures, Ignored = ignored, IgnoredDoubtful = doubtful };
 
     public int Count(ChangeKind kind) => Changes.Count(c => c.Kind == kind);
 
@@ -160,7 +169,33 @@ public static class DocumentComparison
             FindMovedText(changes);
             var running = CompareRunning(changes);
             changes.Sort(static (x, y) => x.New.Start != y.New.Start ? x.New.Start.CompareTo(y.New.Start) : x.Old.Start.CompareTo(y.Old.Start));
-            return new ComparisonResult { Old = old, New = @new, Changes = [.. running, .. changes], Unrelated = unrelated, Kept = _kept };
+            return new ComparisonResult { Old = old, New = @new, Changes = [.. running.Concat(changes).Select(Doubt)], Unrelated = unrelated, Kept = _kept };
+        }
+
+        /// <summary>Señala lo que quizás no cambió, si alguna de las dos páginas pasó por un OCR.</summary>
+        private DocumentChange Doubt(DocumentChange change)
+        {
+            if (old.RecognizedPages + @new.RecognizedPages == 0) return change;
+            if (change.Kind == ChangeKind.Running)
+            {
+                if (change is not { OldRunning: { } o, NewRunning: { } n, Missing.Count: 0 }) return change;
+                bool read = o.Places.Any(p => old.IsRecognized(p.Page)) || n.Places.Any(p => @new.IsRecognized(p.Page));
+                return read && Misreading.MayBe(o.Text.Replace(" ", ""), n.Text.Replace(" ", "")) ? change with { Doubtful = true } : change;
+            }
+            if (change.Kind is not (ChangeKind.Added or ChangeKind.Removed or ChangeKind.Modified)) return change;
+            return (Read(old, change.Old) || Read(@new, change.New)) && Misreading.MayBe(Joined(old, change.Old), Joined(@new, change.New)) ? change with { Doubtful = true } : change;
+
+            static string Joined(ComparedText text, WordSpan span) => string.Concat(text.Words.Skip(span.Start).Take(span.Length).Select(w => w.Text));
+
+            // Donde no está, cuenta la página en que iría.
+            static bool Read(ComparedText text, WordSpan span)
+            {
+                for (int i = span.Start; i < Math.Max(span.End, span.Start + 1) && text.Words.Count > 0; i++)
+                {
+                    if (text.IsRecognized(text.Words[Math.Min(i, text.Words.Count - 1)].Page)) return true;
+                }
+                return false;
+            }
         }
 
         /// <summary>
@@ -185,7 +220,9 @@ public static class DocumentComparison
             foreach (var line in before)
             {
                 // El que ocupa su lugar: el del mismo borde y casi la misma altura.
-                var instead = after.Where(n => n.Top == line.Top && Math.Abs(n.Y - line.Y) < 0.03f).OrderBy(n => Math.Abs(n.Places[0].Page - line.Places[0].Page)).ThenBy(n => Math.Abs(n.Y - line.Y)).FirstOrDefault();
+                // O el que quizás dice lo mismo, mal leído por un OCR: ese puede estar a otra altura.
+                var instead = after.Find(n => old.RecognizedPages + @new.RecognizedPages > 0 && n.Top == line.Top && Misreading.MayBe(line.Text.Replace(" ", ""), n.Text.Replace(" ", "")))
+                    ?? after.Where(n => n.Top == line.Top && Math.Abs(n.Y - line.Y) < 0.03f).OrderBy(n => Math.Abs(n.Places[0].Page - line.Places[0].Page)).ThenBy(n => Math.Abs(n.Y - line.Y)).FirstOrDefault();
                 if (instead is not null) after.Remove(instead);
                 changes.Add(new DocumentChange(ChangeKind.Running, default, default) { OldRunning = line, NewRunning = instead ?? Usual(@new, line) });
             }

@@ -73,6 +73,42 @@ internal sealed class FileDelta
         }
     }
 
+    public void Write(BinaryWriter to)
+    {
+        to.Write(_length);
+        to.Write(_hash);
+        to.Write(_parts.Count);
+        foreach (var part in _parts)
+        {
+            to.Write(part.From);
+            to.Write(part.Length);
+        }
+        to.Write(_own.Length);
+        to.Write(_own);
+    }
+
+    /// <summary>Lo que escribió <see cref="Write"/>. Lanza <see cref="InvalidDataException"/> si no calza: al armarlo se usan estos largos.</summary>
+    public static FileDelta Read(BinaryReader from)
+    {
+        int length = from.ReadInt32();
+        byte[] hash = from.ReadBytes(32);
+        int count = from.ReadInt32();
+        if (length is <= 0 or > Core.Limits.MaxDocumentBytes || hash.Length != 32 || count < 0 || count > length) throw new InvalidDataException();
+        var parts = new List<Part>();
+        long total = 0, own = 0;
+        for (int i = 0; i < count; i++)
+        {
+            var part = new Part(from.ReadInt64(), from.ReadInt32());
+            if (part.From < -1 || part.Length <= 0) throw new InvalidDataException();
+            total += part.Length;
+            if (part.From < 0) own += part.Length;
+            parts.Add(part);
+        }
+        if (total != length || from.ReadInt32() != own) throw new InvalidDataException();
+        byte[] bytes = from.ReadBytes((int)own);
+        return bytes.Length == own ? new FileDelta(parts, bytes, hash, length) : throw new InvalidDataException();
+    }
+
     /// <summary>El documento completo otra vez. Lanza si el archivo ya no es el mismo.</summary>
     public async Task<byte[]> RestoreAsync(SafeFileHandle file, CancellationToken ct)
     {

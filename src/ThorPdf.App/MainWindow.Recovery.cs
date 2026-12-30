@@ -8,7 +8,7 @@ namespace ThorPdf.App;
 
 /// <summary>
 /// No perder trabajo cuando algo termina antes de tiempo: el motor de un documento se detiene, o Windows se apaga con cambios
-/// sin guardar. Todo queda en la memoria de THOR; no se escribe ninguna copia en el disco.
+/// sin guardar. Esto queda en la memoria de THOR; para cuando THOR mismo se cierra de golpe están los borradores (MainWindow.Drafts).
 /// </summary>
 public partial class MainWindow
 {
@@ -45,14 +45,13 @@ public partial class MainWindow
             bool changes = paragraph || (NotePending && _noteDoc == doc) || (doc.HasUnsavedChanges && doc.CanRecoverChanges);
             if (_recentReopens.TryGetValue(path, out var last) && DateTime.UtcNow - last < TimeSpan.FromMinutes(2))
             {
-                var answer = AskBeforeReopening?.Invoke(changes) ?? MessageBox.Show(this,
+                var answer = AskBeforeReopening?.Invoke(changes) ?? AskDialog.Choose(this,
                     L.T("El motor volvió a detenerse con este documento hace poco. Puede que el archivo esté dañado o que " +
                         "use algo que el motor no soporta; el aislamiento evitó que afectara al resto de THOR.") + "\n\n" +
                     (changes
-                        ? L.T("¿Reabrirlo con los cambios sin guardar?\n\nSí: con los cambios.\nNo: solo el archivo, sin los cambios ni el párrafo a medio escribir.")
+                        ? L.T("¿Reabrirlo con los cambios sin guardar?\n\nCon «Solo el archivo» se pierden esos cambios y el párrafo a medio escribir.")
                         : L.T("¿Reabrirlo de todos modos?")),
-                    L.T("Reabrir documento"), changes ? MessageBoxButton.YesNoCancel : MessageBoxButton.YesNo, MessageBoxImage.Warning,
-                    changes ? MessageBoxResult.Cancel : MessageBoxResult.No);
+                    L.T("Reabrir documento"), changes ? L.T("_Con los cambios") : L.T("_Reabrir"), changes ? L.T("_Solo el archivo") : null, cancel: changes);
                 if (answer == MessageBoxResult.Cancel || (answer == MessageBoxResult.No && !changes)) return false;
                 if (answer == MessageBoxResult.No) return await ReopenFromFileAsync(doc, path);
             }
@@ -153,10 +152,17 @@ public partial class MainWindow
         static string Shorten(string title) => title.Length <= 80 ? title : title[..79] + "…";
     }
 
-    /// <summary>El usuario volvió a Windows sin apagar: THOR ya no pide esperar.</summary>
+    /// <summary>El usuario volvió a Windows sin apagar: THOR ya no pide esperar. O eligió apagar de todos modos: lo que quepa en este momento va a los borradores.</summary>
     private void SessionEndMessage(IntPtr handle, bool ending)
     {
-        if (!ending) ShutdownBlockReasonDestroy(handle);
+        if (!ending)
+        {
+            ShutdownBlockReasonDestroy(handle);
+            Drafts.DraftStore.WindowsIsEnding = false;
+            return;
+        }
+        Drafts.DraftStore.WindowsIsEnding = true;
+        foreach (var doc in _documents) if (doc.HasUnsavedChanges) doc.Draft.Write();
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]

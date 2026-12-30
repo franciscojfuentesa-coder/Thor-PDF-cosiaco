@@ -82,7 +82,9 @@ internal sealed class ComparisonSide : IAsyncDisposable
     }
 
     /// <summary>Lee el texto, página por página. Cancelar se atiende entre una y otra.</summary>
-    public async Task ReadAsync(Action<int> read, CancellationToken ct)
+    public async Task ReadAsync(Action<int> read, CancellationToken ct) => Text = await ReadTextAsync(read, ct);
+
+    private async Task<ComparedText> ReadTextAsync(Action<int> read, CancellationToken ct)
     {
         var text = new ComparedText();
         var doc = Document!;
@@ -102,8 +104,52 @@ internal sealed class ComparisonSide : IAsyncDisposable
             }
             read(i + 1);
         }
-        await Task.Run(text.Finish, ct);
+        return await Task.Run(text.Finish, ct);
+    }
+
+    /// <summary>Páginas que ya se intentaron reconocer: pedirlo otra vez daría lo mismo.</summary>
+    private readonly HashSet<int> _tried = [];
+
+    /// <summary>Las que no tienen texto y todavía no se han intentado reconocer.</summary>
+    public IReadOnlyList<int> Unread => [.. (Text?.PagesWithoutText ?? []).Where(p => !_tried.Contains(p))];
+
+    /// <summary>Por qué no se pudo reconocer alguna página; null si no hubo problemas.</summary>
+    public string? Refused { get; private set; }
+
+    /// <summary>
+    /// Reconoce el texto (OCR) de las páginas que no lo tienen y vuelve a leer el documento. El texto queda solo en la memoria de este motor: el archivo no cambia. Cancelar se atiende entre una página
+    /// y otra: cortar a mitad dejaría detenido al motor que las muestra.
+    /// </summary>
+    /// <returns>El texto nuevo. No reemplaza al anterior hasta <see cref="Use"/>: mientras tanto, la lista sigue hablando del que había.</returns>
+    public async Task<ComparedText> RecognizeAsync(Action<int> read, CancellationToken ct)
+    {
+        var pages = Unread;
+        Refused = null;
+        if (pages.Count == 0) return Text!;
+        for (int i = 0; i < pages.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var client = Document?.Client ?? throw new EngineFaultedException(L.T("El motor aislado de este documento se detuvo."));
+                await client.OcrPageAsync(new OcrPageRequest(pages[i], "spa+eng", SkipIfText: true), CancellationToken.None);
+            }
+            catch (EngineErrorException ex)
+            {
+                Refused ??= ex.Message; // una que no se puede reconocer no impide las demás, pero se dice
+            }
+            read(i + 1);
+        }
+        return await ReadTextAsync(static _ => { }, ct);
+    }
+
+    /// <summary>Desde ahora se compara este texto, con lo que se haya reconocido.</summary>
+    public void Use(ComparedText text)
+    {
+        _tried.UnionWith(Unread);
+        if (ReferenceEquals(text, Text)) return;
         Text = text;
+        Looks = null; // las figuras son otras: la foto de una página reconocida ya no es una
     }
 
     /// <summary>Dibuja cada imagen, sello o dibujo, de a uno. Cancelar se atiende entre uno y otro, y no pierde lo leído.</summary>

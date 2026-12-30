@@ -231,6 +231,9 @@ internal static class EngineLoop
                         engine.UnlockOwner(ownerPassword);
                         await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                         break;
+                    case MessageType.FindHiddenContent:
+                        await FrameIO.WriteAsync(output, MessageType.HiddenContent, MessageCodec.Encode(engine.FindHiddenContent(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);
+                        break;
                     case MessageType.InspectHidden:
                         MessageCodec.RequireEmpty(payload);
                         await FrameIO.WriteAsync(output, MessageType.HiddenReport, MessageCodec.Encode(engine.InspectHidden()), ct);

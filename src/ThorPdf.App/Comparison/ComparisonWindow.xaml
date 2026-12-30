@@ -47,11 +47,15 @@
                 <StackPanel>
                     <CheckBox x:Name="IgnoreRunning" Content="{local:T 'Ignorar encabezados y pies'}" Click="IgnoreRunning_Click" ToolTipService.ShowOnDisabled="True"
                               ToolTip="{local:T 'Deja fuera lo que cambió arriba o abajo de las páginas, como la fecha o la numeración. Arriba se dice cuántos cambios se ignoraron.'}" />
+                    <CheckBox x:Name="IgnoreDoubtful" Content="{local:T 'Ignorar los cambios dudosos'}" Margin="0,6,0,0" Click="IgnoreRunning_Click" ToolTipService.ShowOnDisabled="True"
+                              ToolTip="{local:T 'Deja fuera lo que parece un error del reconocimiento de texto, como una tilde o una viñeta. Una cifra distinta se muestra siempre.'}" />
                     <WrapPanel Margin="0,8,0,0">
+                        <Button x:Name="RecognizeButton" Content="{local:T 'Leer escaneados (OCR)'}" Click="Recognize_Click" Margin="0,0,8,4" ToolTipService.ShowOnDisabled="True"
+                                ToolTip="{local:T 'Reconoce el texto de las páginas que son una foto, para poder compararlas. Tarda unos segundos por página y el resultado es aproximado. Los archivos no cambian.'}" />
                         <Button x:Name="PicturesButton" Content="{local:T 'Comparar imágenes'}" Click="Pictures_Click" Margin="0,0,8,4" ToolTipService.ShowOnDisabled="True"
                                 ToolTip="{local:T 'Busca también imágenes, sellos y dibujos agregados, eliminados o cambiados. Puede demorar.'}" />
                         <Button x:Name="ReportButton" Content="{local:T 'Guardar informe…'}" Click="Report_Click" Margin="0,0,0,4" ToolTipService.ShowOnDisabled="True"
-                                ToolTip="{local:T 'Guarda esta lista de cambios en un archivo de Excel.'}" />
+                                ToolTip="{local:T 'Guarda esta lista de cambios en Excel o en un PDF.'}" />
                     </WrapPanel>
                 </StackPanel>
             </Border>

@@ -27,6 +27,7 @@ internal sealed class ChangeEntry
             ChangeKind.FigureMoved => (L.T("Imagen que cambió de lugar"), "⇄"),
             _ => (L.T("Encabezado o pie"), "≠"),
         };
+        if (change.Doubtful) Kind = L.F($"{Kind} (dudoso)");
         (Fill, Line) = ChangePaints.Of(change.Kind == ChangeKind.Running
             ? change.OldRunning is null ? ChangeKind.Added : change.NewRunning is null ? ChangeKind.Removed : ChangeKind.Modified
             : change.Kind);

@@ -294,7 +294,7 @@ public sealed class PreferencesWindowTests : IDisposable
         bool answer = false;
         int questions = 0;
         var w = new PreferencesWindow { ShowActivated = false };
-        w.Confirm = (_, _) => { questions++; return answer; };
+        w.Confirm = (_, _, _) => { questions++; return answer; };
         w.Show();
         WpfThread.Pump();
         static void Click(ButtonBase b)

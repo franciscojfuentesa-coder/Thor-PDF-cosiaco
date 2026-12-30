@@ -2,6 +2,47 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.2-rc.1] — en preparación
+
+- Candidata: lo mismo que la 1.4.2-beta.2, sin funciones nuevas. Incluye todo lo de la 1.4.0 y la 1.4.1.
+
+## [1.4.2-beta.2] — en preparación
+
+- **Convertir a Word y PowerPoint usa menos memoria:** el archivo se escribe a medida que se arma, y ninguna foto espera a que estén las demás. Con 60, 200 o 500 páginas la memoria que queda ocupada es casi la misma. El
+  resultado no cambia.
+- **Si THOR se cae, Windows lo vuelve a abrir,** cuando están activados los borradores o las pestañas de la última vez. Tiene que haber durado un minuto abierto, y no se abre solo al reiniciar el equipo. Si se cayó
+  mientras abría las pestañas, la próxima vez las muestra sin abrir ninguna.
+
+## [1.4.2-beta.1] — en preparación
+
+- **Borradores de lo que no ha guardado,** por si THOR o el equipo se cierran de golpe. Vienen apagados; en Preferencias se elige guardarlos 1, 3 o 7 días. Al abrir THOR otra vez, pregunta qué documentos recuperar.
+  Quedan cifrados y solo los abre su cuenta de Windows en este equipo. Se borran al guardar, al cerrar el documento, al vencer o al dejar de recordar los PDF que abre. De un PDF con contraseña no se guarda ninguno. Si
+  el archivo cambió después, no se le aplica nada.
+- **Las pestañas de la última vez,** si se pide en Preferencias. Solo se abre la que está a la vista; las demás, al elegirlas. Un archivo que ya no está lo dice en su pestaña.
+
+## [1.4.1-rc.1] — en preparación
+
+- Candidata: lo mismo que la 1.4.1-beta.2, sin funciones nuevas, más las correcciones de la 1.4.0-rc.1: el recuadro que quedaba al deshacer una nota, y menos memoria al convertir.
+
+## [1.4.1-beta.2] — en preparación
+
+- **Revisar antes de compartir** (Proteger): busca texto e imágenes que alguien tapó y que siguen en el archivo, junto con los datos ocultos, y crea una copia limpia, ocultada y, si se pide, con contraseña. Después
+  vuelve a mirar la copia y dice qué quitó, qué quedó y qué no revisa. Avisa si al quitar un comentario queda a la vista lo que tapaba.
+- **Comparar documentos escaneados:** el comparador puede reconocer el texto de las páginas que son una foto, si se pide. El resultado es aproximado y lo dice: lo que parece un error de lectura se señala como dudoso y se
+  puede ignorar; una cifra distinta, nunca. Una hoja torcida ya no mezcla los renglones: en el contrato de prueba, con 1.500 palabras y la hoja torcida, las diferencias falsas bajaron de 87 a 14.
+- **Imprimir a tamaño real,** con un porcentaje o varias páginas por hoja (2, 4, 6 o 9). A tamaño real, 100 mm del documento miden 100 mm en el papel. Si una página no cabe, se avisa antes.
+- **Preguntas más claras:** los botones dicen lo que hacen («Guardar», «No guardar», «Reemplazar»), en vez de «Sí» y «No». Entrar nunca acepta algo definitivo, y siguen el tema claro u oscuro.
+- **Traducir no cambia los datos:** correos, enlaces, códigos, RUT y cifras quedan como en el original. Antes, el traductor podía inventar otra dirección de correo. Un nombre con su apellido que salga con una letra
+  cambiada también se corrige.
+
+## [1.4.1-beta.1] — en preparación
+
+- **Una pestaña en su propia ventana,** para usar dos pantallas: arrástrela fuera de la barra o use su menú del botón derecho. Pasa el mismo documento, con sus cambios sin guardar, su historial y su lugar; no se abre
+  otra vez ni queda en las dos. Se devuelve arrastrándola a la barra de la otra ventana.
+- **Exportar comentarios** a Excel, CSV o PDF: todos, con página, autor, fecha, texto, estado y a cuál responden. Si no se pueden leer todos, no se guarda nada. Exige que el PDF permita copiar, y ningún texto se ejecuta
+  como fórmula.
+- El informe del comparador también se puede guardar en **PDF**. En los dos casos el texto se puede buscar y copiar.
+
 ## [1.4.0-rc.1] — en preparación
 
 - Candidata: lo mismo que la 1.4.0-beta.6, sin funciones nuevas. Las pruebas de ventana ya no dependen de la que corrió antes.

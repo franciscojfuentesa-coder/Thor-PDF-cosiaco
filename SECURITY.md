@@ -86,8 +86,17 @@ de THOR, no están en uso y no son enlaces.
 
 ## Cambios sin guardar
 
-Para recuperarlos si el motor se detiene, se conservan **solo en memoria** (64 MB por documento, 256 MB en total). No se escribe ninguna copia en
-el disco.
+Para recuperarlos si el motor se detiene, se conservan **solo en memoria** (64 MB por documento, 256 MB en total).
+
+Desde la 1.4.2, quien quiera puede además guardar **borradores** en el disco, para cuando THOR mismo se cierra de golpe. Vienen apagados y dependen de «Recordar los PDF que abro»:
+
+- Se guardan los cambios, no el documento. La excepción es un reemplazo completo (por ejemplo, el OCR): ahí va lo que difiere del archivo, o la versión entera si es menor de 1 MB.
+- Cifrado AES-256-GCM con una clave distinta por borrador, protegida por Windows (DPAPI) para esa cuenta en ese equipo. Un programa que ya corra con esa misma cuenta podría abrirlos, igual que los documentos.
+- Se borran al guardar, al cerrar el documento, al vencer (1, 3 o 7 días) y al apagarlos. Primero se destruye la clave y después se borra el archivo; aun así, un disco SSD o una copia de seguridad pueden conservar restos.
+- De un documento con contraseña no se escribe ninguno, y ninguno lleva contraseñas.
+- Al recuperar se compara la huella SHA-256 del PDF: si no es el mismo, no se aplica nada. El borrador se trata como entrada hostil: se valida entero, y solo admite pedidos de cambio, que repite el motor aislado.
+
+Las pestañas de la última vez, también opcionales, guardan solo rutas.
 
 ## Guardado
 

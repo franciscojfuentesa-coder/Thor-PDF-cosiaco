@@ -25,6 +25,7 @@
 | Guardar los cambios | Ctrl+S o Inicio › Guardar. En la flecha de al lado: Guardar como (Ctrl+Mayús+S) para PDF, Word, Excel, PowerPoint, texto o imágenes, y Guardar una copia |
 | Proteger con contraseña | Proteger › Poner contraseña |
 | Quitar datos ocultos antes de compartir | Proteger › Limpiar datos ocultos |
+| Preparar un PDF para enviarlo | Proteger › Revisar antes de compartir |
 | Tapar información de forma permanente | Proteger › Marcar zonas, y después Aplicar ocultación |
 | Ver qué cambió entre dos versiones | Herramientas › Comparar |
 | Reconocer texto de un escaneo | Herramientas › Reconocer texto (OCR) |
@@ -65,6 +66,9 @@
 - **Pestañas:** un punto antes del nombre indica cambios sin guardar. Con el botón derecho puede cerrar varias, copiar la ruta o abrir
   la ubicación del archivo. Arrástrelas para cambiarlas de orden (Esc lo cancela). Ctrl+Mayús+T vuelve a abrir la última que cerró, en el mismo lugar, pero no
   los cambios que decidió no guardar. THOR olvida las cerradas al salir. Si varios nombres empiezan igual y no caben, se ve también la parte que los distingue.
+- **Pestañas de la última vez:** si lo activa en Preferencias, THOR las vuelve a mostrar al abrirse. Solo se abre la que está a la vista; las demás, cuando las elige. Uno con contraseña la pide otra vez.
+- **Dos ventanas:** arrastre una pestaña fuera de la barra y suéltela para verla en su propia ventana, por ejemplo en otra pantalla; también está en su menú del botón derecho. Va con sus
+  cambios sin guardar y lo que se puede deshacer. Para devolverla, arrástrela a la barra de pestañas de la otra ventana. Un mismo archivo nunca queda abierto en las dos.
 - **Lugar de lectura:** al volver a abrir un PDF sigue donde lo dejó. Se guarda junto a los recientes: al quitar un archivo de la lista, borrarla o no
   recordarla, también se borra. Si el archivo cambió, se abre desde el principio.
 - **Buscar:** «pagina» también encuentra «página»; marque «Distinguir tildes» para lo exacto. La ñ nunca se confunde con la n. La lista muestra un fragmento de
@@ -83,6 +87,8 @@
 - **Pendientes por página:** la miniatura muestra cuántas conversaciones quedan sin resolver.
 - **Dejar de ver los comentarios:** «Ocultar comentarios» los saca solo de la pantalla. Siguen en el PDF, al imprimir y al compartirlo: para quitarlos use
   Proteger › Limpiar datos ocultos.
+- **Exportar comentarios:** en Comentar, o con el botón del panel. Guarda **todos**, también los que el filtro no muestra, con autor, fecha, respuestas y estado. En Excel o CSV puede ordenarlos; en PDF queda una lista para
+  leer o imprimir. El documento no cambia. No se puede si el autor del PDF no permite copiar.
 - **Responder:** botón Responder, en la tarjeta o en el panel. Las respuestas quedan debajo del comentario y se pueden contraer, cambiar o
   eliminar.
 - **Resolver y reabrir:** en la tarjeta o en el panel. En la página, el comentario conserva su color y lleva una marca verde (solo en
@@ -177,8 +183,8 @@ casilla para esas páginas. El OCR se equivoca, sobre todo con escaneos borrosos
 
 ## Traducir
 
-Pestaña Traducir del panel lateral, inglés ↔ español, sin conexión. Traduce la selección o la página actual y conserva párrafos y columnas. Si una cifra, un correo o una dirección no quedó igual que en
-el original, se lo dice. Es una traducción automática: revísela antes de usarla.
+Pestaña Traducir del panel lateral, inglés ↔ español, sin conexión. Traduce la selección o la página actual y conserva párrafos y columnas. Los correos, enlaces, códigos, RUT y cifras
+quedan como en el original; si alguno no, se lo dice. Es una traducción automática: revísela antes de usarla.
 
 ## Comparar dos documentos
 
@@ -190,9 +196,11 @@ Herramientas → **Comparar**. Elija el documento anterior y el nuevo; si ya tie
 - **Ignorar encabezados y pies:** deja fuera lo que cambió arriba o abajo de las páginas, como la fecha o la numeración. El resumen dice cuántos cambios se ignoraron.
 - **Comparar imágenes:** busca también imágenes, sellos y dibujos agregados, eliminados, cambiados o en otro lugar. La misma imagen guardada por otro programa no cuenta como cambio. Si se ve igual pero no es
   idéntica, THOR lo dice: un detalle muy pequeño, como una cifra en una hoja escaneada, puede no notarse.
-- **Guardar informe:** deja la lista de cambios en un archivo de Excel, con la página y el texto de antes y de después. Los dos PDF deben permitir copiar su contenido.
-- Al comienzo se compara **solo el texto**, y el formato no se compara nunca. Una página escaneada no tiene texto: THOR dice cuáles quedaron sin comparar. Si les reconoce el texto (OCR) antes, puede compararlas, pero los
-  errores del reconocimiento también parecerán cambios.
+- **Guardar informe:** deja la lista de cambios en Excel o en un PDF, con la página y el texto de antes y de después. Los dos PDF deben permitir copiar su contenido.
+- Al comienzo se compara **solo el texto**, y el formato no se compara nunca. Una página escaneada no tiene texto: THOR dice cuáles quedaron sin comparar.
+- **Leer escaneados (OCR):** reconoce el texto de esas páginas para poder compararlas, por ejemplo un contrato firmado en papel con su original. Tarda unos segundos por página. **El resultado es aproximado:** lo que parece
+  un error de lectura, como una tilde o una viñeta, dice «dudoso», y con **Ignorar los cambios dudosos** se deja fuera. Una cifra distinta se muestra siempre, y conviene mirarla en la hoja: el reconocimiento también
+  confunde números.
 - Los archivos no cambian y nada sale de su equipo. Un documento largo demora: se puede cancelar.
 
 ## Convertir a Word
@@ -259,6 +267,9 @@ Ctrl+P abre la elección de páginas, con una vista previa de lo que saldrá. De
 
 - **Páginas:** todas, la actual, las que escriba (`8,11` · `1-5` · `1-5,8,11`) o solo las que tienen comentarios. De esas, puede dejar solo las pares o las impares.
 - **Comentarios:** con ellos o sin ellos. No depende de «Ocultar comentarios», que es solo para la pantalla.
+- **Tamaño:** ajustar a la hoja (lo de siempre), tamaño real o un porcentaje. A tamaño real, 100 mm del documento miden 100 mm en el papel: sirve para planos, etiquetas y formularios. Si una
+  página no cabe, THOR avisa que saldrá cortada. Las impresoras no imprimen hasta el borde del papel.
+- **Páginas por hoja:** 1, 2, 4, 6 o 9, ajustadas y en orden. En la ventana de Windows deje sus opciones de escala y de varias páginas como vienen, para no aplicarlas dos veces.
 - **Resumen:** agrega al final hojas con el texto de los comentarios, sus respuestas y su estado.
 
 Si el autor de un PDF protegido no permite imprimir, THOR no lo imprime. Con la contraseña de permisos se puede.
@@ -276,6 +287,7 @@ Se abren con el engranaje de la barra de título o en Herramientas › Preferenc
 - **Comentarios:** el nombre que llevarán los nuevos (opcional) y su tamaño en pantalla: normal, grande o muy grande. El PDF no cambia.
 - **Conversión a Word:** con qué convertir, y si avisar antes de hacerlo en un equipo sin Microsoft Word.
 - **Archivos recientes:** recordarlos o no, cuántos mostrar (5, 10, 15 o 20) y borrar la lista.
+- **Al volver a abrir THOR:** mostrar las pestañas de la última vez, y guardar borradores de lo que no ha guardado durante 1, 3 o 7 días. Las dos cosas vienen apagadas y necesitan «Recordar los PDF que abro».
 
 Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a la configuración inicial.
 
@@ -289,6 +301,14 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
   lo que no se revisó (por ejemplo, el texto visible). Ninguna limpieza asegura que no quede nada.
   Arriba dice si la verificación fue completa, parcial o fallida: en los dos últimos casos, revise la copia antes de compartirla.
 - **Tapar no es quitar:** un rectángulo o un resaltado negro solo cubren el dato. Para eliminarlo use Aplicar ocultación.
+- **Revisar antes de compartir** (Proteger › Definitivo) hace todo el recorrido y crea una copia; el original no cambia:
+  1. Busca lo que alguien tapó y sigue en el archivo: texto bajo un rectángulo, un resaltado o una imagen, del color del fondo, transparente, fuera de la hoja o en una capa apagada, y partes tapadas de una foto.
+     Elija un hallazgo para ver su página.
+  2. Marque lo que se debe borrar. Lo tapado viene marcado; lo demás puede ser normal y lo decide usted. Cada página con algo marcado se convierte en imagen.
+  3. Revise los datos ocultos (autor, adjuntos, comentarios) y, si quiere, pida una contraseña.
+  4. Al terminar, THOR vuelve a mirar la copia y le muestra un informe con lo que quitó, lo que quedó y lo que no revisa.
+
+  No lee el documento por usted: un dato a la vista, en el texto o en una foto, no se avisa. Un trazo muy pequeño o una zona tapada solo a medias pueden no detectarse.
 - **Firma digital:** los comentarios se agregan detrás de lo firmado, sin tocarlo; quien verifique la firma verá que hubo cambios después. Si
   guardar fuera a invalidarla, THOR pregunta antes. Limpiar, ocultar, proteger o editar texto sí la invalidan.
 - **PDF con restricciones:** si su autor no permite imprimir, copiar, rellenar, comentar, modificar o reorganizar, THOR lo respeta y avisa. Leer, buscar y traducir en pantalla se puede siempre.
@@ -314,7 +334,13 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
   párrafo que estaba escribiendo se recuperan de la memoria (hasta 64 MB de cambios por documento
   y 256 MB entre todos). Si un documento lo supera, aparece un aviso: guárdelo para protegerlo otra vez.
 - Si apaga o reinicia Windows con cambios sin guardar, THOR pide esperar y Windows lo muestra en su pantalla. Con «Apagar de todos
-  modos», o si se corta la luz, lo que no se guardó se pierde.
+  modos», o si se corta la luz, lo que no se guardó se pierde, salvo que haya activado los borradores.
+- **Borradores** (Preferencias › Al volver a abrir THOR): cada cambio queda anotado a los pocos segundos. Si THOR se cierra de golpe, la próxima vez pregunta qué documentos recuperar. Revise cada uno y guárdelo.
+  - Lo recuperado no se puede deshacer paso a paso: si no lo quiere, cierre el documento sin guardar.
+  - El párrafo que estaba escribiendo y no había aplicado no se recupera.
+  - Si el archivo cambió después, o ya no está en su lugar, THOR no le aplica nada y se lo dice.
+  - Si THOR llevaba al menos un minuto abierto, Windows puede volver a abrirlo solo.
+  - Están cifrados en este equipo. Se borran al guardar, al cerrar el documento o al cumplirse el plazo. De un PDF con contraseña no se guardan.
 - **Herramientas › Medir rendimiento** muestra, para cada documento abierto, el número de proceso (PID) de su motor, su estado (activo, en reposo, detenido o
   recuperándose), su memoria y su CPU. Con ese PID se lo encuentra en el Administrador de tareas. Incluye el nombre del archivo, no su carpeta. El tiempo que tardó
   en escribir una contraseña, o que una pestaña estuvo abierta sin mirarse, aparece aparte y no se suma a la apertura.

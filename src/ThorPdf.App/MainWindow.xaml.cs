@@ -50,6 +50,9 @@ public partial class MainWindow : Window
         InitRecent();
         InitPageBar();
         InitWork();
+        InitWindows();
+        InitSession();
+        InitDrafts();
         StartMemoryCare();
         WatchTheme();
         // Tiempo de inicio: desde que arrancó el proceso hasta que la ventana ya está dibujada.
@@ -76,11 +79,12 @@ public partial class MainWindow : Window
     public Task OpenFileAsync(string path) => OpenFileAsync(path, tab: null);
 
     /// <param name="tab">El lugar que tenía entre las pestañas; si no se da, va al final.</param>
-    private async Task OpenFileAsync(string path, int? tab)
+    /// <param name="waiting">La pestaña en espera que se va a reemplazar.</param>
+    private async Task OpenFileAsync(string path, int? tab, DocumentViewModel? waiting = null)
     {
         try
         {
-            await OpenFileCoreAsync(path, tab);
+            await OpenFileCoreAsync(path, tab, waiting);
         }
         catch (Exception ex)
         {
@@ -94,8 +98,15 @@ public partial class MainWindow : Window
     /// <summary>Se completa cuando le toca agregar su pestaña al siguiente archivo que se esté abriendo.</summary>
     private Task _lastOpening = Task.CompletedTask;
 
-    private async Task OpenFileCoreAsync(string path, int? tab = null)
+    private async Task OpenFileCoreAsync(string path, int? tab = null, DocumentViewModel? waiting = null)
     {
+        // Una pestaña que vuelve de la última vez lo dice en ella: nadie pidió abrirla ahora, y un mensaje por cada una detendría todo.
+        void Refuse(string message)
+        {
+            if (waiting is null) ShowError(message);
+            else (waiting.Error, waiting.Status) = (message, L.T("No se pudo abrir el documento."));
+        }
+
         string fullPath;
         try
         {
@@ -103,16 +114,18 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            ShowError(L.F($"La ruta no es válida: {path}"));
+            Refuse(L.F($"La ruta no es válida: {path}"));
             return;
         }
 
-        var existing = _memoryTestOpen ? null : _documents.FirstOrDefault(d => string.Equals(d.FilePath, fullPath, StringComparison.OrdinalIgnoreCase));
+        var existing = _memoryTestOpen || waiting is not null ? null : _documents.FirstOrDefault(d => string.Equals(d.FilePath, fullPath, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
             GoToTab(existing);
+            if (existing.IsWaiting) _ = OpenWaitingAsync(existing); // si ya estaba elegida, elegirla otra vez no la abre
             return;
         }
+        if (!_memoryTestOpen && waiting is null && ShowInItsWindow(fullPath)) return;
 
         var openTimer = Stopwatch.StartNew();
         byte[] data = [];
@@ -140,13 +153,18 @@ public partial class MainWindow : Window
             await before;
             turn.SetResult();
             (var problem, file, stamp, diskMs) = await reading;
-            if (file is null) { ShowError(problem!()); return; }
+            if (file is null) { Refuse(problem!()); return; }
+            if (waiting is not null && !_documents.Contains(waiting))
+            {
+                file.Dispose(); // la cerraron mientras tanto
+                return;
+            }
             fileSize = file.Length;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             file?.Dispose();
-            ShowError(L.F($"No se pudo leer el archivo: {ex.Message}"));
+            Refuse(L.F($"No se pudo leer el archivo: {ex.Message}"));
             return;
         }
 
@@ -155,8 +173,14 @@ public partial class MainWindow : Window
         doc.SetScale(DpiScale);
         doc.Remember(fullPath, stamp);
         if (!_memoryTestOpen) doc.Place = RecentFiles.PlaceOf(fullPath, stamp);
-        _documents.Insert(Math.Clamp(tab ?? _documents.Count, 0, _documents.Count), doc);
-        GoToTab(doc);
+        bool shown = waiting is null || Current == waiting;
+        _documents.Insert(Math.Clamp(waiting is not null ? _documents.IndexOf(waiting) : tab ?? _documents.Count, 0, _documents.Count), doc);
+        if (shown) GoToTab(doc); // si ya se eligió otra, se abre sin quitarle el lugar
+        if (waiting is not null)
+        {
+            _documents.Remove(waiting);
+            await waiting.DisposeAsync();
+        }
         StatusText.Text = L.F($"Abriendo {doc.Title}…");
 
         RenderClient? client = null;
@@ -399,8 +423,8 @@ public partial class MainWindow : Window
         {
             if (!ParagraphPending) Tabs.SelectedItem = doc; // que se vea de cuál se pregunta (salvo si se está escribiendo en otro)
             var answer = AskBeforeClosing?.Invoke(doc) ??
-                MessageBox.Show(this, L.F($"«{doc.Title}» tiene cambios sin guardar.\n\n¿Desea guardarlos antes de cerrar?"),
-                    L.T("Cambios sin guardar"), MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
+                AskDialog.Choose(this, L.F($"«{doc.Title}» tiene cambios sin guardar.\n\n¿Desea guardarlos antes de cerrar?"),
+                    L.T("Cambios sin guardar"), L.T("_Guardar"), L.T("_No guardar"), cancel: true, Weight.Warning, MessageBoxResult.Yes);
             if (answer == MessageBoxResult.Cancel) return false;
             if (answer == MessageBoxResult.Yes && !await SaveAnnotatedAsync(doc)) return false;
         }
@@ -409,8 +433,10 @@ public partial class MainWindow : Window
         RememberClosed(doc);
         await RemoveDocumentAsync(doc);
         // Sin documentos abiertos no se dibujan páginas: la reserva de búferes vuelve a Windows.
-        if (_documents.Count == 0) ThorPdf.Core.Ipc.PayloadPool.Clear();
-        ScheduleCollect(returnToWindows: _documents.Count == 0);
+        bool none = !EveryDocument.Any();
+        if (none) ThorPdf.Core.Ipc.PayloadPool.Clear();
+        ScheduleCollect(returnToWindows: none);
+        if (_isBeside && _documents.Count == 0 && doc.PageCount > 0 && Others.Any()) Close(); // la que se separó, sin pestañas, no hace falta
         return true;
     }
 
@@ -467,10 +493,16 @@ public partial class MainWindow : Window
             }
             if (Current is { } shown) shown.OnScreen = true;
             _lastCurrent = Current;
+            // Lo que se ve en otra ventana tampoco se descarta.
+            if (_lastDrawn is { } seen) RenderCache.HideBeside(seen);
+            _lastDrawn = Current;
+            if (Current is { } visible) RenderCache.ShowBeside(visible);
             RenderCache.ActiveOwner = Current;
             ShowCommentsPanel();
             PlacePageBar();
             if (Current is { IsHibernated: true } sleeping) _ = WakeAsync(sleeping);
+            if (Current is { IsWaiting: true } waiting) _ = OpenWaitingAsync(waiting);
+            SessionChanged();
             Dispatcher.InvokeAsync(() => RenderCache.TrimInactive(8L << 20), DispatcherPriority.Background);
         }
     }
@@ -504,6 +536,8 @@ public partial class MainWindow : Window
             }
         }
         RememberPlaces(_documents);
+        if (!Others.Any()) SaveSession(); // la última: estas son las pestañas que vuelven la próxima vez
+        HandOverMain();
         // Los Job Objects terminan los motores aunque esto no llegue a completarse.
         foreach (var d in _documents.ToList()) _ = d.DisposeAsync().AsTask();
     }
@@ -948,10 +982,10 @@ public partial class MainWindow : Window
                 }
                 string warning = uri.Scheme == Uri.UriSchemeHttp ? L.T("\n\nAtención: la conexión no está cifrada (http).") : "";
                 string host = uri.Scheme == Uri.UriSchemeMailto ? "" : L.F($"\nSitio: {uri.IdnHost}");
-                var answer = MessageBox.Show(this,
+                bool open = AskDialog.Confirm(this,
                     L.F($"Este documento quiere abrir un enlace externo en su navegador:\n\n{uri.AbsoluteUri}{host}{warning}\n\n¿Desea abrirlo?"),
-                    L.T("Abrir enlace externo"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-                if (answer == MessageBoxResult.Yes)
+                    L.T("Abrir enlace externo"), L.T("_Abrir en el navegador"), Weight.Plain);
+                if (open)
                 {
                     try
                     {
@@ -989,11 +1023,11 @@ public partial class MainWindow : Window
         string ext = Path.GetExtension(safeName);
         if (RiskyExtensions.Contains(ext))
         {
-            var answer = MessageBox.Show(this,
+            bool save = AskDialog.Confirm(this,
                 L.F($"«{safeName}» es un tipo de archivo que puede ejecutar programas o macros ({ext}).\n\n" +
                 $"THOR PDF no lo abrirá. Guárdelo solo si confía en quien le envió el documento. ¿Desea guardarlo?"),
-                L.T("Adjunto potencialmente peligroso"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-            if (answer != MessageBoxResult.Yes) return;
+                L.T("Adjunto potencialmente peligroso"), L.T("_Guardar de todos modos"));
+            if (!save) return;
         }
 
         var dialog = new SaveFileDialog
@@ -1074,8 +1108,8 @@ public partial class MainWindow : Window
         // El texto reconocido reemplaza las páginas abiertas, y con ellas lo que se estuviera escribiendo.
         if (!await ReadyToSaveAsync(doc) || Current != doc || doc.Client is not { } client) return;
         if (doc.IsSigned && !doc.IsEncrypted &&
-            !(AskSignatureLoss?.Invoke("OCR") ?? MessageBox.Show(this, L.T("El documento tiene firma digital. Si guarda el texto reconocido, la firma dejará de ser válida en el archivo guardado.\n\n¿Continuar?"),
-                L.T("Reconocer texto (OCR)"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)) return;
+            !(AskSignatureLoss?.Invoke("OCR") ?? AskDialog.Confirm(this, L.T("El documento tiene firma digital. Si guarda el texto reconocido, la firma dejará de ser válida en el archivo guardado.\n\n¿Continuar?"),
+                L.T("Reconocer texto (OCR)"), L.T("_Reconocer el texto")))) return;
         var window = new OcrWindow(doc.Title, doc.PageCount, Math.Clamp(doc.CurrentPage, 1, doc.PageCount),
             async () =>
             {
@@ -1288,14 +1322,13 @@ public partial class MainWindow : Window
     private bool ConfirmExternalApp(string app)
     {
         if (_externalAppAcknowledged) return true;
-        var answer = MessageBox.Show(this,
+        _externalAppAcknowledged = AskDialog.Confirm(this,
             L.F($"Para esta conversión THOR abrirá el documento con {app}. Ese programa corre FUERA del motor aislado de THOR, con los " +
             $"permisos de su usuario de Windows (puede leer sus archivos y usar la red).\n\n" +
             $"THOR lo abre sin ventana, en solo lectura y con las macros desactivadas, pero un documento malicioso podría aprovechar " +
             $"un fallo de {app}. Convierta solo documentos de confianza y mantenga {app} actualizado.\n\n" +
             $"¿Continuar? (No se volverá a preguntar hasta que cierre THOR.)"),
-            L.T("Programa externo fuera del aislamiento"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        _externalAppAcknowledged = answer == MessageBoxResult.Yes;
+            L.T("Programa externo fuera del aislamiento"), L.T("_Convertir"));
         return _externalAppAcknowledged;
     }
 
@@ -1369,8 +1402,8 @@ public partial class MainWindow : Window
         }
         if (!ConfirmExternalApp("Microsoft Word")) return;
         if (doc.HasUnsavedChanges &&
-            MessageBox.Show(this, L.T("Word convertirá el archivo tal como está guardado; los cambios sin guardar no se incluirán.\n\n¿Continuar?"),
-                L.T("Exportar a Word"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            !AskDialog.Confirm(this, L.T("Word convertirá el archivo tal como está guardado; los cambios sin guardar no se incluirán.\n\n¿Continuar?"),
+                L.T("Exportar a Word"), L.T("_Convertir"), Weight.Plain, expected: true))
         {
             return;
         }
@@ -1458,7 +1491,7 @@ public partial class MainWindow : Window
         {
             _organizing = false;
         }
-        if (failed && MessageBox.Show(this, offer, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) await instead!();
+        if (failed && AskDialog.Confirm(this, offer, title, L.T("_Intentarlo"), Weight.Plain, expected: true)) await instead!();
         return false;
     }
 
@@ -1482,10 +1515,10 @@ public partial class MainWindow : Window
         await OpenFileAsync(path);
         if (Current is not { IsLoaded: true } doc || !string.Equals(doc.FilePath, path, StringComparison.OrdinalIgnoreCase)) return;
         if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "ocr", "libtesseract-5.dll"))) return;
-        if (MessageBox.Show(this,
+        if (AskDialog.Confirm(this,
                 L.T("Si las imágenes contienen texto (fotos de documentos, capturas o escaneos), THOR puede reconocerlo para que pueda " +
                 "buscarlo, seleccionarlo y copiarlo. Todo se hace en este equipo, sin internet.\n\n¿Reconocer el texto ahora (OCR)?"),
-                L.T("Crear PDF desde imágenes"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) == MessageBoxResult.Yes)
+                L.T("Crear PDF desde imágenes"), L.T("_Reconocer el texto"), Weight.Plain, expected: true, refuse: L.T("Ahora _no")))
         {
             Ocr_Click(this, new RoutedEventArgs());
         }
@@ -1511,8 +1544,8 @@ public partial class MainWindow : Window
         }
         if (doc.IsSigned && !_signedRotateWarned)
         {
-            if (MessageBox.Show(this, L.T("El documento tiene firma digital. Si guarda la página girada, la firma dejará de ser válida en el archivo guardado.\n\n¿Girar de todas formas?"),
-                    L.T("Girar página"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (!AskDialog.Confirm(this, L.T("El documento tiene firma digital. Si guarda la página girada, la firma dejará de ser válida en el archivo guardado.\n\n¿Girar de todas formas?"),
+                    L.T("Girar página"), L.T("_Girar"))) return;
             _signedRotateWarned = true;
         }
         try
@@ -1558,8 +1591,8 @@ public partial class MainWindow : Window
 
         var names = choice.Pages.Select(i => Path.Combine(folder, L.F($"{baseName} - página {(i + 1).ToString(new string('0', digits), System.Globalization.CultureInfo.InvariantCulture)}{ext}"))).ToList();
         int existing = names.Count(File.Exists);
-        if (existing > 0 && MessageBox.Show(this, L.F($"{existing} de los archivos ya existen en esa carpeta y se reemplazarán.\n\n¿Continuar?"),
-                L.T("Exportar imágenes"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (existing > 0 && !AskDialog.Confirm(this, L.F($"{existing} de los archivos ya existen en esa carpeta y se reemplazarán.\n\n¿Continuar?"),
+                L.T("Exportar imágenes"), L.T("_Reemplazar"), Weight.Final))
         {
             return;
         }
@@ -1592,8 +1625,7 @@ public partial class MainWindow : Window
             });
             ShowDone(L.F($"{saved} imagen(es) guardada(s) en {folder}"));
             if (Converted is { } told) told(StatusText.Text);
-            else if (MessageBox.Show(this, L.F($"Se guardaron {saved} imagen(es) en:\n{folder}\n\n¿Abrir la carpeta?"), L.T("Exportar imágenes"),
-                    MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+            else if (AskDialog.Confirm(this, L.F($"Se guardaron {saved} imagen(es) en:\n{folder}\n\n¿Abrir la carpeta?"), L.T("Exportar imágenes"), L.T("_Abrir la carpeta"), Weight.Plain, expected: true, refuse: L.T("Ahora _no")))
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = false })?.Dispose();
             }
@@ -1687,8 +1719,8 @@ public partial class MainWindow : Window
                         .Select(n => Path.Combine(folder, L.F($"{stem} - página {n.ToString(new string('0', digits), System.Globalization.CultureInfo.InvariantCulture)}{ext}")))
                         .ToList();
                 int existing = doc.PageCount == 1 ? 0 : names.Count(File.Exists); // el diálogo ya preguntó por el archivo único
-                if (existing > 0 && MessageBox.Show(this, L.F($"{existing} de las imágenes ya existen en esa carpeta y se reemplazarán.\n\n¿Continuar?"),
-                        L.T("Guardar como imágenes"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                if (existing > 0 && !AskDialog.Confirm(this, L.F($"{existing} de las imágenes ya existen en esa carpeta y se reemplazarán.\n\n¿Continuar?"),
+                        L.T("Guardar como imágenes"), L.T("_Reemplazar"), Weight.Final))
                 {
                     return;
                 }
@@ -1831,13 +1863,13 @@ public partial class MainWindow : Window
         // El original ya no está ahí (se movió o cambió de nombre): no hay nada que reemplazar, y de eso avisa el propio guardado. Preguntar aquí
         // si reemplazarlo era decir dos cosas distintas de lo mismo. Si volviera a aparecer mientras tanto, guardar lo detecta y no lo pisa.
         if (same && doc.HasLost(target)) return true;
-        if (!same && !_documents.Any(d => string.Equals(Path.GetFullPath(d.FilePath), target, StringComparison.OrdinalIgnoreCase))) return true;
+        if (!same && !EveryDocument.Any(d => string.Equals(Path.GetFullPath(d.FilePath), target, StringComparison.OrdinalIgnoreCase))) return true;
         string question = same
             ? L.T("Eligió el mismo archivo que tiene abierto: el original se reemplazará por el resultado.\n\n¿Desea reemplazar el original?")
             : L.T("Ese archivo está abierto en otra pestaña y se reemplazará.\n\n¿Desea continuar?");
         if (AskReplace is { } ask) return ask(question);
         if (ChooseTarget is not null) return true; // en las pruebas que no miran esto, elegir el archivo ya es decidir
-        return MessageBox.Show(owner, question, L.T("Reemplazar archivo"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        return AskDialog.Confirm(owner, question, L.T("Reemplazar archivo"), L.T("_Reemplazar"), Weight.Final);
     }
 
     private static PagePick[] AllPages(DocumentViewModel doc) => [.. Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, 0))];
@@ -2586,7 +2618,7 @@ public partial class MainWindow : Window
             $"que podrían repetir lo ocultado. Al terminar, THOR busca el texto ocultado en el resto de la copia y le avisa si aparece.\n\n") +
             (doc.IsSigned ? L.T("⚠ El documento tiene firma digital: en la copia la firma dejará de ser válida.\n\n") : "") +
             L.T("¿Continuar?");
-        if (MessageBox.Show(this, text, L.T("Ocultar información de forma permanente"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (!AskDialog.Confirm(this, text, L.T("Ocultar información de forma permanente"), L.T("_Ocultar y guardar una copia")))
         {
             return;
         }
@@ -3076,8 +3108,8 @@ public partial class MainWindow : Window
     {
         if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         if (doc.IsSigned &&
-            MessageBox.Show(this, L.T("El documento tiene firma digital. Al protegerlo se crea una copia modificada y en ella la firma dejará de ser válida " +
-                "(el original no cambia).\n\n¿Continuar?"), L.T("Proteger con contraseña"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            !AskDialog.Confirm(this, L.T("El documento tiene firma digital. Al protegerlo se crea una copia modificada y en ella la firma dejará de ser válida " +
+                "(el original no cambia).\n\n¿Continuar?"), L.T("Proteger con contraseña"), L.T("_Crear la copia")))
         {
             return;
         }
@@ -3094,9 +3126,9 @@ public partial class MainWindow : Window
             MessageBox.Show(this, L.T("Este documento no está protegido con contraseña."), L.T("Quitar contraseña"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (MessageBox.Show(this, (doc.IsSigned ? L.T("⚠ El documento tiene firma digital: en la copia la firma dejará de ser válida.\n\n") : "") +
+        if (!AskDialog.Confirm(this, (doc.IsSigned ? L.T("⚠ El documento tiene firma digital: en la copia la firma dejará de ser válida.\n\n") : "") +
                 L.T("Se guardará una copia sin contraseña ni restricciones; el original seguirá protegido.\n\n¿Continuar?"),
-                L.T("Quitar contraseña"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) != MessageBoxResult.Yes) return;
+                L.T("Quitar contraseña"), L.T("_Crear la copia"), Weight.Plain, expected: true)) return;
         if (AskTarget(doc, L.T(" - sin contraseña"), L.T("Guardar la copia sin contraseña como")) is not { } target) return;
         await RunFileJobAsync(() => WithRoomAsync(doc, engine => engine.RemoveProtectionAsync(CancellationToken.None)), target, L.T("Copia sin contraseña guardada"), doc, unlockOwner: true);
     }
@@ -3123,22 +3155,7 @@ public partial class MainWindow : Window
             catch (EngineErrorException ex) when (unlockOwner && doc.IsEncrypted && doc.Client is { } client && ex.Code == WorkerErrorCode.AssemblyNotAllowed)
             {
                 // Documento con restricciones: se pide la contraseña de permisos y se reintenta.
-                bool wrong = false;
-                while (true)
-                {
-                    string? password = PasswordDialog.Ask(this, doc.Title, wrong, permissions: true);
-                    if (password is null) return;
-                    if (password.Length == 0) { wrong = true; continue; }
-                    try
-                    {
-                        await client.UnlockOwnerAsync(password, CancellationToken.None);
-                        break;
-                    }
-                    catch (EngineErrorException bad) when (bad.Code == WorkerErrorCode.PasswordRequired)
-                    {
-                        wrong = true;
-                    }
-                }
+                if (!await UnlockAsync(doc)) return;
                 pdf = await Make();
             }
             await WriteAtomicAsync(target, pdf.Pdf, doc.Client, doc);
@@ -3170,6 +3187,26 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Pide la contraseña de permisos hasta que sea la correcta. Falso si se canceló.</summary>
+    private async Task<bool> UnlockAsync(DocumentViewModel doc)
+    {
+        for (bool wrong = false; ; wrong = true)
+        {
+            string? password = PasswordDialog.Ask(this, doc.Title, wrong, permissions: true);
+            if (password is null || doc.Client is not { } client) return false;
+            if (password.Length == 0) continue;
+            try
+            {
+                await client.UnlockOwnerAsync(password, CancellationToken.None);
+                return true;
+            }
+            catch (EngineErrorException bad) when (bad.Code == WorkerErrorCode.PasswordRequired)
+            {
+                // se vuelve a pedir
+            }
+        }
+    }
+
     private void Batch_Click(object sender, RoutedEventArgs e)
     {
         string[] initial = Current is { FilePath: { } path } ? [path] : [];
@@ -3178,7 +3215,7 @@ public partial class MainWindow : Window
 
     private void Compare_Click(object sender, RoutedEventArgs e)
     {
-        var open = _documents.Where(d => d is { IsLoaded: true, FilePath: not null }).OrderByDescending(d => d == Current).ToList();
+        var open = EveryDocument.Where(d => d is { IsLoaded: true, FilePath: not null }).OrderByDescending(d => d == Current).ToList();
         var dialog = new ComparisonDialog([.. open.Select(d => d.FilePath!)], open.Where(d => d.HasUnsavedChanges).Select(d => d.FilePath!)) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Choice is var (old, @new)) new ComparisonWindow(old, @new).Show();
     }
@@ -3213,8 +3250,7 @@ public partial class MainWindow : Window
             created(path);
             return;
         }
-        if (MessageBox.Show(owner ?? this, L.F($"Archivo guardado:\n{path}\n\n¿Desea abrirlo en una pestaña nueva?"), "THOR PDF",
-                MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.Yes) == MessageBoxResult.Yes)
+        if (AskDialog.Confirm(owner ?? this, L.F($"Archivo guardado:\n{path}\n\n¿Desea abrirlo en una pestaña nueva?"), "THOR PDF", L.T("_Abrir"), Weight.Plain, expected: true, refuse: L.T("Ahora _no")))
         {
             _ = OpenFileAsync(path);
         }
@@ -3420,7 +3456,7 @@ public partial class MainWindow : Window
     internal static Printing.PrintWindow CreatePrintWindow(DocumentViewModel doc, RenderClient client, Size sheet, bool mayHaveComments, List<CommentThread> threads)
     {
         var window = new Printing.PrintWindow((choice, n) => PaginatorFor(doc, client, choice, sheet, threads, null).PreviewAsync(n, Printing.PrintWindow.PreviewDpi),
-            choice => choice.Pages.Length + SummaryOf(doc, choice, sheet, threads).Count, doc.PageCount, doc.CurrentPage - 1, doc.HideComments);
+            choice => choice.PageSheets + SummaryOf(doc, choice, sheet, threads).Count, doc.PageCount, doc.CurrentPage - 1, doc.HideComments, choice => CutBy(doc, choice, sheet));
         if (mayHaveComments)
         {
             window.Loaded += async (_, _) =>
@@ -3433,6 +3469,12 @@ public partial class MainWindow : Window
         return window;
     }
 
+    /// <summary>Cuántas de esas páginas no caben en el papel al tamaño elegido.</summary>
+    internal static int CutBy(DocumentViewModel doc, Printing.PrintChoice choice, Size paper) =>
+        choice.Layout is { Scale: not null, PerSheet: 1 } layout
+            ? choice.Pages.Count(i => layout.Place(paper.Width * 72 / 96, paper.Height * 72 / 96, [(doc.Pages[i].WidthPt, doc.Pages[i].HeightPt)])[0].Cut)
+            : 0;
+
     private static List<Drawing> SummaryOf(DocumentViewModel doc, Printing.PrintChoice choice, Size sheet, List<CommentThread> threads)
     {
         if (!choice.Summary) return [];
@@ -3441,17 +3483,21 @@ public partial class MainWindow : Window
     }
 
     private static Printing.PdfPaginator PaginatorFor(DocumentViewModel doc, RenderClient client, Printing.PrintChoice choice, Size sheet, List<CommentThread> threads, Action<int, int>? progress) =>
-        new(client, doc.Pages, choice.Pages, sheet, progress, choice.Comments, SummaryOf(doc, choice, sheet, threads), doc.CanPrintSharp ? Printing.PdfPaginator.PrintDpi : 150);
+        new(client, doc.Pages, choice.Pages, sheet, progress, choice.Comments, SummaryOf(doc, choice, sheet, threads), doc.CanPrintSharp ? Printing.PdfPaginator.PrintDpi : 150, choice.Layout);
 
     private void PrintDocument(DocumentViewModel doc, RenderClient client, bool askComments)
     {
         var dialog = new PrintDialog(); // las páginas ya se eligieron: aquí, la impresora, las copias y las dos caras
         var threads = new List<CommentThread>();
-        var window = CreatePrintWindow(doc, client, PaperOf(dialog), askComments, threads);
+        var expected = PaperOf(dialog);
+        var window = CreatePrintWindow(doc, client, expected, askComments, threads);
         window.Owner = this;
         if (window.ShowDialog() != true || window.Choice is not { } choice || dialog.ShowDialog() != true) return;
 
         var paper = new Size(dialog.PrintableAreaWidth, dialog.PrintableAreaHeight);
+        // Con el papel de la vista previa ya se avisó; con otro, lo que se corta puede ser distinto.
+        if (CutBy(doc, choice, paper) is > 0 and var cut && cut > CutBy(doc, choice, expected) &&
+            !AskDialog.Confirm(this, L.F($"En el papel que eligió no caben {cut} de las páginas a ese tamaño, y saldrán cortadas.\n\n¿Imprimir de todos modos?"), L.T("Imprimir"), L.T("_Imprimir de todos modos"))) return;
         var paginator = PaginatorFor(doc, client, choice, paper, threads, (n, total) => StatusText.Text = L.F($"Preparando la hoja {n} de {total} para imprimir…"));
         try
         {
@@ -3470,7 +3516,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>La hoja de la impresora predeterminada, para la vista previa. Sin impresora, carta.</summary>
-    private static Size PaperOf(PrintDialog dialog)
+    internal static Size PaperOf(PrintDialog dialog)
     {
         try
         {

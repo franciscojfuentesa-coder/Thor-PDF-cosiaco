@@ -76,7 +76,7 @@ public sealed class ReleaseTests
         string[] dont = ["Open", "OpenFile", "CloseDocument", "Dispose", "RenderToPayload", "RenderSourcePage", "RenderPart", "Recycle", "ExtractText", "GetOutline", "GetProperties", "Search", "SelectText", "GetLinks",
             "ListAttachments", "GetAttachment", "RequireWholeSource", "LoadSource", "BuildDocument", "BuildDocumentNative", "ReleaseSources", "GetImageContent", "GetImages", "ListAnnotations", "ListPageAnnotations",
             "Compress", "StartCompression", "ContinueCompression", "CancelCompression", "EstimateCompression", "GetPageContent", "GetPageLayout", "DetectFormFields", "AddFormFields", "AddFormFieldsNative",
-            "ListFormFields", "InspectLosses", "InspectHidden", "UnlockOwner", "RemoveProtection", "RemoveProtectionNative", "Protect", "ProtectNative", "Redact", "RedactNative", "Sanitize", "SanitizeNative",
+            "ListFormFields", "InspectLosses", "InspectHidden", "FindHiddenContent", "UnlockOwner", "RemoveProtection", "RemoveProtectionNative", "Protect", "ProtectNative", "Redact", "RedactNative", "Sanitize", "SanitizeNative",
             "ExpectSameProtection", "ExpectCopy", "Seal", "VerifyFile", "SaveWithChanges", "SaveNativeWithChanges", "GetTextBlocks", "CheckLetters", "CreatePdfFromImages", "PagesNeedingOcr"];
         var all = typeof(PdfEngine).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName).Select(m => m.Name).Distinct().ToList();
         Assert.Empty(all.Except(change).Except(dont));

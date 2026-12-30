@@ -40,6 +40,19 @@ public sealed class TranslationTests(ITestOutputHelper output) : ConversionWindo
         ("La reunión se realizará en la sala 204 del edificio norte.", "The meeting will be held in room 204 of the north building.", ["204"]),
     ];
 
+    /// <summary>Frases con datos que no pueden cambiar en nada, y lo que tiene que aparecer letra por letra.</summary>
+    private static readonly (string Es, string En, string[] Keep)[] Data =
+    [
+        ("Envíe los antecedentes a contacto@ejemplo.cl con copia a rodolfo.pizarro@ejemplo.org.", "Send the documents to contacto@ejemplo.cl with a copy to rodolfo.pizarro@ejemplo.org.", ["contacto@ejemplo.cl", "rodolfo.pizarro@ejemplo.org"]),
+        ("La guía está en https://www.ejemplo.cl/guia-2026/inicio.html y se actualiza cada mes.", "The guide is at https://www.ejemplo.cl/guia-2026/inicio.html and is updated every month.", ["https://www.ejemplo.cl/guia-2026/inicio.html"]),
+        ("El cliente, RUT 12.345.678-5, firmó el contrato C-2026-0145.", "The customer, RUT 12.345.678-5, signed contract C-2026-0145.", ["12.345.678-5", "C-2026-0145"]),
+        ("Pague la factura F-00123 antes del 30/06/2026 en www.ejemplo.cl/pagos.", "Pay invoice F-00123 before 30/06/2026 at www.ejemplo.cl/pagos.", ["F-00123", "www.ejemplo.cl/pagos"]),
+        ("La pieza AB12-7734 pesa 1.250 kilos y mide 340 milímetros.", "Part AB12-7734 weighs 1,250 kilos and measures 340 millimeters.", ["AB12-7734", "340"]),
+        ("Llame al +56 2 2345 6789 o escriba a soporte_tecnico@ejemplo.cl.", "Call +56 2 2345 6789 or write to soporte_tecnico@ejemplo.cl.", ["2345", "6789", "soporte_tecnico@ejemplo.cl"]),
+        ("El saldo de la cuenta 004-88213-07 es de $ 3.480.900.", "The balance of account 004-88213-07 is $ 3,480,900.", ["88213"]),
+        ("Matilde Araneda y Rodolfo Pizarro recibieron el correo de ayuda@ejemplo.cl.", "Matilde Araneda and Rodolfo Pizarro received the email from ayuda@ejemplo.cl.", ["Matilde Araneda", "Rodolfo Pizarro", "ayuda@ejemplo.cl"]),
+    ];
+
     private const int Wrap = 46;
 
     private static string Wrapped(string text)
@@ -130,6 +143,23 @@ public sealed class TranslationTests(ITestOutputHelper output) : ConversionWindo
         Assert.True(whole.Average() > 60, $"{whole.Average():0.0}");
         Assert.True(whole.Average() > byLine.Average(), $"{whole.Average():0.0} · {byLine.Average():0.0}");
         Assert.True(kept >= 0.85 * keep, $"{kept} de {keep}");
+        Assert.Equal(0, numbers); // correos y cifras, todos
+        Assert.True(whole.Average() >= (toEnglish ? 85.3 : 83.0), $"Proteger los datos empeoró las frases: {whole.Average():0.0}"); // lo medido en la 1.4.0-beta.3, sin protegerlos
+
+        // Lo que no puede cambiar en nada, y cuántas veces hubo que traducir otra vez para lograrlo.
+        int asked = 0;
+        Task<string> Counted(string s) { asked++; return Translate(s); }
+        var data = new List<double>();
+        foreach (var (es, en, exact) in Data)
+        {
+            int before = asked;
+            var result = await TranslationText.RunAsync(toEnglish ? es : en, Counted);
+            data.Add(Similar(result.Text, toEnglish ? en : es));
+            Report($"{pair} datos {data[^1]:0}, pedidos {asked - before}: {result.Text}");
+            Assert.Empty(result.Missing);
+            foreach (string wanted in exact) Assert.Contains(wanted, result.Text, StringComparison.Ordinal);
+        }
+        Report($"{pair} datos: parecido medio {data.Average():0.0}; {asked} pedidos para {Data.Length} frases");
 
         // Saltos, párrafos y columnas, iguales después de traducir.
         string layout = toEnglish ? "Resumen del año\n\nPrimera frase. Segunda frase.\nDetalle\tMonto\nLuz eléctrica\t12.500\n\n• Una nota" : "Summary of the year\n\nFirst sentence. Second sentence.\nDetail\tAmount\nElectricity\t12,500\n\n• A note";
