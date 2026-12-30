@@ -6,6 +6,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 - Candidata: lo mismo que la 1.4.0-beta.6, sin funciones nuevas. Las pruebas de ventana ya no dependen de la que corrió antes.
 - Al deshacer una nota, o cualquier otra anotación, desaparece también el recuadro que la señalaba. Si el comentario cambia de lugar, el recuadro lo sigue. Era solo de la pantalla: nunca quedó en el PDF.
+- Convertir a Word, Excel y PowerPoint usa menos memoria: cada página se dibuja en el mismo lugar que la anterior, en vez de dejar varias copias suyas hasta que .NET las recogiera.
 
 ## [1.4.0-beta.6] — en preparación
 

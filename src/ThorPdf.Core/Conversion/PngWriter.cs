@@ -97,9 +97,10 @@ public static class PngWriter
                 (row, above) = (above, row);
             }
         }
+        ms.Capacity = checked((int)(ms.Length + 12 + data.Length + 12)); // justo lo que falta: crecer de a poco dejaba varias copias
         Chunk(ms, "IDAT", data.GetBuffer().AsSpan(0, (int)data.Length));
         Chunk(ms, "IEND", []);
-        return ms.ToArray();
+        return ms.Length == ms.Capacity ? ms.GetBuffer() : ms.ToArray();
     }
 
     /// <summary>Lo del todo transparente no tiene color: un color que nadie ve podría delatar algo, y además pesa.</summary>
