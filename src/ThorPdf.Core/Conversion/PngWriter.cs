@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Numerics;
 
 namespace ThorPdf.Core.Conversion;
 
@@ -123,25 +124,57 @@ public static class PngWriter
         return found;
     }
 
+    /// <summary>Resta a cada punto lo que se adivina por sus vecinos y suma lo que queda. De a muchos puntos a la vez: de a uno, era buena parte de lo que tarda una página con fotos.</summary>
     private static long Filter(byte filter, byte[] row, byte[] above, byte[] line, int step)
     {
         line[0] = filter;
         long sum = 0;
-        for (int i = 0; i < row.Length; i++)
+        int i = 0;
+        for (; i < step && i < row.Length; i++) sum += One(filter, row, above, line, step, i);
+        var totals = Vector<uint>.Zero;
+        for (; i + Vector<byte>.Count <= row.Length; i += Vector<byte>.Count)
         {
-            int a = i >= step ? row[i - step] : 0, b = above[i], c = i >= step ? above[i - step] : 0, guess;
-            if (filter == 1) guess = a;
-            else if (filter == 2) guess = b;
-            else
-            {
-                int p = a + b - c, pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
-                guess = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
-            }
-            byte value = (byte)(row[i] - guess);
-            line[i + 1] = value;
-            sum += value < 128 ? value : 256 - value;
+            var guess = filter switch { 1 => new Vector<byte>(row, i - step), 2 => new Vector<byte>(above, i), _ => Closest(new Vector<byte>(row, i - step), new Vector<byte>(above, i), new Vector<byte>(above, i - step)) };
+            var value = new Vector<byte>(row, i) - guess;
+            value.CopyTo(line, i + 1);
+            Vector.Widen(Vector.Min(value, Vector<byte>.Zero - value), out Vector<ushort> low, out Vector<ushort> high);
+            Vector.Widen(low + high, out Vector<uint> first, out Vector<uint> second);
+            totals += first + second;
         }
-        return sum;
+        for (; i < row.Length; i++) sum += One(filter, row, above, line, step, i);
+        return sum + Vector.Sum(totals);
+    }
+
+    /// <summary>El vecino más parecido a lo que seguiría: el de la izquierda, el de arriba o el de arriba a la izquierda, en ese orden si empatan (filtro Paeth).</summary>
+    private static Vector<byte> Closest(Vector<byte> left, Vector<byte> up, Vector<byte> corner)
+    {
+        Vector.Widen(left, out Vector<ushort> a1, out Vector<ushort> a2);
+        Vector.Widen(up, out Vector<ushort> b1, out Vector<ushort> b2);
+        Vector.Widen(corner, out Vector<ushort> c1, out Vector<ushort> c2);
+        return Vector.Narrow(Half(a1, b1, c1), Half(a2, b2, c2));
+
+        static Vector<ushort> Half(Vector<ushort> left, Vector<ushort> up, Vector<ushort> corner)
+        {
+            var (a, b, c) = (Vector.AsVectorInt16(left), Vector.AsVectorInt16(up), Vector.AsVectorInt16(corner));
+            var (fromA, fromB, fromC) = (Vector.Abs(b - c), Vector.Abs(a - c), Vector.Abs(a + b - c - c));
+            var useA = Vector.LessThanOrEqual(fromA, fromB) & Vector.LessThanOrEqual(fromA, fromC);
+            return Vector.AsVectorUInt16(Vector.ConditionalSelect(useA, a, Vector.ConditionalSelect(Vector.LessThanOrEqual(fromB, fromC), b, c)));
+        }
+    }
+
+    private static int One(byte filter, byte[] row, byte[] above, byte[] line, int step, int i)
+    {
+        int a = i >= step ? row[i - step] : 0, b = above[i], c = i >= step ? above[i - step] : 0, guess;
+        if (filter == 1) guess = a;
+        else if (filter == 2) guess = b;
+        else
+        {
+            int p = a + b - c, pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
+            guess = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+        }
+        byte value = (byte)(row[i] - guess);
+        line[i + 1] = value;
+        return value < 128 ? value : 256 - value;
     }
 
     private static readonly uint[] Table = [.. Enumerable.Range(0, 256).Select(n =>

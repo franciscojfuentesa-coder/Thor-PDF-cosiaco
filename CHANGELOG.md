@@ -5,6 +5,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ## [1.4.2-rc.2] — en preparación
 
 - **Leer usa menos memoria:** las páginas que ya se vieron se guardan comprimidas, sin perder un solo punto. Caben muchas más en la mitad del espacio, y volver a ellas sigue sin pedirlas de nuevo al motor.
+- **Convertir páginas con fotos a Word y PowerPoint tarda menos:** cada imagen se prepara en cerca de dos tercios del tiempo, y queda idéntica.
 
 ## [1.4.2-rc.1] — en preparación
 
