@@ -696,7 +696,7 @@ public sealed class ReadingPlaceTests : IDisposable
         Assert.False(doc.IsHibernated); // recién minimizada, no
 
         w.MinimizedSince = DateTime.UtcNow - TimeSpan.FromMinutes(4);
-        WpfThread.PumpUntil(() => doc.CanHibernate);
+        WpfThread.UntilFree(doc);
         WpfThread.Wait(w.RestIdleTabsAsync());
         Assert.True(doc.IsHibernated);
         Assert.Null(doc.EngineProcessId);

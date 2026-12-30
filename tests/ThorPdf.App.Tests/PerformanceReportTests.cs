@@ -60,7 +60,7 @@ public sealed class PerformanceReportTests : IDisposable
                 WpfThread.Wait(w.OpenFileAsync(path));
                 WpfThread.PumpUntil(() => documents[^1].Pages[0].Image is not null);
             }
-            WpfThread.PumpUntil(() => documents[1].CanHibernate);
+            WpfThread.UntilFree(documents[1]);
             WpfThread.Wait(documents[1].HibernateAsync());
             using (var engine = Process.GetProcessById(documents[2].EngineProcessId!.Value)) { engine.Kill(); engine.WaitForExit(); }
             Assert.Equal([DocumentEngine.Active, DocumentEngine.Resting, DocumentEngine.Active], new[] { 0, 1, 3 }.Select(i => documents[i].EngineState));

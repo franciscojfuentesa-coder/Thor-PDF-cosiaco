@@ -149,6 +149,20 @@ internal static class WpfThread
         Pump();
     }
 
+    /// <summary>
+    /// Espera a que el motor quede libre y vuelve en ese mismo momento. <see cref="PumpUntil"/> atiende una vez más al terminar, y ahí podía empezar una miniatura o los
+    /// enlaces: el programa dejaría descansar la pestaña en la revisión siguiente, 15 segundos después, pero en una prueba se hace una sola.
+    /// </summary>
+    public static void UntilFree(ThorPdf.App.ViewModels.DocumentViewModel doc)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!doc.CanHibernate)
+        {
+            if (clock.Elapsed > TimeSpan.FromSeconds(20)) throw new TimeoutException("El motor nunca quedó libre.");
+            Pump();
+        }
+    }
+
     public static T Wait<T>(Task<T> task, int seconds = 20)
     {
         Wait((Task)task, seconds);
