@@ -2,6 +2,10 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.0-rc.1] — en preparación
+
+- Candidata: lo mismo que la 1.4.0-beta.6, sin funciones nuevas. Las pruebas de ventana ya no dependen de la que corrió antes.
+
 ## [1.4.0-beta.6] — en preparación
 
 - **El formulario ya no se pierde** al insertar, combinar, extraer, dividir, reorganizar o comprimir. Antes los recuadros quedaban a la vista, pero ningún programa los reconocía como campos. Ahora se conserva todo

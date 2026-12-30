@@ -102,6 +102,9 @@ public sealed partial class UnfinishedParagraphTests : IDisposable
             var preview = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent };
             tab.RaiseEvent(preview);
             if (!preview.Handled) tab.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+            // Y se suelta el botón: mientras una ventana tiene el ratón tomado, Windows no la deja cerrar con la «×». Solo se notaba si la ventana de la prueba era la activa.
+            if (Mouse.Captured is UIElement held) held.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+            Mouse.Capture(null);
             Settle();
         }
 
