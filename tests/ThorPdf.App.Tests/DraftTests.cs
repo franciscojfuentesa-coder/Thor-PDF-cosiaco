@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -525,11 +526,29 @@ public sealed partial class DraftTests : ConversionWindow
         return at;
     }
 
-    /// <summary>Lo que cuesta con un documento grande: el primero lee el archivo entero, y los demás solo escriben lo nuevo.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoCounters { public ulong Reads, Writes, Others, ReadBytes, WriteBytes, OtherBytes; }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetProcessIoCounters(IntPtr process, out IoCounters counters);
+
+    private static double Moved()
+    {
+        using var me = Process.GetCurrentProcess();
+        Assert.True(GetProcessIoCounters(me.Handle, out var io));
+        return (io.ReadBytes + io.WriteBytes) / (1024.0 * 1024);
+    }
+
+    /// <summary>
+    /// Lo que cuesta con un documento grande: el primero lee el archivo entero, y los demás solo escriben lo nuevo. Se cuentan los bytes leídos y escritos; el tiempo de cada uno depende del disco,
+    /// porque llega hasta él, y ocurre fuera del hilo de la ventana.
+    /// </summary>
     [Fact]
     public void ItCosts_LittleAfterTheFirst() => InThor(() =>
     {
         Preferences.DraftDays = 3;
+        DocumentDraft.Delay = TimeSpan.FromHours(1); // solo se escribe cuando lo pide la prueba
         byte[] noise = new byte[100 << 20];
         new Random(7).NextBytes(noise);
         string path = Pdf("Grande.pdf", MiniPdf.Build(
@@ -542,18 +561,25 @@ public sealed partial class DraftTests : ConversionWindow
         {
             var doc = Open(w, path);
             Note(doc);
+            double before = Moved();
             var clock = Stopwatch.StartNew();
             Safe(doc);
-            double first = clock.Elapsed.TotalMilliseconds, slowest = 0;
+            double first = clock.Elapsed.TotalMilliseconds, whole = Moved() - before, later = 0;
+            var times = new List<double>();
             for (int i = 0; i < 20; i++)
             {
                 Note(doc);
+                before = Moved();
                 clock.Restart();
                 Safe(doc);
-                slowest = Math.Max(slowest, clock.Elapsed.TotalMilliseconds);
+                times.Add(clock.Elapsed.TotalMilliseconds);
+                later = Math.Max(later, Moved() - before);
             }
-            DocumentNoticesTests.Report($"Borrador de un PDF de 100 MB: el primero {first:0} ms, cada cambio después {slowest:0} ms como máximo, y ocupa {new FileInfo(DraftFiles.Single()).Length / 1024} KB.");
-            Assert.True(slowest < first, $"Escribir un cambio tardó {slowest:0} ms y el primero {first:0} ms.");
+            times.Sort();
+            DocumentNoticesTests.Report($"Borrador de un PDF de 100 MB: el primero {first:0} ms, cada cambio después {times[10]:0} ms ({times[^1]:0} como máximo) y {later:0.00} MB leídos y escritos, y ocupa {new FileInfo(DraftFiles.Single()).Length / 1024} KB.");
+            Assert.True(whole > 90, $"El primero movió {whole:0.0} MB: la cuenta no sirve.");
+            Assert.True(later < 1, $"Escribir un cambio movió {later:0.0} MB, y el primero {whole:0.0}.");
+            Assert.True(times[10] < first, $"Escribir un cambio tarda {times[10]:0} ms y el primero {first:0} ms.");
             Assert.InRange(new FileInfo(DraftFiles.Single()).Length, 1, 64 * 1024);
         });
     });
