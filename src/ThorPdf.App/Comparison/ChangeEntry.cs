@@ -151,13 +151,19 @@ internal static class ChangePaints
 /// <summary>Qué se marca en cada página de uno de los dos documentos.</summary>
 internal sealed class ChangeMarks
 {
-    private readonly ComparedText _text;
+    /// <summary>Lo menos que mide una marca, en milésimas de la página: una palabra de una letra tiene que encontrarse de un vistazo.</summary>
+    private const double Wide = 14, Tall = 10, ChosenWide = 36, ChosenTall = 17;
+
+    private readonly ComparedText _text, _other;
+    private readonly PlaceMap? _map;
     private readonly bool _old;
     private readonly Dictionary<int, List<ChangeEntry>> _byPage = [];
 
-    public ChangeMarks(ComparedText text, bool old, IReadOnlyList<ChangeEntry> entries)
+    /// <param name="map">Dónde iría lo que en este documento no está; null si no se sabe.</param>
+    public ChangeMarks(ComparisonResult result, bool old, IReadOnlyList<ChangeEntry> entries, PlaceMap? map)
     {
-        (_text, _old) = (text, old);
+        (_text, _other, _old, _map) = (old ? result.Old : result.New, old ? result.New : result.Old, old, map);
+        var text = _text;
         foreach (var entry in entries)
         {
             var pages = new SortedSet<int>();
@@ -172,8 +178,8 @@ internal sealed class ChangeMarks
             else if (text.Words.Count > 0)
             {
                 var span = Span(entry);
-                int last = text.Words[Math.Clamp(span.End - 1, Math.Min(span.Start, text.Words.Count - 1), text.Words.Count - 1)].Page;
-                for (int page = text.Words[Math.Min(span.Start, text.Words.Count - 1)].Page; page <= last; page++) pages.Add(page);
+                if (span.Length == 0) pages.Add(Gap(entry).Word.Page);
+                else for (int page = text.Words[span.Start].Page; page <= text.Words[span.End - 1].Page; page++) pages.Add(page);
             }
             foreach (int page in pages)
             {
@@ -189,24 +195,57 @@ internal sealed class ChangeMarks
 
     private RunningLine? Line(ChangeEntry entry) => _old ? entry.Change.OldRunning : entry.Change.NewRunning;
 
-    /// <summary>El recuadro del cambio en su primera página, o el punto en que iría si aquí no está. De 0 a 1.</summary>
-    public (int Page, double Top)? Place(ChangeEntry entry)
+    /// <summary>
+    /// Entre qué palabras iría lo que aquí no está: después de la anterior o antes de la siguiente. Cuando una termina una hoja y la otra empieza la que sigue, la que está más cerca del lugar que ocupa en
+    /// el otro documento.
+    /// </summary>
+    private (ComparedWord Word, bool After) Gap(ChangeEntry entry)
     {
+        int next = Span(entry).Start;
+        if (next <= 0) return (_text.Words[0], false);
+        if (next >= _text.Words.Count) return (_text.Words[^1], true);
+        var (before, after) = (_text.Words[next - 1], _text.Words[next]);
+        if (before.Page == after.Page && before.Y + before.H / 2 > after.Y) return (after, false); // el mismo renglón
+        var there = _old ? entry.Change.New : entry.Change.Old;
+        if (_map is null || there.Length == 0) return (after, false);
+        var word = _other.Words[there.Start];
+        var (page, part) = _map.Find(word.Page, word.Y + word.H / 2, fromOld: !_old, TogetherMode.ByContent);
+        return Away(before) < Away(after) ? (before, true) : (after, false);
+        double Away(ComparedWord w) => Math.Abs(w.Page + w.Y + w.H / 2 - page - part);
+    }
+
+    /// <summary>El lugar del cambio en su primera página, o el punto en que iría si aquí no está. De 0 a 1.</summary>
+    public (int Page, double X, double Y, double W, double H)? Place(ChangeEntry entry)
+    {
+        int page = Math.Clamp(_old ? entry.OldPage : entry.NewPage, 0, Math.Max(0, _text.PageCount - 1));
         if (entry.Change.IsFigure)
         {
             var (here, there) = _old ? (entry.Change.OldFigures, entry.Change.NewFigures) : (entry.Change.NewFigures, entry.Change.OldFigures);
-            int page = Math.Clamp(_old ? entry.OldPage : entry.NewPage, 0, Math.Max(0, _text.PageCount - 1));
-            return (page, (here.Count > 0 ? here : there)[0].Y); // donde no está, el lugar en que estaría
+            var figure = (here.Count > 0 ? here : there)[0]; // donde no está, el lugar en que estaría
+            return (page, figure.X, figure.Y, figure.W, figure.H);
         }
         if (entry.Change.Kind == ChangeKind.Running)
         {
             if ((Line(entry) ?? (_old ? entry.Change.NewRunning : entry.Change.OldRunning)) is not { } line) return null;
-            int page = Math.Clamp(_old ? entry.OldPage : entry.NewPage, 0, Math.Max(0, _text.PageCount - 1));
-            return (page, line.Y);
+            var words = Line(entry) is { } own ? own.Places.Where(p => p.Page == page).SelectMany(p => _text.RunningWords.Skip(p.Span.Start).Take(p.Span.Length)).ToList() : [];
+            return words.Count > 0 ? Around(page, words) : (page, 0, line.Y, 1, 0.012);
         }
         if (_text.Words.Count == 0) return null;
-        var word = _text.Words[Math.Min(Span(entry).Start, _text.Words.Count - 1)];
-        return (word.Page, word.Y);
+        var span = Span(entry);
+        if (span.Length == 0)
+        {
+            var (word, after) = Gap(entry);
+            return (word.Page, word.X + (after ? word.W : 0), word.Y, 0, word.H);
+        }
+        int first = _text.Words[span.Start].Page;
+        var (_, stop) = _text.PageRange(first);
+        return Around(first, [.. Enumerable.Range(span.Start, Math.Min(stop, span.End) - span.Start).Select(i => _text.Words[i])]);
+    }
+
+    private static (int, double, double, double, double) Around(int page, List<ComparedWord> words)
+    {
+        double x = words.Min(w => w.X), y = words.Min(w => w.Y);
+        return (page, x, y, words.Max(w => w.X + w.W) - x, words.Max(w => w.Y + w.H) - y);
     }
 
     public IEnumerable<ChangeMark> Of(PageViewModel page, ChangeEntry? current)
@@ -223,6 +262,7 @@ internal sealed class ChangeMarks
                     if (f.Page != page.Index) continue;
                     yield return new ChangeMark(f.X * 1000, f.Y * 1000, f.W * 1000, f.H * 1000, System.Windows.Media.Brushes.Transparent, strong ? ChangePaints.Focus : entry.Line);
                     foreach (var side in Frame(f, strong ? 6 : 3)) yield return side with { Fill = entry.Line };
+                    yield return AtTheMargin(f.Y * 1000, f.H * 1000, entry, strong);
                 }
                 continue;
             }
@@ -237,10 +277,13 @@ internal sealed class ChangeMarks
             var all = Span(entry);
             if (all.Length == 0)
             {
-                // Aquí no está: una raya fina señala entre qué palabras iría.
-                bool end = all.Start >= _text.Words.Count;
-                var next = _text.Words[end ? _text.Words.Count - 1 : all.Start];
-                if (next.Page == page.Index) yield return new ChangeMark((next.X + (end ? next.W : 0)) * 1000 - 4, next.Y * 1000, strong ? 4 : 2.5, Math.Max(6, next.H * 1000), entry.Line);
+                // Aquí no está: una raya señala entre qué palabras iría.
+                var (word, after) = Gap(entry);
+                if (word.Page != page.Index) continue;
+                double x = Math.Clamp((word.X + (after ? word.W + 0.003 : -0.004)) * 1000, 9, 991), h = Math.Max(strong ? ChosenTall : Tall, word.H * 1000), y = Inside((word.Y + word.H / 2) * 1000 - h / 2, h);
+                yield return new ChangeMark(x - (strong ? 2.5 : 1.25), y, strong ? 5 : 2.5, h, entry.Line);
+                if (strong) foreach (double end in new[] { y, y + h - 2 }) yield return new ChangeMark(x - 9, end, 18, 2, entry.Line);
+                yield return AtTheMargin(y, h, entry, strong);
                 continue;
             }
             var (start, stop) = _text.PageRange(page.Index);
@@ -248,6 +291,16 @@ internal sealed class ChangeMarks
             if (from < to) foreach (var mark in Marks(_text.Words, new WordSpan(from, to - from), entry, strong)) yield return mark;
         }
     }
+
+    /// <summary>Una barra en el borde de la hoja, a la altura del cambio: se ve aunque sea una sola letra, y sin tapar nada.</summary>
+    private static ChangeMark AtTheMargin(double y, double h, ChangeEntry entry, bool strong)
+    {
+        double tall = Math.Max(strong ? ChosenTall : Tall, h);
+        return new ChangeMark(2, Inside(y + h / 2 - tall / 2, tall), strong ? 14 : 6, tall, entry.Line);
+    }
+
+    /// <summary>Que no se salga de la hoja.</summary>
+    private static double Inside(double at, double length) => Math.Clamp(at, 0, Math.Max(0, 1000 - length));
 
     private static ChangeMark[] Frame(ComparedFigure f, double thick)
     {
@@ -267,9 +320,14 @@ internal sealed class ChangeMarks
                 (y0, x1, y1) = (Math.Min(y0, words[i].Y), Math.Max(x1, words[i].X + words[i].W), Math.Max(y1, words[i].Y + words[i].H));
             }
             double x = x0 * 1000, y = y0 * 1000, w = Math.Max(2, (x1 - x0) * 1000), h = Math.Max(2, (y1 - y0) * 1000);
-            yield return new ChangeMark(x, y, w, h, entry.Fill, strong ? ChangePaints.Focus : null);
+            // El recuadro deja aire alrededor, y más el del elegido: si no, el de una coma o una cifra suelta no se distingue.
+            double wide = Math.Min(996, Math.Max(w + (strong ? 10 : 2), strong ? ChosenWide : Wide)), tall = Math.Min(996, Math.Max(h + (strong ? 6 : 0), strong ? ChosenTall : Tall));
+            double left = Inside(x + w / 2 - wide / 2, wide), top = Inside(y + h / 2 - tall / 2, tall);
+            yield return new ChangeMark(left, top, wide, tall, entry.Fill, strong ? ChangePaints.Focus : null);
+            if (strong && left > 3 && top > 3 && left + wide < 997 && top + tall < 997) yield return new ChangeMark(left - 3, top - 2, wide + 6, tall + 4, System.Windows.Media.Brushes.Transparent, entry.Line);
             bool removed = entry.Fill == ChangePaints.Of(ChangeKind.Removed).Fill;
             yield return new ChangeMark(x, removed ? y + h * 0.52 : y + h - 1.2, w, 1.4, entry.Line);
+            yield return AtTheMargin(y, h, entry, strong);
         }
     }
 }

@@ -9,7 +9,7 @@ namespace ThorPdf.Core.Tests;
 /// <summary>Mover juntos dos documentos: a cada lugar de uno le corresponde el que muestra lo mismo en el otro, aunque sean largos, tengan hojas de más o se hayan leído con un OCR.</summary>
 public sealed class PlaceMapTests(ITestOutputHelper output)
 {
-    private const int Long = 223;
+    private const int Long = 220;
 
     private static string[] Lines(int page, int count = 24) => [.. Enumerable.Range(1, count).Select(i => $"clausula{page * 100 + i} del documento ficticio sigue igual en la frase{page * 613 + i * 7}")];
 
