@@ -7,7 +7,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - **Revisar antes de compartir** (Proteger): busca texto e imágenes que alguien tapó y que siguen en el archivo, junto con los datos ocultos, y crea una copia limpia, ocultada y, si se pide, con contraseña. Después
   vuelve a mirar la copia y dice qué quitó, qué quedó y qué no revisa. Avisa si al quitar un comentario queda a la vista lo que tapaba.
 - **Comparar documentos escaneados:** el comparador puede reconocer el texto de las páginas que son una foto, si se pide. El resultado es aproximado y lo dice: lo que parece un error de lectura se señala como dudoso y se
-  puede ignorar; una cifra distinta, nunca. Una hoja torcida ya no mezcla los renglones: en el contrato de prueba, con 1.500 palabras y la hoja torcida, bajaron de 87 a 14.
+  puede ignorar; una cifra distinta, nunca. Una hoja torcida ya no mezcla los renglones: en el contrato de prueba, con 1.500 palabras y la hoja torcida, las diferencias falsas bajaron de 87 a 14.
 - **Imprimir a tamaño real,** con un porcentaje o varias páginas por hoja (2, 4, 6 o 9). A tamaño real, 100 mm del documento miden 100 mm en el papel. Si una página no cabe, se avisa antes.
 - **Preguntas más claras:** los botones dicen lo que hacen («Guardar», «No guardar», «Reemplazar»), en vez de «Sí» y «No». Entrar nunca acepta algo definitivo, y siguen el tema claro u oscuro.
 - **Traducir no cambia los datos:** correos, enlaces, códigos, RUT y cifras quedan como en el original. Antes, el traductor podía inventar otra dirección de correo. Un nombre con su apellido que salga con una letra
