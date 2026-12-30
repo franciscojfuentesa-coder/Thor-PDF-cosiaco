@@ -481,7 +481,7 @@ public sealed partial class DraftTests : ConversionWindow
         Window(w =>
         {
             var doc = Open(w, path);
-            var note = DraftStep.Of((int)MessageType.AddNote, MessageCodec.Encode(new AddNoteRequest(0, 100, 100, 0xFFE600, "Válida")));
+            var note = DraftStep.Of((int)MessageType.AddNote, MessageCodec.Encode(new AddNoteRequest(0, 0.5f, 0.5f, 0xFFE600, "Válida")));
             var info = new DraftInfo(path, 1, new byte[32], DateTime.UtcNow);
             var result = WpfThread.Wait(doc.ApplyDraftAsync(new DraftContent(info, null, [note, DraftStep.Of((int)MessageType.CloseDocument, default), note], false)));
             Assert.Equal((1, 3), (result.Applied, result.Total));
