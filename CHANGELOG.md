@@ -2,6 +2,10 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.2-rc.1] — en preparación
+
+- Candidata: lo mismo que la 1.4.2-beta.2, sin funciones nuevas. Incluye todo lo de la 1.4.0 y la 1.4.1.
+
 ## [1.4.2-beta.2] — en preparación
 
 - **Convertir a Word y PowerPoint usa menos memoria:** el archivo se escribe a medida que se arma, y ninguna foto espera a que estén las demás. Con 60, 200 o 500 páginas la memoria que queda ocupada es casi la misma. El
@@ -15,6 +19,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   Quedan cifrados y solo los abre su cuenta de Windows en este equipo. Se borran al guardar, al cerrar el documento, al vencer o al dejar de recordar los PDF que abre. De un PDF con contraseña no se guarda ninguno. Si
   el archivo cambió después, no se le aplica nada.
 - **Las pestañas de la última vez,** si se pide en Preferencias. Solo se abre la que está a la vista; las demás, al elegirlas. Un archivo que ya no está lo dice en su pestaña.
+
+## [1.4.1-rc.1] — en preparación
+
+- Candidata: lo mismo que la 1.4.1-beta.2, sin funciones nuevas, más las correcciones de la 1.4.0-rc.1: el recuadro que quedaba al deshacer una nota, y menos memoria al convertir.
 
 ## [1.4.1-beta.2] — en preparación
 
