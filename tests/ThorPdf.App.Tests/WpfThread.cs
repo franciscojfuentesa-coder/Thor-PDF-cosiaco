@@ -140,14 +140,44 @@ internal static class WpfThread
     public static void PumpUntil(Func<bool> done, string what = "La ventana no terminó de dibujar.", int seconds = 20)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        GetSystemTimes(out long idle, out long kernel, out long user);
+        int turns = 0;
+        long longest = 0;
         while (!done())
         {
-            if (clock.Elapsed > TimeSpan.FromSeconds(seconds)) throw new TimeoutException(what);
+            if (clock.Elapsed > TimeSpan.FromSeconds(seconds)) throw new TimeoutException($"{what} {Machine(idle, kernel, user, turns, longest)}");
+            long before = clock.ElapsedMilliseconds;
             Pump();
+            longest = Math.Max(longest, clock.ElapsedMilliseconds - before);
+            turns++;
             Thread.Sleep(10);
         }
         Pump();
     }
+
+    /// <summary>Cómo estaba el equipo mientras se esperaba. Sin esto no se distingue una espera de THOR que no termina de una máquina ocupada en otra cosa.</summary>
+    private static string Machine(long idle, long kernel, long user, int turns, long longest)
+    {
+        GetSystemTimes(out long idleNow, out long kernelNow, out long userNow);
+        long total = kernelNow - kernel + userNow - user; // el tiempo del núcleo incluye el que estuvo sin hacer nada
+        var memory = new MemoryStatus { Length = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MemoryStatus>() };
+        GlobalMemoryStatusEx(ref memory);
+        return $"[Equipo: procesador al {(total > 0 ? 100 - 100 * (idleNow - idle) / total : 0)} %; memoria libre {memory.FreePhysical >> 20} de {memory.TotalPhysical >> 20} MB, con el archivo de paginación {memory.FreePage >> 20} de {memory.TotalPage >> 20} MB; " +
+               $"la ventana atendió {turns} veces, la más larga de {longest} ms; {ThreadPool.PendingWorkItemCount} tareas en cola y {ThreadPool.ThreadCount} hilos; {System.Diagnostics.Process.GetProcessesByName("ThorPdf.Worker").Length} motores.]";
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct MemoryStatus
+    {
+        public uint Length, Load;
+        public ulong TotalPhysical, FreePhysical, TotalPage, FreePage, TotalVirtual, FreeVirtual, FreeExtended;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
 
     /// <summary>
     /// Espera a que el motor quede libre y vuelve en ese mismo momento. <see cref="PumpUntil"/> atiende una vez más al terminar, y ahí podía empezar una miniatura o los

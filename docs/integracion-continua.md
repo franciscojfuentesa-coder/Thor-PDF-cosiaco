@@ -98,7 +98,7 @@ El traductor tarda unos 20 minutos en compilarse y se guarda en caché mientras 
 | Guardar las descargas de los motores | **Sí.** Cada archivo se vuelve a comparar con su SHA-256 al sacarlo de la caché (`native/Descargar.ps1`). Ahorra unos segundos; lo que evita es que un corte de otro servidor haga fallar todo, como pasó dos veces |
 | Guardar los paquetes de NuGet | No. Restaurarlos tarda 15 segundos, y traer la caché, algo parecido |
 | Reutilizar lo compilado | **Sí.** Se compila una vez; las pruebas y las fases siguientes usan esos archivos |
-| Los tres proyectos de prueba a la vez | **Sí**, como antes. La lógica y el motor no usan la pantalla |
+| Los tres proyectos de prueba a la vez | No, desde la 1.4.2. Con las del motor al mismo tiempo, una prueba de la ventana agotó sus 20 segundos al abrir un PDF; sola, y con el procesador ocupado al doble, abrirlo toma menos de uno. Ahora van la lógica, el motor y, al final, la ventana. Cuesta unos minutos más |
 | Las pruebas de la ventana a la vez | No. Comparten escritorio, foco, ratón y teclado |
 | Repartir las de la ventana en varias máquinas | No. Desaparecerían justo los defectos que solo se ven en la ejecución completa, como el de los temporizadores de la beta.8 |
 | Empaquetar mientras se prueba | No. Quita procesador a las pruebas y altera las mediciones |
