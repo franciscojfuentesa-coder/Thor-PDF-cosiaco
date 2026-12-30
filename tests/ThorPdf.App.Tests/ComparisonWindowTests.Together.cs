@@ -240,6 +240,8 @@ public sealed partial class ComparisonWindowTests
         With(Sample("a.pdf", 90, p => Lines(p, false)), Sample("b.pdf", 90, p => Lines(p, true)), w =>
         {
             Assert.Equal(4, w.Entries.Count);
+            // La pantalla de GitHub es más angosta que la ventana, y la lista está a la derecha: sin correrla, el cursor no llega.
+            w.Left = Math.Min(0, SystemParameters.PrimaryScreenWidth - w.Width);
             w.Step(1);
             w.Sides.Old.Area.Viewer.SetZoom(d => d.Zoom * 1.3);
             Settle();
@@ -253,7 +255,10 @@ public sealed partial class ComparisonWindowTests
                 Settle();
                 RealInput.BringToFront(w);
                 var row = (ListBoxItem)w.List.ItemContainerGenerator.ContainerFromItem(entry);
-                RealInput.Click(row.PointToScreen(new Point(row.ActualWidth / 2, row.ActualHeight / 2)), times: 2);
+                var at = row.PointToScreen(new Point(row.ActualWidth / 2, row.ActualHeight / 2));
+                RealInput.PutCursor(at);
+                WpfThread.PumpUntil(() => row.IsMouseOver, $"El cursor no llegó a la lista: está en {at}, y la pantalla mide {SystemParameters.PrimaryScreenWidth} × {SystemParameters.PrimaryScreenHeight}.");
+                RealInput.Click(at, times: 2);
                 WpfThread.PumpUntil(() => w.Sides.Old.Document.CurrentPage == entry.OldPage + 1 && w.Sides.New.Document!.CurrentPage == entry.NewPage + 1, "El doble clic no llevó al cambio.");
                 Settle();
                 Assert.Same(entry, w.Selected);
