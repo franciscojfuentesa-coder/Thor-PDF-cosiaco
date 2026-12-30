@@ -265,6 +265,65 @@ public partial class PageReadingTests
         public bool HasFont(string family) => family != "Fuente Rara";
     }
 
+    /// <summary>Dibuja siempre en el mismo arreglo, más largo de lo justo, y lo ensucia apenas se lo devuelven: si alguien lo usara después, se notaría en el archivo.</summary>
+    private sealed class OneBuffer(bool reuse, bool jpeg, params PageContent[] pages) : IPageSource
+    {
+        private byte[] _pixels = [];
+        public int Drawn { get; private set; }
+        public int Out { get; private set; }
+        public int PageCount => pages.Length;
+        public Task<PageContent> ReadAsync(int page, CancellationToken ct) => Task.FromResult(pages[page]);
+
+        public Task<PartImage> DrawAsync(RenderPartRequest r, CancellationToken ct)
+        {
+            Assert.Equal(0, Out);
+            (Drawn, Out) = (Drawn + 1, 1);
+            int size = r.PixelWidth * r.PixelHeight * 4;
+            if (!reuse) _pixels = new byte[size];
+            else if (_pixels.Length < size + 8) _pixels = new byte[size + 8];
+            new Random(r.PageIndex + 7).NextBytes(_pixels.AsSpan(0, size)); // también transparente a medias
+            return Task.FromResult(new PartImage(_pixels, r.PixelWidth, r.PixelHeight));
+        }
+
+        public void Release(PartImage image)
+        {
+            Out--;
+            if (reuse) Array.Fill(image.Pixels, (byte)0x5A);
+        }
+
+        public byte[]? Jpeg(PartImage image, int quality) => jpeg ? image.Pixels[..1000] : null;
+        public bool HasFont(string family) => true;
+    }
+
+    /// <summary>Cada imagen dibujada se devuelve apenas se usó, para dibujar la siguiente en la misma memoria, y el archivo es el mismo.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DrawnPages_GiveTheirMemoryBack(bool jpeg)
+    {
+        var pages = Enumerable.Range(0, 3).Select(_ => new PageContent(300, 300, [new ContentStyle("Arial", false, false, 0)], [new ContentWord("Pie", 20, 275, 40, 285, 283, 10, 0)], [new ContentShape(ContentShapeKind.Image, 0, 0, 300, 260)], [])).ToArray();
+        foreach (string kind in new[] { "Word", "PowerPoint", "Excel" })
+        {
+            var files = new List<string>();
+            foreach (bool reuse in new[] { false, true })
+            {
+                var source = new OneBuffer(reuse, jpeg, pages);
+                byte[] file = kind switch
+                {
+                    "Word" => (await WordConversion.ConvertAsync(source, WordMode.Balanced)).Docx,
+                    "PowerPoint" => (await SlideConversion.ConvertAsync(source)).Pptx,
+                    _ => (await SheetConversion.ConvertAsync(source, SheetMode.Picture, null)).Xlsx,
+                };
+                Assert.True(source.Drawn >= 3, $"{kind}: {source.Drawn}");
+                Assert.Equal(0, source.Out);
+                using var zip = new ZipArchive(new MemoryStream(file));
+                files.Add(string.Join("\n", zip.Entries.Where(e => e.FullName.Contains("/media/", StringComparison.Ordinal)).OrderBy(e => e.FullName, StringComparer.Ordinal).Select(e => $"{e.FullName} {e.Length} {e.Crc32:X8}")));
+            }
+            Assert.NotEqual("", files[0]);
+            Assert.Equal(files[0], files[1]);
+        }
+    }
+
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
     private static async Task<(XDocument Document, ConversionReport Report, string All, string[] Names)> ToWord(WordMode mode, params PageContent[] pages)

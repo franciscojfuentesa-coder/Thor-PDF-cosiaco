@@ -26,8 +26,12 @@ internal sealed class ClientPages(RenderClient client, int count) : IPageSource
         ct.ThrowIfCancellationRequested();
         var bitmap = await client.RenderPartAsync(request, CancellationToken.None).ConfigureAwait(false);
         int size = bitmap.Width * bitmap.Height * 4;
-        return new PartImage(bitmap.Offset == 0 && bitmap.Pixels.Length == size ? bitmap.Pixels : bitmap.Pixels.AsSpan(bitmap.Offset, size).ToArray(), bitmap.Width, bitmap.Height);
+        // Los píxeles vienen detrás de un encabezado corto: se corren al comienzo en vez de copiarlos a otro arreglo.
+        if (bitmap.Offset != 0) Buffer.BlockCopy(bitmap.Pixels, bitmap.Offset, bitmap.Pixels, 0, size);
+        return new PartImage(bitmap.Pixels, bitmap.Width, bitmap.Height);
     }
+
+    public void Release(PartImage image) => PayloadPool.Return(image.Pixels);
 
     public byte[]? Jpeg(PartImage image, int quality)
     {
