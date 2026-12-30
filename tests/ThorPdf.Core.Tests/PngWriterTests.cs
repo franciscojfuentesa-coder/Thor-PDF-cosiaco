@@ -29,7 +29,7 @@ public class PngWriterTests
             }
             Assert.True(Read(PngWriter.Encode(pixels, width, height), width, height, channels, used).AsSpan().SequenceEqual(pixels), $"Cambió con {width} de ancho.");
         }
-        Assert.Equal(new byte[] { 1, 2, 4 }, [.. used.Order()]);
+        Assert.Equal("1 2 4", string.Join(' ', used.Order()));
     }
 
     private static byte[] Read(byte[] png, int width, int height, int channels, HashSet<byte> used)
