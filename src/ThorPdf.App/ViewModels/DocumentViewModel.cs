@@ -927,6 +927,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         UnsavedChanged();
         HistoryChanged();
         if (_commentsPanelOpen) _ = LoadCommentsAsync();
+        if (_selectedKey is { } selected) _ = FollowSelectedAsync([selected.Page]);
     }
 
     private async Task StartEngineAgainAsync()
@@ -1074,6 +1075,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         _textBlocks.Clear();
         ApplyInfo(info);
         ForgetUndo(); // el historial de deshacer era del contenido anterior
+        SelectComment(null); // y la numeración de los comentarios
         Status = L.F($"{info.PageCount} páginas");
         _ = LoadOutlineAsync();
         _ = LoadAttachmentsAsync();
@@ -1662,6 +1664,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         foreach (int index in pages.Where(i => i >= 0 && i < Pages.Count)) RefreshPage(Pages[index]);
         if (pages is [var only]) _ = RefreshCommentsAsync(only);
         else if (_commentsPanelOpen) _ = LoadCommentsAsync();
+        _ = FollowSelectedAsync(pages);
     }
 
     /// <summary>Vuelve a dibujar una página (y su miniatura) tras cambiar su contenido.</summary>
@@ -1887,6 +1890,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         UnsavedChanged();
         if (page.IsRealized) RequestRender(page);
         if (page.IsThumbRealized) RequestThumbnail(page);
+        _ = FollowSelectedAsync([page.Index]);
     }
 
     public void Rotate(int quarterTurns)
