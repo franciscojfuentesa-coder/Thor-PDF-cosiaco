@@ -237,6 +237,7 @@ public sealed class ViewerMeasure
             // Rueda rápida: 150 pasos de casi media pantalla, uno cada 16 ms.
             var (_, engineCpu) = Use(pid);
             double uiCpu = Use(Environment.ProcessId).Cpu;
+            var (collected, stopped) = (GC.CollectionCount(2), GC.GetTotalPauseDuration());
             int blank = 0;
             double blankRun = 0, longestBlank = 0;
             void Scroll(int steps, double delta)
@@ -271,6 +272,8 @@ public sealed class ViewerMeasure
             Pause(200);
             Add("rueda_cpu_motor_ms", Use(pid).Cpu - engineCpu);
             Add("rueda_cpu_ventana_ms", Use(Environment.ProcessId).Cpu - uiCpu);
+            Add("rueda_recolecciones", GC.CollectionCount(2) - collected);
+            Add("rueda_net_detenido_ms", (GC.GetTotalPauseDuration() - stopped).TotalMilliseconds);
             Add("cache_paginas_mb", RenderCache.PageBytes / Mb); // páginas ya vistas que se guardan: explica buena parte de la memoria
             Add("ventana_tras_rueda_mb", Use(Environment.ProcessId).Private / Mb);
 

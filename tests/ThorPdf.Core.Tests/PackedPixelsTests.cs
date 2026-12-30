@@ -44,6 +44,21 @@ public class PackedPixelsTests
         }
     }
 
+    /// <summary>Con el mismo lugar de trabajo para varias, cada una sigue siendo la suya: ni restos de la anterior ni cambios al comprimir la siguiente.</summary>
+    [Fact]
+    public void ManyPages_ShareTheWorkspace_WithoutMixing()
+    {
+        using var work = new MemoryStream();
+        (int Width, int Height)[] sizes = [(400, 500), (60, 40), (300, 700)];
+        var packed = sizes.Select(s => PackedPixels.Pack(Sheet(s.Width, s.Height), s.Width, s.Height, work)!).ToArray();
+        for (int i = 0; i < sizes.Length; i++)
+        {
+            var back = new byte[packed[i].PixelBytes];
+            packed[i].Unpack(back);
+            Assert.True(back.AsSpan().SequenceEqual(Sheet(sizes[i].Width, sizes[i].Height)));
+        }
+    }
+
     [Fact]
     public void WhatDoesNotShrink_IsNotPacked()
     {

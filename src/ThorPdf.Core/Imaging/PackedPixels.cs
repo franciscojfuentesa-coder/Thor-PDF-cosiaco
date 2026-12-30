@@ -25,13 +25,15 @@ public sealed class PackedPixels
     public int PixelBytes => checked(Width * Height * 4);
 
     /// <summary>Comprime una imagen de 32 bits por punto. Los puntos recibidos quedan cambiados. Null: no se achica lo suficiente.</summary>
-    public static PackedPixels? Pack(byte[] pixels, int width, int height)
+    /// <param name="work">Donde se va armando. Quien comprime muchas pasa siempre el mismo: si creciera uno nuevo cada vez, .NET se detendría más seguido a recoger memoria.</param>
+    public static PackedPixels? Pack(byte[] pixels, int width, int height, MemoryStream? work = null)
     {
         ArgumentNullException.ThrowIfNull(pixels);
         int stride = checked(width * 4), length = checked(stride * height);
         if (width <= 0 || height <= 0 || pixels.Length < length) throw new ArgumentException("Las medidas no corresponden a los datos.", nameof(pixels));
         for (int y = height - 1; y > 0; y--) Subtract(pixels.AsSpan(y * stride, stride), pixels.AsSpan((y - 1) * stride, stride));
-        using var packed = new MemoryStream(length / 16);
+        var packed = work ?? new MemoryStream(length / 16);
+        packed.SetLength(0);
         using (var deflate = new DeflateStream(packed, CompressionLevel.Fastest, leaveOpen: true)) deflate.Write(pixels, 0, length);
         return packed.Length > length * WorthIt ? null : new PackedPixels(packed.ToArray(), width, height);
     }

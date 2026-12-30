@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows.Media.Imaging;
@@ -39,6 +40,10 @@ internal static class RenderCache
     /// <summary>Una página comprimida y con qué resolución se dibujó.</summary>
     internal sealed record PackedPage(PackedPixels Pixels, double DpiX, double DpiY)
     {
+        /// <summary>Se comprime de a una: basta con uno. Con una página enorme crece, y entonces no se conserva.</summary>
+        private static MemoryStream s_work = new();
+        private const int MaxWork = 4 << 20;
+
         /// <summary>La imagen, idéntica. Se puede llamar desde cualquier hilo.</summary>
         public BitmapSource Unpack()
         {
@@ -55,11 +60,25 @@ internal static class RenderCache
             try
             {
                 image.CopyPixels(pixels, image.PixelWidth * 4, 0);
-                return PackedPixels.Pack(pixels, image.PixelWidth, image.PixelHeight) is { } packed ? new PackedPage(packed, image.DpiX, image.DpiY) : null;
+                // Con menos prioridad que dibujar y mover la página: solo usa el procesador que sobra. Nada más que esto, para no detener a nadie que espere.
+                var thread = Thread.CurrentThread;
+                var priority = thread.Priority;
+                thread.Priority = ThreadPriority.Lowest;
+                PackedPixels? packed;
+                try
+                {
+                    packed = PackedPixels.Pack(pixels, image.PixelWidth, image.PixelHeight, s_work);
+                }
+                finally
+                {
+                    thread.Priority = priority;
+                }
+                return packed is null ? null : new PackedPage(packed, image.DpiX, image.DpiY);
             }
             finally
             {
                 PayloadPool.Return(pixels);
+                if (s_work.Capacity > MaxWork) s_work = new MemoryStream();
             }
         }
     }
