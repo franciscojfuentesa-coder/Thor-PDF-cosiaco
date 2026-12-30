@@ -23,13 +23,15 @@ internal sealed class PageBox : StackPanel
         Next = Arrow("\uE76C", L.T("Página siguiente"), 1);
         Number = new TextBox
         {
-            Width = 52, Height = 28, MaxLength = 6, IsUndoEnabled = false, VerticalContentAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center,
+            // Con un renglón que «se puede partir», el tema de Windows no pone dentro su «×» para borrar, que tapaba el número. Caben cinco cifras.
+            Width = 64, Height = 28, MaxLength = 6, IsUndoEnabled = false, TextWrapping = TextWrapping.WrapWithOverflow, VerticalContentAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center,
             ToolTip = L.T("Número de página; Enter para ir"),
         };
         AutomationProperties.SetName(Number, L.T("Número de página") + ": " + role);
         Number.GotKeyboardFocus += (_, _) => Number.SelectAll();
         Number.LostKeyboardFocus += (_, _) => Show(force: true); // lo escrito a medias no es la página que se ve
         Number.KeyDown += Number_KeyDown;
+        Ui.SelectOnClick(Number, () => !Editing);
         _total.SetResourceReference(TextBlock.ForegroundProperty, "Thor.SubText");
         foreach (var child in new UIElement[] { Previous, Number, _total, Next }) Children.Add(child);
         area.Viewer.PageShown += () => Show(force: false);
@@ -39,6 +41,9 @@ internal sealed class PageBox : StackPanel
     public Button Previous { get; }
     public Button Next { get; }
     public string Total => _total.Text;
+
+    /// <summary>Hay un número escrito y todavía sin confirmar.</summary>
+    public bool Editing => Number.IsKeyboardFocused && Number.Text != _shown;
 
     /// <summary>La persona pidió ir a esta página, desde 1.</summary>
     public event Action<int>? Asked;
@@ -56,10 +61,11 @@ internal sealed class PageBox : StackPanel
         if (_area.Document is not { IsLoaded: true } doc) return;
         (Previous.IsEnabled, Next.IsEnabled) = (doc.CurrentPage > 1, doc.CurrentPage < doc.PageCount);
         // Lo que se está escribiendo no se pisa.
-        if (!force && Number.IsKeyboardFocused && Number.Text != _shown) return;
-        string page = doc.CurrentPage.ToString(CultureInfo.CurrentCulture);
-        if (Number.Text != page) Number.Text = page;
-        _shown = page;
+        if (!force && Editing) return;
+        string page = _shown = doc.CurrentPage.ToString(CultureInfo.CurrentCulture);
+        if (Number.Text == page) return;
+        Number.Text = page;
+        if (Number.IsKeyboardFocused) Number.SelectAll(); // lo que se escriba reemplaza al número, y no se le suma
     }
 
     private void Number_KeyDown(object sender, KeyEventArgs e)

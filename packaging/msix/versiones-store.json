@@ -14,5 +14,6 @@
   { "interna": "1.3.26.0", "visible": "1.4.1-rc.1", "canal": "prueba" },
   { "interna": "1.3.27.0", "visible": "1.4.2-rc.1", "canal": "prueba" },
   { "interna": "1.3.28.0", "visible": "1.4.2-rc.2", "canal": "prueba" },
-  { "interna": "1.3.30.0", "visible": "1.4.2-rc.4", "canal": "prueba" }
+  { "interna": "1.3.30.0", "visible": "1.4.2-rc.4", "canal": "prueba" },
+  { "interna": "1.3.32.0", "visible": "1.4.2-rc.6", "canal": "prueba" }
 ]

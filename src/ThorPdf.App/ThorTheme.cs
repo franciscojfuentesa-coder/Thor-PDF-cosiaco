@@ -222,6 +222,16 @@ internal static class ThorTheme
 /// <summary>Ícono (Segoe Fluent Icons) de un botón de herramienta, sin ocupar su Tag ni su contenido.</summary>
 public static class Ui
 {
+    /// <summary>Un clic elige todo lo que tiene un campo corto, como un número: así se escribe el nuevo sin borrar el anterior.</summary>
+    /// <param name="when">Si no se cumple, el clic pone el cursor donde se pulsó. Sin indicarlo, solo elige al entrar en el campo.</param>
+    internal static void SelectOnClick(System.Windows.Controls.TextBox box, Func<bool>? when = null) => box.PreviewMouseLeftButtonDown += (_, e) =>
+    {
+        if (e.ClickCount > 1 || box.IsKeyboardFocused && when?.Invoke() != true) return;
+        e.Handled = true;
+        box.Focus();
+        box.SelectAll();
+    };
+
     public static readonly DependencyProperty GlyphProperty =
         DependencyProperty.RegisterAttached("Glyph", typeof(string), typeof(Ui), new FrameworkPropertyMetadata(""));
 

@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.2-rc.6] — en preparación
+
+- **Al ir a un cambio, los dos documentos quedan a la misma altura:** antes se centraba cada uno por su cuenta, y con un escaneado quedaban un poco corridos hasta que se movía uno. Ahora se usa la misma regla que al desplazarse.
+- **Los cambios dan la vuelta:** después del último, F8 y «Siguiente» vuelven al primero; antes del primero, Mayús+F8 y «Anterior» van al último. También con «Ver de cerca» y con las opciones marcadas.
+- **Número de página más cómodo:** un clic lo elige entero, ya no aparece una «×» encima, caben cinco cifras y Esc lo deja como estaba.
+
 ## [1.4.2-rc.4] — en preparación
 
 - **«Mover juntos» ya no se corre en documentos largos:** al comparar con un escaneado, el segundo documento podía quedar decenas de páginas más atrás. Ahora cada lugar se busca con el mismo texto de la lista de cambios, y da lo

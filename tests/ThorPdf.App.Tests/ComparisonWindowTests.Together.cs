@@ -297,6 +297,221 @@ public sealed partial class ComparisonWindowTests
         });
     }
 
+    /// <summary>Dos documentos iguales, salvo una cifra cada diez hojas y que en el nuevo todo está más abajo, como lo deja un escáner o un OCR que no ubica bien las palabras.</summary>
+    private (string Old, string New) Lower(int pages, double by)
+    {
+        string Page(int p, bool now) => ScanPdf.Text([.. Enumerable.Range(1, 18).Select(i => $"linea{p * 100 + i} del texto ficticio{p * 613 + i * 7} vale {(now && p % 10 == 5 && i == 9 ? 8 : 3)}")]);
+        string old = Path.Combine(_dir, "arriba.pdf"), @new = Path.Combine(_dir, "abajo.pdf");
+        File.WriteAllBytes(old, ScanPdf.Document(null, [.. Enumerable.Range(1, pages).Select(p => Page(p, false))]));
+        File.WriteAllBytes(@new, ScanPdf.Document(null, [.. Enumerable.Range(1, pages).Select(p => FormattableString.Invariant($"q 1 0 0 1 0 {-by} cm\n{Page(p, true)}Q\n"))]));
+        return (old, @new);
+    }
+
+    /// <summary>
+    /// Al ir a un cambio se centraba cada documento en su propio recuadro. Si la palabra no está a la misma altura en los dos, como en un escaneado, quedaban corridos hasta que se movía uno.
+    /// Ahora el salto los deja donde los dejaría ese movimiento: al mover un poco cualquiera de los dos, el otro no se acomoda.
+    /// </summary>
+    [Fact]
+    public void GoingToAChange_LeavesBothAligned_WithoutTouchingThem()
+    {
+        var (old, @new) = Lower(40, 28);
+        With(old, @new, w =>
+        {
+            var (a, b) = w.Sides;
+            Assert.Equal(4, w.Entries.Count);
+            foreach (var mode in Enum.GetValues<TogetherMode>())
+            {
+                Choose(w, mode);
+                foreach (double by in new[] { 1, 1.7, 0.4 })
+                {
+                    a.Area.Viewer.SetZoom(d => d.Zoom * by);
+                    Settle();
+                    double zoom = a.Document!.Zoom;
+                    for (int i = 0; i < w.Entries.Count; i++)
+                    {
+                        w.Step(1);
+                        Settle();
+                        Check($"{mode}, zoom {zoom:0.00}, cambio {w.List.SelectedIndex + 1}");
+                        Assert.Equal(zoom, a.Document.Zoom, 3);
+                    }
+                }
+                w.Sides.Old.Area.Viewer.SetZoom(_ => 0.6);
+                Settle();
+                w.LookClosely(true);
+                Settle();
+                Check($"{mode}, de cerca");
+                w.LookClosely(false);
+                Settle();
+                Check($"{mode}, al volver de cerca", focus: false);
+            }
+
+            void Check(string how, bool focus = true)
+            {
+                Aligned(how);
+                if (focus)
+                {
+                    foreach (var side in new[] { a, b })
+                    {
+                        Assert.InRange(Where(side, w.Selected!).Down, 0.15, 0.85);
+                        Assert.Contains(side.Document!.Pages[w.Selected!.OldPage].Marks, m => m.Edge == ChangePaints.Focus);
+                    }
+                }
+                // Un toque a cualquiera de los dos no corrige nada, porque no hay nada que corregir.
+                foreach (var side in new[] { a, b })
+                {
+                    double before = Eye(a) - Eye(b);
+                    side.Area.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent });
+                    side.Area.Viewer.Scroller!.ScrollToVerticalOffset(side.Area.Viewer.Scroller.VerticalOffset + 4);
+                    Settle();
+                    Aligned(how + ", después de un toque");
+                    Assert.True(Math.Abs(Eye(a) - Eye(b) - before) < 0.006, $"{how}: con un toque el otro se corrió {(Eye(a) - Eye(b) - before) * 100:0.0} % de una hoja.");
+                }
+            }
+
+            void Aligned(string how)
+            {
+                double at = Eye(b);
+                var (page, part) = w.Partner(b, (int)at, at - (int)at);
+                Assert.True(Math.Abs(page + part - Eye(a)) < 0.006, $"{how}: el anterior está en {Eye(a) + 1:0.000} y le toca {page + part + 1:0.000}.");
+            }
+        }, minutes: 5);
+    }
+
+    /// <summary>«Por página» y con una hoja de más, el cambio está en páginas distintas: primero que se vea en los dos.</summary>
+    [Fact]
+    public void AChangeOnAnotherPage_IsStillShownOnBothSides()
+    {
+        static string[] Lines(int page, bool now) => [.. Enumerable.Range(1, 24).Select(i => $"linea{page * 100 + i} del texto ficticio{page * 613 + i * 7} vale {(now && page == 9 && i == 12 ? 8 : 3)}")];
+        With(Sample("a.pdf", 20, p => Lines(p, false)), Sample("b.pdf", 21, p => p == 1 ? ["hoja agregada al comienzo con otra cosa"] : Lines(p - 1, true)), w =>
+        {
+            foreach (var mode in Enum.GetValues<TogetherMode>())
+            {
+                Choose(w, mode);
+                w.List.SelectedItem = null;
+                w.List.SelectedItem = Assert.Single(w.Entries, e => e.Change.Kind == ChangeKind.Modified);
+                Settle();
+                Assert.Equal((8, 9), (w.Selected!.OldPage, w.Selected.NewPage));
+                foreach (var side in new[] { w.Sides.Old, w.Sides.New }) Assert.InRange(Where(side, w.Selected).Down, 0.4, 0.6);
+            }
+        });
+    }
+
+    /// <summary>Los cambios dan la vuelta en los dos sentidos: con F8, con los botones, de cerca y con una opción marcada. El zoom no cambia.</summary>
+    [Fact]
+    public void TheChanges_GoAround_InBothDirections()
+    {
+        var (old, @new) = Dated(12);
+        With(old, @new, w =>
+        {
+            int count = w.Entries.Count;
+            Assert.Equal(2, count);
+            double zoom = w.Sides.Old.Document!.Zoom;
+            foreach (bool close in new[] { false, true })
+            {
+                w.List.SelectedIndex = count - 1;
+                Settle();
+                w.LookClosely(close);
+                Settle();
+                Press("NextButton");
+                At(0);
+                Press("PreviousButton");
+                At(count - 1);
+                w.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(w)!, 0, Key.F8) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                At(0);
+                w.Step(-1); // Mayús+F8
+                At(count - 1);
+                Assert.Equal(close, w.IsClose);
+                if (close) Assert.True(w.Sides.Old.Document.Zoom > zoom);
+            }
+            w.LookClosely(false);
+            Settle();
+            Assert.Equal(zoom, w.Sides.Old.Document.Zoom, 3);
+
+            // Queda uno solo: dar la vuelta es volver a él, aunque uno se haya ido a otra parte.
+            Click(w, "IgnoreRunning");
+            var only = Assert.Single(w.Entries);
+            MoveTo(w.Sides.Old, 11, 0.4);
+            Settle();
+            foreach (int direction in new[] { 1, -1 })
+            {
+                w.Step(direction);
+                At(0);
+                Assert.Same(only, w.Selected);
+                Assert.Equal(only.OldPage + 1, w.Sides.Old.Document.CurrentPage);
+            }
+
+            void Press(string name) => ((Button)w.FindName(name)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+            void At(int index)
+            {
+                Settle();
+                Assert.Equal(index, w.List.SelectedIndex);
+                Assert.Contains(w.Sides.New.Document!.Pages[w.Selected!.NewPage].Marks, m => m.Edge == ChangePaints.Focus);
+            }
+        });
+    }
+
+    /// <summary>Con el ratón y el teclado de verdad: un clic elige el número entero, no aparece la «×» encima, caben cinco cifras, Enter va y Esc lo deja como estaba.</summary>
+    [Fact]
+    public void ThePageNumber_IsWrittenWithoutErasing()
+    {
+        static string[] Lines(int page) => [.. Enumerable.Range(1, 10).Select(i => $"linea{page * 100 + i} del texto ficticio{page * 613 + i * 7}")];
+        With(Sample("a.pdf", 70, Lines), Sample("b.pdf", 70, Lines), w =>
+        {
+            var (a, b) = w.Sides;
+            RealInput.BringToFront(w);
+            foreach (var side in new[] { a, b })
+            {
+                var box = side.Pages.Number;
+                PutOn(a, 33);
+                Click(box);
+                Assert.Equal(("33", "33"), (box.Text, box.SelectedText));
+                Type("47");
+                Wait(() => box.Text == "47", "Lo escrito tenía que reemplazar al número");
+                Whole(box);
+                Assert.Equal(33, side.Document!.CurrentPage); // todavía no se confirma
+                RealInput.Press(0x1B);
+                Wait(() => box.Text == "33", "Esc tenía que dejarlo como estaba");
+                Assert.Equal(33, side.Document.CurrentPage);
+                Assert.True(w.IsVisible);
+
+                Type("48");
+                RealInput.Press(0x0D);
+                Wait(() => a.Document!.CurrentPage == 48 && b.Document!.CurrentPage == 48, "Enter tenía que ir a la página");
+                Assert.Equal("48", box.SelectedText); // listo para escribir otra
+                box.Text = "88888";
+                Settle();
+                Whole(box);
+                w.List.Focus();
+                Wait(() => box.Text == "48", "Al salir sin confirmar vuelve la página que se ve");
+            }
+
+            void PutOn(ComparisonSide side, int page)
+            {
+                MoveTo(side, page - 1, 0.45);
+                Wait(() => a.Document!.CurrentPage == page && b.Document!.CurrentPage == page, $"No se llegó a la página {page}");
+            }
+
+            void Click(TextBox box)
+            {
+                var at = box.PointToScreen(new Point(box.ActualWidth / 2, box.ActualHeight / 2));
+                WpfThread.Wait(Task.Run(() => RealInput.Click(at)));
+                Wait(() => box.IsKeyboardFocused && box.SelectionLength == box.Text.Length, "Un clic tenía que elegir el número");
+            }
+
+            static void Type(string text) => WpfThread.Wait(Task.Run(() => RealInput.Write(text)));
+
+            static void Whole(TextBox box)
+            {
+                Assert.True(box.LineCount == 1 && box.ExtentWidth <= box.ViewportWidth + 0.5, $"«{box.Text}» pide {box.ExtentWidth:0} y hay {box.ViewportWidth:0}.");
+                var clear = Assert.IsType<Button>(box.Template.FindName("DeleteButton", box));
+                Assert.NotEqual(Visibility.Visible, clear.Visibility);
+            }
+
+            void Wait(Func<bool> until, string what) => WpfThread.PumpUntil(until, $"{what}: se ven «{a.Pages.Number.Text}» y «{b.Pages.Number.Text}».", 10);
+        });
+    }
+
     [Fact]
     public void LookingClosely_GoesBackToTheSameZoomAndPlace()
     {

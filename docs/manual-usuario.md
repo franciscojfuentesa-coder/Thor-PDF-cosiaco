@@ -191,10 +191,10 @@ quedan como en el original; si alguno no, se lo dice. Es una traducción automá
 Herramientas → **Comparar**. Elija el documento anterior y el nuevo; si ya tiene los dos abiertos, aparecen elegidos.
 
 - Se ven lado a lado, con los cambios señalados y en una lista a la derecha. Lo agregado va en verde y subrayado, lo eliminado en rojo y tachado, lo modificado en ámbar y lo que cambió de lugar en azul.
-- **F8** va al cambio siguiente y **Mayús+F8** al anterior, o haga clic en la lista. Los dos documentos quedan centrados en el cambio, sin tocar el zoom. Si después se movió, doble clic o Enter en la lista lo lleva otra vez.
+- **F8** va al cambio siguiente y **Mayús+F8** al anterior, o haga clic en la lista. Después del último vuelve al primero. Los dos documentos quedan centrados en el cambio, sin tocar el zoom. Si después se movió, doble clic o Enter en la lista lo lleva otra vez.
 - El cambio elegido va en un recuadro con borde oscuro, y cada cambio tiene además una barra en el borde izquierdo de la hoja. Donde el texto no está, una raya muestra entre qué palabras iría.
 - **Ver de cerca** (F9): amplía los dos documentos en el cambio elegido. Al pulsarlo otra vez, o con Esc, vuelve el zoom y el lugar que tenía.
-- **Página:** sobre cada documento está la página que se ve y cuántas tiene. Escriba un número y pulse Enter, o use los botones de los lados.
+- **Página:** sobre cada documento está la página que se ve y cuántas tiene. Haga clic, escriba un número y pulse Enter, o Esc para dejarlo como estaba. También están los botones de los lados.
 - **Mover juntos:** al desplazar un documento, el otro lo sigue. **Por página** muestra la misma hoja, a la misma altura; **Por contenido**, el mismo texto, aunque una hoja agregada o eliminada lo haya corrido. THOR elige
   la que conviene, y usted puede cambiarla. Desmárquelo para mover cada documento por su cuenta.
 - **Ignorar encabezados y pies:** deja fuera lo que cambió arriba o abajo de las páginas, como la fecha o la numeración. El resumen dice cuántos cambios se ignoraron.
