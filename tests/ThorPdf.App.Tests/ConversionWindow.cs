@@ -76,6 +76,10 @@ public abstract class ConversionWindow : IDisposable
             _waiting.Clear();
             foreach (var doc in documents.ToList()) WpfThread.Wait(doc.DisposeAsync().AsTask());
             documents.Clear();
+            // Sin su motor, un trabajo a medias se detiene, pero no en el acto. Cerrar antes abre el aviso «Hay un trabajo en curso», que nadie contesta: esa ventana quedaba abierta y hacía fallar a
+            // otras pruebas, mucho después.
+            var working = typeof(MainWindow).GetField("_working", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            for (var clock = System.Diagnostics.Stopwatch.StartNew(); (bool)working.GetValue(w)! && clock.Elapsed < TimeSpan.FromSeconds(30); Thread.Sleep(10)) WpfThread.Pump();
             w.Close();
             WpfThread.Pump();
         }

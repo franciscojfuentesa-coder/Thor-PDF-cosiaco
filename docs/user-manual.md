@@ -200,6 +200,9 @@ Tools → **Compare**. Choose the old document and the new one; if you already h
 - **Read scans (OCR):** recognizes the text of those pages so they can be compared, such as a contract signed on paper with its original. It takes a few seconds per page. **The result is approximate:** what looks like a
   recognition mistake, such as an accent or a bullet, says “doubtful”, and **Ignore doubtful changes** leaves it out. A different figure is always shown, and it is worth checking on the page: recognition also confuses
   digits.
+- **Check the OCR by looking at the pages:** on by default. When THOR reads a scan, it also draws both pages and looks at every place where the text does not match. If they look the same, it was the reading that failed, and
+  it is not in the list; the summary says in how many places that happened. It also looks in the picture for the images and logos of the other document, and for stamps or signatures the other one does not have. Clear it to
+  see the list exactly as it was read. Two nearly identical letters, such as “I” and “l”, may not be told apart in a poor picture, and colors are not compared.
 - The files do not change and nothing leaves your computer. A long document takes a while: you can cancel.
 
 ## Converting to Word

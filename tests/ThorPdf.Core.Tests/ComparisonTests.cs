@@ -137,6 +137,28 @@ public sealed class ComparisonTests(ITestOutputHelper output)
         Assert.Equal([3], Assert.Single(Compare(Pages(3), Pages(-1)).Changes).Missing);
     }
 
+    /// <summary>
+    /// Falta una hoja casi sin texto, y cada capítulo tiene su encabezado: lo único que cambió es esa hoja. Contando páginas en vez de emparejarlas, los encabezados de todos los capítulos parecían cambiados.
+    /// Y lo que sí le falta a otra hoja se sigue viendo, también cuando en los dos documentos falta en la misma cantidad de páginas.
+    /// </summary>
+    [Fact]
+    public void AMissingSheet_DoesNotTouchTheHeadersOfTheRest()
+    {
+        ComparedText Pages(int gone, params int[] bare) => Text(Enumerable.Range(0, 20).Where(p => p != gone).Select(p => (p == 9 ? ["Lámina de separación"] : Enumerable.Range(0, 14).Select(i => Paragraph(new Random(p * 50 + i), 30)))
+            .Prepend(bare.Contains(p) || p % 5 == 4 ? "" : $"Capítulo {p / 5 + 1}: control")));
+        Assert.Equal(["Removed:Lámina de separación→"], Told(Compare(Pages(-1), Pages(9))));
+        Assert.Equal(["Added:→Lámina de separación"], Told(Compare(Pages(9), Pages(-1))));
+
+        var both = Compare(Pages(-1), Pages(9, bare: 16)).Changes;
+        Assert.Equal([ChangeKind.Running, ChangeKind.Removed], both.Select(c => c.Kind));
+        Assert.Equal(("Capítulo 4: control", null), (both[0].OldRunning?.Text, both[0].NewRunning));
+        Assert.Equal([15], both[0].Missing); // la 17, que ahora es la 16
+
+        var crossed = Compare(Pages(-1, bare: 5), Pages(-1, bare: 6)).Changes;
+        Assert.Equal([6], Assert.Single(crossed, c => c.OldRunning is not null).Missing);
+        Assert.Equal([5], Assert.Single(crossed, c => c.NewRunning is not null).Missing);
+    }
+
     /// <summary>Se saca de la lista solo si se pide, y se cuenta: un importe al pie puede ser justo lo que importa.</summary>
     [Fact]
     public void IgnoringHeadersAndFooters_CountsWhatItLeavesOut()

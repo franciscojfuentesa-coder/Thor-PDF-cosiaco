@@ -620,7 +620,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     /// </summary>
     private bool IsRestEligible =>
         !IsHibernated && IsLoaded && _client is { IsFaulted: false } && _sourceFile is not null && _contentIsSource &&
-        !HasUnsavedChanges && !CanUndo && !CanRedo && !IsEncrypted && _searching == 0 && !IsSelecting &&
+        !HasUnsavedChanges && !CanUndo && !CanRedo && !IsEncrypted && _searching == 0 && _unpacking == 0 && !IsSelecting &&
         !IsTranslating && !_lifetime.IsCancellationRequested;
 
     /// <summary>Se puede poner en reposo ahora: cumple las condiciones y no hay nada en curso con el motor.</summary>
@@ -1973,6 +1973,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     {
         if (_client is null || page.IsRendering) return;
         if (IsCurrentImage(page) || (page.Image is null && TakeFromCache(page))) RequestDetail(page);
+        else if (page.Image is null && RenderCache.TakePacked(this, page.Index, ImageZoom(page), _rotation) is { } packed) _ = UnpackAsync(page, packed);
         else _ = RenderLoopAsync(page);
     }
 
@@ -2003,13 +2004,54 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     {
         double zoom = ImageZoom(page);
         if (RenderCache.Take(this, false, page.Index, zoom, _rotation) is not { } image) return false;
+        Show(page, image, zoom);
+        return true;
+    }
+
+    private int _unpacking;
+
+    /// <summary>La página estaba guardada comprimida: vuelve sin ocupar al motor ni detener la ventana. Si mientras tanto cambió algo, se dibuja de nuevo.</summary>
+    private async Task UnpackAsync(PageViewModel page, RenderCache.PackedPage packed)
+    {
+        page.IsRendering = true;
+        _unpacking++;
+        var (zoom, rotation, look, changes) = (ImageZoom(page), _rotation, LookNow, RenderCache.Changes);
+        BitmapSource? image = null;
+        try
+        {
+            image = await Task.Run(packed.Unpack);
+        }
+        catch (Exception ex) when (ex is OutOfMemoryException or InvalidDataException or IOException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            // Se dibuja de nuevo, como si no estuviera guardada.
+        }
+        finally
+        {
+            page.IsRendering = false;
+            _unpacking--;
+        }
+        if (_lifetime.IsCancellationRequested) return;
+        if (image is not null && changes == RenderCache.Changes && Math.Abs(zoom - ImageZoom(page)) < 0.001 && rotation == _rotation && look == LookNow)
+        {
+            if (!page.IsRealized)
+            {
+                RenderCache.Put(this, false, page.Index, zoom, rotation, image);
+                return;
+            }
+            Show(page, image, zoom);
+            page.Error = null;
+        }
+        if (page.IsRealized) RequestRender(page);
+    }
+
+    private void Show(PageViewModel page, BitmapSource image, double zoom)
+    {
         page.Image = image;
         page.RenderedZoom = zoom;
         page.RenderedRotation = _rotation;
         page.RenderedMode = Reading;
         page.RenderedComments = CommentsOnPage;
         page.RenderedScale = DpiScale;
-        return true;
     }
 
     private void ClearImageCache() => RenderCache.Invalidate(this);
@@ -2243,7 +2285,12 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         return (Math.Max(1, (int)(w * scale)), Math.Max(1, (int)(h * scale)));
     }
 
-    public async ValueTask DisposeAsync()
+    private Task? _closing;
+
+    /// <summary>Cierra el motor y suelta el archivo. Si ya se estaba cerrando, espera a que eso termine: el segundo que lo pedía seguía de largo con el archivo todavía tomado.</summary>
+    public ValueTask DisposeAsync() => new(_closing ??= CloseAsync());
+
+    private async Task CloseAsync()
     {
         _searchCts?.Cancel();
         _draft?.Close();

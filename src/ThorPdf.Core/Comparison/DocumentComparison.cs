@@ -78,6 +78,9 @@ public sealed class ComparisonResult
     /// <summary>Los dudosos que no están en la lista, porque se pidió ignorarlos.</summary>
     public int IgnoredDoubtful { get; init; }
 
+    /// <summary>Lo que se miró en las dos páginas porque un OCR leyó otra cosa; null si no hizo falta o no se pudo.</summary>
+    public ScanChecks? Checks { get; init; }
+
     /// <summary>El mismo resultado sin los encabezados y pies. Lo que se saca se cuenta: quien lo lea tiene que saberlo.</summary>
     public ComparisonResult WithoutRunning() => Copy([.. Changes.Where(c => c.Kind != ChangeKind.Running)], Figures, Ignored + Count(ChangeKind.Running), IgnoredDoubtful);
 
@@ -92,8 +95,10 @@ public sealed class ComparisonResult
         return Copy([.. Changes.Where(c => c.Kind == ChangeKind.Running), .. rest], totals, Ignored, IgnoredDoubtful);
     }
 
+    internal ComparisonResult With(ScanChecks checks) => new() { Old = Old, New = New, Changes = Changes, Unrelated = Unrelated, Kept = Kept, Figures = Figures, Ignored = Ignored, IgnoredDoubtful = IgnoredDoubtful, Checks = checks };
+
     private ComparisonResult Copy(IReadOnlyList<DocumentChange> changes, FigureTotals? figures, int ignored, int doubtful) =>
-        new() { Old = Old, New = New, Changes = changes, Unrelated = Unrelated, Kept = Kept, Figures = figures, Ignored = ignored, IgnoredDoubtful = doubtful };
+        new() { Old = Old, New = New, Changes = changes, Unrelated = Unrelated, Kept = Kept, Figures = figures, Ignored = ignored, IgnoredDoubtful = doubtful, Checks = Checks };
 
     public int Count(ChangeKind kind) => Changes.Count(c => c.Kind == kind);
 
@@ -149,6 +154,9 @@ public static class DocumentComparison
         private bool[] _keptOld = [], _keptNew = [];
         private readonly List<(int, int, int, int)> _kept = [];
 
+        /// <summary>La página del nuevo que corresponde a cada una del anterior; se calcula si hay encabezados o pies.</summary>
+        private int[] _partners = [];
+
         public ComparisonResult Run()
         {
             var ids = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -180,12 +188,28 @@ public static class DocumentComparison
             {
                 if (change is not { OldRunning: { } o, NewRunning: { } n, Missing.Count: 0 }) return change;
                 bool read = o.Places.Any(p => old.IsRecognized(p.Page)) || n.Places.Any(p => @new.IsRecognized(p.Page));
-                return read && Misreading.MayBe(o.Text.Replace(" ", ""), n.Text.Replace(" ", "")) ? change with { Doubtful = true } : change;
+                return read && (Misreading.MayBe(o.Text.Replace(" ", ""), n.Text.Replace(" ", "")) || SamePageMisread(o, n)) ? change with { Doubtful = true } : change;
             }
             if (change.Kind is not (ChangeKind.Added or ChangeKind.Removed or ChangeKind.Modified)) return change;
+            if ((change.Kind == ChangeKind.Added && Unsure(@new, change.New)) || (change.Kind == ChangeKind.Removed && Unsure(old, change.Old))) return change with { Doubtful = true };
             return (Read(old, change.Old) || Read(@new, change.New)) && Misreading.MayBe(Joined(old, change.Old), Joined(@new, change.New)) ? change with { Doubtful = true } : change;
 
+            // «Página 19» y «Pagina 19»: la numeración se compara en la misma hoja, no con la primera en que está.
+            bool SamePageMisread(RunningLine o, RunningLine n)
+            {
+                foreach (var (page, span) in n.Places)
+                {
+                    var before = o.Places.FirstOrDefault(p => _partners[p.Page] == page, (-1, default));
+                    if (before.Page < 0 || !Misreading.MayBe(Line(old, before.Span), Line(@new, span))) return false;
+                }
+                return n.Places.Count > 0;
+            }
+
+            static string Line(ComparedText text, WordSpan span) => string.Concat(text.RunningWords.Skip(span.Start).Take(span.Length).Select(w => w.Text));
+
             static string Joined(ComparedText text, WordSpan span) => string.Concat(text.Words.Skip(span.Start).Take(span.Length).Select(w => w.Text));
+
+            static bool Unsure(ComparedText text, WordSpan span) => text.Words.Skip(span.Start).Take(span.Length).All(w => (w.Flags & ComparedWordFlags.Unsure) != 0);
 
             // Donde no está, cuenta la página en que iría.
             static bool Read(ComparedText text, WordSpan span)
@@ -205,17 +229,28 @@ public static class DocumentComparison
         {
             var changes = new List<DocumentChange>();
             List<RunningLine> before = [.. old.Running], after = [.. @new.Running];
+            if (before.Count + after.Count == 0) return changes;
+            bool samePages = old.PageCount == @new.PageCount && !pages.Exists(c => c.Kind is ChangeKind.PageAdded or ChangeKind.PageRemoved or ChangeKind.PageMoved);
+            int[] partner = _partners = samePages ? [.. Enumerable.Range(0, old.PageCount)] : Partners(), back = new int[@new.PageCount];
+            foreach (var gone in pages.Where(c => c.Kind == ChangeKind.PageRemoved)) partner[gone.OldPage] = -1;
+            Array.Fill(back, -1);
+            for (int p = 0; p < partner.Length; p++) if (partner[p] >= 0) back[partner[p]] = p;
+            foreach (var added in pages.Where(c => c.Kind == ChangeKind.PageAdded))
+            {
+                if (back[added.NewPage] >= 0) partner[back[added.NewPage]] = -1;
+                back[added.NewPage] = -1;
+            }
             foreach (var line in old.Running)
             {
                 var same = after.Find(n => n.Top == line.Top && RunningText.Same(line.Pattern, old.PageCount, n.Pattern, @new.PageCount));
                 if (same is null) continue;
                 before.Remove(line);
                 after.Remove(same);
-                // Está en los dos, pero en uno falta en más páginas. Las que se agregaron o se quitaron ya se dicen.
-                var absentOld = Absent(old, line, pages.Select(c => c.Kind == ChangeKind.PageRemoved ? c.OldPage : -1));
-                var absentNew = Absent(@new, same, pages.Select(c => c.Kind == ChangeKind.PageAdded ? c.NewPage : -1));
-                if (absentNew.Count > absentOld.Count) changes.Add(new DocumentChange(ChangeKind.Running, default, default) { OldRunning = line, Missing = absentNew });
-                else if (absentOld.Count > absentNew.Count) changes.Add(new DocumentChange(ChangeKind.Running, default, default) { NewRunning = same, Missing = absentOld });
+                // Está en los dos, pero en uno falta en alguna página. Se mira hoja por hoja, con la suya del otro documento: contarlas no basta, porque con una hoja menos cada encabezado parecía
+                // faltar en una página más. Las que se agregaron o se quitaron ya se dicen.
+                var (absentOld, absentNew) = (Absent(old, line, same, back), Absent(@new, same, line, partner));
+                if (absentNew.Count > 0) changes.Add(new DocumentChange(ChangeKind.Running, default, default) { OldRunning = line, Missing = absentNew });
+                if (absentOld.Count > 0) changes.Add(new DocumentChange(ChangeKind.Running, default, default) { NewRunning = same, Missing = absentOld });
             }
             foreach (var line in before)
             {
@@ -229,14 +264,45 @@ public static class DocumentComparison
             changes.AddRange(after.Select(line => new DocumentChange(ChangeKind.Running, default, default) { OldRunning = Usual(old, line), NewRunning = line }));
             return changes;
 
-            static List<int> Absent(ComparedText text, RunningLine line, IEnumerable<int> told)
+            // Las páginas de este documento que no tienen nada en ese lugar, y cuya hoja en el otro sí tiene ese renglón.
+            static List<int> Absent(ComparedText text, RunningLine line, RunningLine other, int[] mine)
             {
-                var there = text.Running.Where(n => n.Top == line.Top && Math.Abs(n.Y - line.Y) < RunningText.SamePlace).SelectMany(n => n.Places.Select(p => p.Page)).Concat(told).ToHashSet();
-                return [.. Enumerable.Range(0, text.PageCount).Where(p => !there.Contains(p))];
+                var there = text.Running.Where(n => n.Top == line.Top && Math.Abs(n.Y - line.Y) < RunningText.SamePlace).SelectMany(n => n.Places.Select(p => p.Page)).ToHashSet();
+                return [.. other.Places.Select(p => mine[p.Page]).Where(p => p >= 0 && !there.Contains(p)).Order()];
             }
 
             // El renglón que ocupa ese lugar en las demás páginas.
             static RunningLine? Usual(ComparedText text, RunningLine line) => text.Running.FirstOrDefault(n => n.Top == line.Top && Math.Abs(n.Y - line.Y) < RunningText.SamePlace);
+        }
+
+        /// <summary>
+        /// Qué página del nuevo corresponde a cada una del anterior: la que comparte más texto con ella y, si casi no tiene, la que queda entre las mismas vecinas. -1: ninguna, es una hoja de más o de menos.
+        /// </summary>
+        private int[] Partners()
+        {
+            int[] partner = new int[old.PageCount];
+            bool[] taken = new bool[@new.PageCount];
+            Array.Fill(partner, -1);
+            var votes = new Dictionary<(int Old, int New), int>();
+            foreach (var (a0, a1, b0, b1) in _kept)
+            {
+                for (int i = 0; i < Math.Min(a1 - a0, b1 - b0); i++) CollectionsMarshal.GetValueRefOrAddDefault(votes, (_old[a0 + i].Page, _new[b0 + i].Page), out _)++;
+            }
+            foreach (var ((o, n), _) in votes.OrderByDescending(v => v.Value).ThenBy(v => v.Key))
+            {
+                if (partner[o] >= 0 || taken[n]) continue;
+                (partner[o], taken[n]) = (n, true);
+            }
+            for (int from = 0; from < partner.Length; from++)
+            {
+                if (partner[from] >= 0) continue;
+                int to = from;
+                while (to < partner.Length && partner[to] < 0) to++;
+                int first = from == 0 ? 0 : partner[from - 1] + 1, end = to == partner.Length ? taken.Length : partner[to];
+                if (end - first == to - from && !taken.AsSpan(first, end - first).Contains(true)) for (int i = from; i < to; i++) (partner[i], taken[first + i - from]) = (first + i - from, true);
+                from = to;
+            }
+            return partner;
         }
 
         private static int[] Ids(ComparedWord[] words, Dictionary<string, int> ids)

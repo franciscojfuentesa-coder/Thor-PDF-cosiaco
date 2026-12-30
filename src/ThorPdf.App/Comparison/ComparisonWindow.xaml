@@ -49,6 +49,8 @@
                               ToolTip="{local:T 'Deja fuera lo que cambió arriba o abajo de las páginas, como la fecha o la numeración. Arriba se dice cuántos cambios se ignoraron.'}" />
                     <CheckBox x:Name="IgnoreDoubtful" Content="{local:T 'Ignorar los cambios dudosos'}" Margin="0,6,0,0" Click="IgnoreRunning_Click" ToolTipService.ShowOnDisabled="True"
                               ToolTip="{local:T 'Deja fuera lo que parece un error del reconocimiento de texto, como una tilde o una viñeta. Una cifra distinta se muestra siempre.'}" />
+                    <CheckBox x:Name="CheckReading" Content="{local:T 'Comprobar el OCR mirando las páginas'}" IsChecked="True" Margin="0,6,0,0" Click="CheckReading_Click" ToolTipService.ShowOnDisabled="True"
+                              ToolTip="{local:T 'Dibuja las dos páginas y deja fuera lo que el OCR leyó distinto pero se ve igual. Desmárquela para ver la lista tal como se leyó.'}" />
                     <WrapPanel Margin="0,8,0,0">
                         <Button x:Name="RecognizeButton" Content="{local:T 'Leer escaneados (OCR)'}" Click="Recognize_Click" Margin="0,0,8,4" ToolTipService.ShowOnDisabled="True"
                                 ToolTip="{local:T 'Reconoce el texto de las páginas que son una foto, para poder compararlas. Tarda unos segundos por página y el resultado es aproximado. Los archivos no cambian.'}" />
