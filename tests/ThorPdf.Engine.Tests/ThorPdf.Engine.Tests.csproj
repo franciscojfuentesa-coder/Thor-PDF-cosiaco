@@ -20,6 +20,8 @@
     <None Include="Lectores\*.pdf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Restringidos\*.pdf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Pares\*.pdf" CopyToOutputDirectory="PreserveNewest" />
+    <!-- El OCR, donde lo busca el motor: comparar un escaneado se mide leyéndolo de verdad. -->
+    <None Include="..\..\native\tesseract\win-x64\**" LinkBase="ocr" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\ThorPdf.Worker\ThorPdf.Worker.csproj" />

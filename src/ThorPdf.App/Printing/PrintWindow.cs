@@ -240,7 +240,7 @@ public sealed class PrintWindow : Window
         }
         int sheets = _sheets(choice);
         _count.Text = sheets == choice.PageSheets ? L.F($"Páginas que se imprimirán: {choice.Pages.Length}") : L.F($"Páginas que se imprimirán: {choice.Pages.Length}, más {sheets - choice.PageSheets} de resumen");
-        if (choice.Layout.PerSheet > 1) _count.Text += " " + L.F($"Hojas: {sheets}.");
+        if (choice.Layout.PerSheet > 1) _count.Text += Environment.NewLine + L.F($"Hojas: {sheets}");
         int cut = _cut?.Invoke(choice) ?? 0;
         _warning.Text = L.F($"Más grandes que el papel: {cut}. Saldrán cortadas, salvo que elija un papel mayor en el paso siguiente.");
         _warning.Visibility = cut > 0 ? Visibility.Visible : Visibility.Collapsed;
