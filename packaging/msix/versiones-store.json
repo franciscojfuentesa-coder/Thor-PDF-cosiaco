@@ -7,7 +7,8 @@
   { "interna": "1.3.16.0", "visible": "1.4.0-beta.5", "canal": "prueba" },
   { "interna": "1.3.17.0", "visible": "1.4.0-beta.6", "canal": "prueba" },
   { "interna": "1.3.18.0", "visible": "1.4.1-beta.1", "canal": "prueba" },
-  { "interna": "1.3.19.0", "visible": "1.4.1-beta.2", "canal": "prueba" },
-  { "interna": "1.3.20.0", "visible": "1.4.2-beta.1", "canal": "prueba" },
-  { "interna": "1.3.21.0", "visible": "1.4.2-beta.2", "canal": "prueba" }
+  { "interna": "1.3.22.0", "visible": "1.4.0-rc.1", "canal": "prueba" },
+  { "interna": "1.3.23.0", "visible": "1.4.1-beta.2", "canal": "prueba" },
+  { "interna": "1.3.24.0", "visible": "1.4.2-beta.1", "canal": "prueba" },
+  { "interna": "1.3.25.0", "visible": "1.4.2-beta.2", "canal": "prueba" }
 ]

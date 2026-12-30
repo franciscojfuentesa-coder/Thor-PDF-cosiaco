@@ -12,6 +12,7 @@ using Xunit;
 namespace ThorPdf.App.Tests;
 
 /// <summary>Una pestaña que pasa a otra ventana: es el mismo documento, con su motor, sus cambios y su lugar, y nunca queda en las dos.</summary>
+[Collection("Preferencias")]
 public sealed class TabWindowsTests : IDisposable
 {
     private readonly string _previousPreferences = Preferences.FilePath, _previousRecent = RecentFiles.FilePath;

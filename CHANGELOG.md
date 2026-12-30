@@ -35,6 +35,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   como fórmula.
 - El informe del comparador también se puede guardar en **PDF**. En los dos casos el texto se puede buscar y copiar.
 
+## [1.4.0-rc.1] — en preparación
+
+- Candidata: lo mismo que la 1.4.0-beta.6, sin funciones nuevas. Las pruebas de ventana ya no dependen de la que corrió antes.
+
 ## [1.4.0-beta.6] — en preparación
 
 - **El formulario ya no se pierde** al insertar, combinar, extraer, dividir, reorganizar o comprimir. Antes los recuadros quedaban a la vista, pero ningún programa los reconocía como campos. Ahora se conserva todo
