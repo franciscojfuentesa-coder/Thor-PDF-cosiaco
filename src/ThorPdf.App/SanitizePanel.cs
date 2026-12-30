@@ -95,6 +95,15 @@ internal sealed class SanitizePanel : StackPanel
         }
 
         foreach (var part in new UIElement[] { found, _comments, _outline, formPanel, _layers, layerInfo, warnings }) Children.Add(part);
+        foreach (var option in new System.Windows.Controls.Primitives.ToggleButton[] { _comments, _outline, _layers, _formKeep, _formClear, _formFlatten }) Wrap(option);
+    }
+
+    /// <summary>Que el texto largo siga en otro renglón en vez de cortarse en el borde de la ventana.</summary>
+    private static void Wrap(ContentControl option)
+    {
+        if (option.Content is not string text) return;
+        option.Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
+        System.Windows.Automation.AutomationProperties.SetName(option, text);
     }
 
     public bool RemovesComments => _comments.IsChecked == true;
