@@ -10,6 +10,7 @@ using Xunit;
 namespace ThorPdf.App.Tests;
 
 /// <summary>Lo que mide en el papel lo que se imprime.</summary>
+[Collection("Preferencias")]
 public sealed class PrintSizeTests : ConversionWindow
 {
     private const double Mm = 72 / 25.4;
