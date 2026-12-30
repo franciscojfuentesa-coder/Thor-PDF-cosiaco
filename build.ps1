@@ -128,7 +128,12 @@ if (-not $SkipTests) { Phase 'Regresion' {
     Step 'Ejecutando pruebas'
     $results = Join-Path $root 'artifacts\test-results\completa'
     try {
-        Run dotnet @('test', 'ThorPdf.slnx', '-c', $Configuration, '--no-build', '--logger', 'trx', '--results-directory', $results)
+        # Las de la ventana, al final y solas: usan el ratón de verdad y esperan con límite, y las del motor, a la vez, les quitaban memoria y disco. Se ejecutan todas aunque fallen las primeras.
+        $broken = @(foreach ($project in 'ThorPdf.Core.Tests', 'ThorPdf.Engine.Tests', 'ThorPdf.App.Tests') {
+            & dotnet test (Join-Path $root "tests/$project") -c $Configuration --no-build --logger "trx;LogFilePrefix=$project" --results-directory $results | ForEach-Object { Write-Host $_ }
+            if ($LASTEXITCODE -ne 0) { $project }
+        })
+        if ($broken) { throw "Fallaron pruebas de: $($broken -join ', ')" }
     }
     finally {
         # Mediciones de memoria y tiempos que dejan las pruebas: se muestran en el registro aunque alguna prueba falle.
