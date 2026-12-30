@@ -262,10 +262,15 @@ public sealed partial class ComparisonWindowTests
                 var at = row.PointToScreen(new Point(row.ActualWidth / 2, row.ActualHeight / 2));
                 RealInput.PutCursor(at);
                 WpfThread.PumpUntil(() => row.IsMouseOver, $"El cursor no llegó a la lista: está en {at}, y la pantalla mide {SystemParameters.PrimaryScreenWidth} × {SystemParameters.PrimaryScreenHeight}.");
-                // Desde fuera del hilo de la ventana, como una persona: la ventana atiende cada clic cuando llega.
-                var click = Task.Run(() => RealInput.Click(at, times: 2));
+                // Desde fuera del hilo de la ventana, como una persona: la ventana atiende cada clic cuando llega. Y con una pausa entre un doble clic y otro: Windows contaba los segundos como tercero y cuarto.
+                var click = Task.Run(() =>
+                {
+                    Thread.Sleep(1000);
+                    RealInput.Click(at, times: 2);
+                });
                 WpfThread.Wait(click);
                 Arrives($"El doble clic, juntos {together}");
+                Assert.Contains(seen, s => s.StartsWith("doble clic", StringComparison.Ordinal));
                 Settle();
                 Assert.Same(entry, w.Selected);
                 Assert.Equal(zoom, w.Sides.Old.Document.Zoom, 3);
