@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.2-beta.2] — en preparación
+
+- **Convertir a Word y PowerPoint usa menos memoria:** el archivo se escribe a medida que se arma, y ninguna foto espera a que estén las demás. Con 60, 200 o 500 páginas la memoria que queda ocupada es casi la misma. El
+  resultado no cambia.
+- **Si THOR se cae, Windows lo vuelve a abrir,** cuando están activados los borradores o las pestañas de la última vez. Tiene que haber durado un minuto abierto, y no se abre solo al reiniciar el equipo. Si se cayó
+  mientras abría las pestañas, la próxima vez las muestra sin abrir ninguna.
+
 ## [1.4.2-beta.1] — en preparación
 
 - **Borradores de lo que no ha guardado,** por si THOR o el equipo se cierran de golpe. Vienen apagados; en Preferencias se elige guardarlos 1, 3 o 7 días. Al abrir THOR otra vez, pregunta qué documentos recuperar.

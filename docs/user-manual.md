@@ -333,6 +333,7 @@ They are stored only on your computer. “Restore defaults” goes back to the i
   - Recovered changes cannot be undone step by step: if you do not want them, close the document without saving.
   - A paragraph you were typing and had not applied is not recovered.
   - If the file changed afterwards, or is no longer in its place, THOR applies nothing to it and tells you.
+  - If THOR had been open for at least a minute, Windows may open it again by itself.
   - They are encrypted on this computer. They are deleted when you save, when you close the document or when the time is up. None are kept for password-protected PDFs.
 - **Tools › Measure performance** shows, for each open document, the process number (PID) of its engine, its state (active, resting, stopped or
   recovering), its memory and its CPU. Use that PID to find it in Task Manager. It includes the file name, not its folder. The time spent

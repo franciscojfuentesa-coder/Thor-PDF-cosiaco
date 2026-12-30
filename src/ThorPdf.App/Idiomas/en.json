@@ -2781,5 +2781,6 @@
  "Quedan guardados y THOR los ofrece otra vez, hasta que venzan.": "They are kept, and THOR offers them again until they expire.",
  "Se borran los borradores y esos cambios ya no se podrán recuperar. Los archivos quedan como están.": "The drafts are deleted and those changes can no longer be recovered. The files stay as they are.",
  "Descartar los cambios": "Discard the changes",
- "Los borradores ya ocupan todo el espacio que THOR les da.": "Drafts already use all the space THOR gives them."
+ "Los borradores ya ocupan todo el espacio que THOR les da.": "Drafts already use all the space THOR gives them.",
+ "La última vez THOR se cerró mientras abría sus pestañas. Están todas: elija cuál abrir.": "Last time THOR closed while it was opening your tabs. They are all here: choose which one to open."
 }

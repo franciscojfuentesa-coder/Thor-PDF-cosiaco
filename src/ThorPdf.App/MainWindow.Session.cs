@@ -19,14 +19,29 @@ public partial class MainWindow
     /// <summary>Al abrir THOR hasta que las pestañas vuelven, y en la prueba de memoria: lo que hay en pantalla no es lo que hay que recordar.</summary>
     internal bool SessionPaused { get; set; } = true;
 
-    private DispatcherTimer? _sessionTimer;
+    /// <summary>Cuánto debe durar abierto para darse por bien iniciado.</summary>
+    internal static TimeSpan Settling { get; set; } = TimeSpan.FromSeconds(10);
+
+    private DispatcherTimer? _sessionTimer, _arrived;
+
+    private void Arrived()
+    {
+        if (_arrived is null) return;
+        _arrived.Stop();
+        _arrived = null;
+        Session.End();
+    }
 
     private void InitSession()
     {
         _sessionTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
         _sessionTimer.Tick += (_, _) => SaveSession();
         _documents.CollectionChanged += (_, _) => SessionChanged();
-        Closed += (_, _) => _sessionTimer.Stop();
+        Closed += (_, _) =>
+        {
+            _sessionTimer.Stop();
+            Arrived(); // se cerró por las buenas
+        };
     }
 
     private void SessionChanged()
@@ -48,6 +63,7 @@ public partial class MainWindow
     /// <summary>La elección cambió: se empieza a anotar, o no queda nada anotado.</summary>
     internal static void ApplySessionChoice()
     {
+        ComeBack.Apply();
         if (!KeepsSession)
         {
             _ = Session.Delete();
@@ -63,6 +79,15 @@ public partial class MainWindow
         try
         {
             if (!KeepsSession || Session.Load() is not { } session) return;
+            if (!Session.Begin())
+            {
+                // Si lo que lo hace caer es justo ese archivo, abrirlo solo sería caer cada vez.
+                show = false;
+                StatusText.Text = L.T("La última vez THOR se cerró mientras abría sus pestañas. Están todas: elija cuál abrir.");
+            }
+            _arrived = new DispatcherTimer(DispatcherPriority.Background) { Interval = Settling };
+            _arrived.Tick += (_, _) => Arrived();
+            _arrived.Start();
             DocumentViewModel? active = null;
             for (int i = 0; i < session.Files.Count; i++)
             {

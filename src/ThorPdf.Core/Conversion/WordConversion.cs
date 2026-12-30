@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using ThorPdf.Core.Ipc;
 
 namespace ThorPdf.Core.Conversion;
@@ -103,6 +104,14 @@ public static class WordConversion
 
     public static async Task<WordResult> ConvertAsync(IPageSource source, WordMode mode, IReadOnlyList<int>? pages = null, IProgress<ConversionProgress>? progress = null, CancellationToken ct = default)
     {
+        using var output = new MemoryStream();
+        var report = await WriteAsync(source, mode, output, pages, progress, ct).ConfigureAwait(false);
+        return new WordResult(output.ToArray(), report);
+    }
+
+    /// <summary>Escribe el documento a medida que lo arma. Si algo falla, lo que quede en <paramref name="output"/> no sirve.</summary>
+    public static async Task<ConversionReport> WriteAsync(IPageSource source, WordMode mode, Stream output, IReadOnlyList<int>? pages = null, IProgress<ConversionProgress>? progress = null, CancellationToken ct = default)
+    {
         ArgumentNullException.ThrowIfNull(source);
         pages ??= [.. Enumerable.Range(0, source.PageCount)];
         var contents = new List<PageContent>(pages.Count);
@@ -117,6 +126,8 @@ public static class WordConversion
         contents.Clear();
         var report = new ConversionReport { Pages = pages.Count };
 
+        using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+        var shelf = new PictureShelf(zip, "word/media/");
         long used = 0;
         for (int i = 0; i < document.Pages.Count; i++)
         {
@@ -127,20 +138,22 @@ public static class WordConversion
             foreach (var figure in figures)
             {
                 ct.ThrowIfCancellationRequested();
+                if (mode == WordMode.Editable && WordWriter.Shaded(page, figure).Count > 0) continue;
                 if (used >= MaxPictures)
                 {
                     report.PicturesLeftOut++;
                     continue;
                 }
-                figure.Picture = await DrawAsync(source, page, pages[i], figure, ct).ConfigureAwait(false);
-                used += figure.Picture?.Data.Length ?? 0;
+                if (await DrawAsync(source, page, pages[i], figure, ct).ConfigureAwait(false) is not { } picture) continue;
+                figure.Picture = await Task.Run(() => shelf.Add(picture), ct).ConfigureAwait(false);
+                used += picture.Data.Length;
             }
             Note(report, page, i + 1, mode);
         }
         ct.ThrowIfCancellationRequested();
         progress?.Report(new ConversionProgress(ConversionStage.Writing, pages.Count, pages.Count));
-        byte[] docx = await Task.Run(() => WordWriter.Write(document, mode, source.HasFont, report), ct).ConfigureAwait(false);
-        return new WordResult(docx, report);
+        await Task.Run(() => WordWriter.Write(document, mode, source.HasFont, report, zip, shelf), ct).ConfigureAwait(false);
+        return report;
     }
 
     /// <summary>En «conservar diseño», todo lo que no es texto va en una sola imagen de fondo.</summary>

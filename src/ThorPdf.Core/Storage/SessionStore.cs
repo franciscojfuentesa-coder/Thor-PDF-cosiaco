@@ -46,7 +46,20 @@ public sealed class SessionStore(string path)
         return LocalFile.Write(path, JsonSerializer.SerializeToUtf8Bytes(data, SessionJson.Default.SessionData));
     }
 
-    public bool Delete() => LocalFile.Delete(path + ".tmp") & LocalFile.Delete(path);
+    public bool Delete() => LocalFile.Delete(path + ".tmp") & LocalFile.Delete(path) & End();
+
+    /// <summary>Se empiezan a abrir las pestañas. Si no se llega a <see cref="End"/>, es que eso hizo caer a THOR.</summary>
+    /// <returns>Falso si la vez anterior no llegó.</returns>
+    public bool Begin()
+    {
+        bool cut = File.Exists(path + Opening);
+        _ = LocalFile.Write(path + Opening, []);
+        return !cut;
+    }
+
+    public bool End() => LocalFile.Delete(path + Opening + ".tmp") & LocalFile.Delete(path + Opening);
+
+    private const string Opening = ".abriendo";
 
     internal sealed class SessionData
     {

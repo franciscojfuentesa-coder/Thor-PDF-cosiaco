@@ -147,7 +147,7 @@ public sealed class FigureBlock : PageBlock
     public float Dpi { get; init; }
 
     /// <summary>La imagen ya preparada. Null: no se veía nada, o no se incluyó.</summary>
-    public PictureData? Picture { get; set; }
+    public StoredPicture? Picture { get; set; }
 }
 
 public sealed record PictureData(byte[] Data, bool IsJpeg);

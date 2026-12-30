@@ -36,6 +36,7 @@ public partial class MainWindow
     /// <returns>Cuántos no se pudieron borrar.</returns>
     internal static int ApplyDraftChoice()
     {
+        ComeBack.Apply();
         if (Application.Current is not { } app) return 0;
         foreach (var doc in app.Windows.OfType<MainWindow>().SelectMany(w => w._documents))
         {

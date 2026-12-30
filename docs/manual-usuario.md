@@ -339,6 +339,7 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
   - Lo recuperado no se puede deshacer paso a paso: si no lo quiere, cierre el documento sin guardar.
   - El párrafo que estaba escribiendo y no había aplicado no se recupera.
   - Si el archivo cambió después, o ya no está en su lugar, THOR no le aplica nada y se lo dice.
+  - Si THOR llevaba al menos un minuto abierto, Windows puede volver a abrirlo solo.
   - Están cifrados en este equipo. Se borran al guardar, al cerrar el documento o al cumplirse el plazo. De un PDF con contraseña no se guardan.
 - **Herramientas › Medir rendimiento** muestra, para cada documento abierto, el número de proceso (PID) de su motor, su estado (activo, en reposo, detenido o
   recuperándose), su memoria y su CPU. Con ese PID se lo encuentra en el Administrador de tareas. Incluye el nombre del archivo, no su carpeta. El tiempo que tardó

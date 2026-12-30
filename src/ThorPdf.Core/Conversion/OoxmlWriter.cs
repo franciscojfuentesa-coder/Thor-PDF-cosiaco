@@ -398,14 +398,78 @@ public static class OoxmlWriter
     public static byte[] Pptx(IReadOnlyList<SlideData> slides)
     {
         if (slides.Count == 0) throw new ArgumentException("Se necesita al menos una diapositiva.", nameof(slides));
-        const long Emu = 12700; // por punto
-        // Tamaño de diapositiva: el de la primera página, dentro de los límites de PowerPoint (2,54 cm a 142 cm).
-        double scale = Math.Min(1, 51_206_400.0 / (Math.Max(slides[0].WidthPt, slides[0].HeightPt) * Emu));
-        long cx = Math.Clamp((long)(slides[0].WidthPt * Emu * scale), 914_400, 51_206_400);
-        long cy = Math.Clamp((long)(slides[0].HeightPt * Emu * scale), 914_400, 51_206_400);
-
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            var deck = new SlideDeck(zip);
+            foreach (var slide in slides) deck.Add(slide);
+            deck.Finish();
+        }
+        return ms.ToArray();
+    }
+
+    /// <summary>Una presentación que se escribe de a una diapositiva: ninguna imagen espera en la memoria a que estén las demás.</summary>
+    internal sealed class SlideDeck(ZipArchive zip)
+    {
+        private const long Emu = 12700; // por punto
+        private const string Ns = $"xmlns:a=\"{NsA}\" xmlns:r=\"{NsRel}\" xmlns:p=\"{NsP}\"";
+        private const string EmptyTree = "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>" +
+                                 "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>";
+
+        private int _count;
+        private bool _jpeg;
+        private long _cx, _cy;
+
+        public void Add(SlideData s)
+        {
+            if (_count == 0)
+            {
+                // Tamaño de diapositiva: el de la primera página, dentro de los límites de PowerPoint (2,54 cm a 142 cm).
+                double scale = Math.Min(1, 51_206_400.0 / (Math.Max(s.WidthPt, s.HeightPt) * Emu));
+                _cx = Math.Clamp((long)(s.WidthPt * Emu * scale), 914_400, 51_206_400);
+                _cy = Math.Clamp((long)(s.HeightPt * Emu * scale), 914_400, 51_206_400);
+            }
+            int number = ++_count;
+            _jpeg |= s.IsJpeg;
+            // La imagen se ajusta a la diapositiva conservando la proporción, centrada.
+            double ratio = Math.Min(_cx / (s.WidthPt * (double)Emu), _cy / (s.HeightPt * (double)Emu));
+            long iw = Math.Max(1, (long)(s.WidthPt * Emu * ratio)), ih = Math.Max(1, (long)(s.HeightPt * Emu * ratio));
+            long ox = (_cx - iw) / 2, oy = (_cy - ih) / 2;
+            string name = $"Página {number}";
+            Raw(zip, $"ppt/slides/slide{number}.xml",
+                $"<p:sld {Ns}><p:cSld><p:spTree>{EmptyTree}<p:pic><p:nvPicPr><p:cNvPr id=\"2\" name=\"{name}\" descr=\"{name}\"/>" +
+                "<p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>" +
+                "<p:blipFill><a:blip r:embed=\"rId2\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>" +
+                $"<p:spPr><a:xfrm><a:off x=\"{ox}\" y=\"{oy}\"/><a:ext cx=\"{iw}\" cy=\"{ih}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr>" +
+                "</p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>");
+            Rels(zip, $"ppt/slides/_rels/slide{number}.xml.rels",
+            [
+                ("rId1", RelBase + "slideLayout", "../slideLayouts/slideLayout1.xml"),
+                ("rId2", RelBase + "image", $"../media/image{number}.{(s.IsJpeg ? "jpeg" : "png")}"),
+                ("rId3", RelBase + "notesSlide", $"../notesSlides/notesSlide{number}.xml"),
+            ]);
+            var entry = zip.CreateEntry($"ppt/media/image{number}.{(s.IsJpeg ? "jpeg" : "png")}", CompressionLevel.NoCompression); // ya viene comprimida
+            using (var es = entry.Open()) es.Write(s.Picture);
+
+            var notes = new StringBuilder();
+            notes.Append($"<p:notes {Ns}><p:cSld><p:spTree>{EmptyTree}<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Notas\"/>" +
+                         "<p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr><p:spPr/>" +
+                         "<p:txBody><a:bodyPr/><a:lstStyle/>");
+            string[] lines = Clean(s.Notes).Replace("\r\n", "\n").Split('\n');
+            foreach (string line in lines.Take(2000))
+            {
+                notes.Append(line.Length == 0
+                    ? "<a:p><a:endParaRPr lang=\"es-CL\"/></a:p>"
+                    : $"<a:p><a:r><a:rPr lang=\"es-CL\"/><a:t>{System.Security.SecurityElement.Escape(line)}</a:t></a:r></a:p>");
+            }
+            notes.Append("</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>");
+            Raw(zip, $"ppt/notesSlides/notesSlide{number}.xml", notes.ToString());
+            Rels(zip, $"ppt/notesSlides/_rels/notesSlide{number}.xml.rels",
+                [("rId1", RelBase + "notesMaster", "../notesMasters/notesMaster1.xml"), ("rId2", RelBase + "slide", $"../slides/slide{number}.xml")]);
+        }
+
+        /// <summary>Lo que depende de cuántas son.</summary>
+        public void Finish()
         {
             const string Pml = "application/vnd.openxmlformats-officedocument.presentationml.";
             Part(zip, "[Content_Types].xml", w =>
@@ -414,7 +478,7 @@ public static class OoxmlWriter
                 Default(w, "rels", "application/vnd.openxmlformats-package.relationships+xml");
                 Default(w, "xml", "application/xml");
                 Default(w, "png", "image/png");
-                if (slides.Any(s => s.IsJpeg)) Default(w, "jpeg", "image/jpeg");
+                if (_jpeg) Default(w, "jpeg", "image/jpeg");
                 Override(w, "/ppt/presentation.xml", Pml + "presentation.main+xml");
                 Override(w, "/ppt/presProps.xml", Pml + "presProps+xml");
                 Override(w, "/ppt/slideMasters/slideMaster1.xml", Pml + "slideMaster+xml");
@@ -422,7 +486,7 @@ public static class OoxmlWriter
                 Override(w, "/ppt/notesMasters/notesMaster1.xml", Pml + "notesMaster+xml");
                 Override(w, "/ppt/theme/theme1.xml", "application/vnd.openxmlformats-officedocument.theme+xml");
                 Override(w, "/ppt/theme/theme2.xml", "application/vnd.openxmlformats-officedocument.theme+xml");
-                for (int i = 1; i <= slides.Count; i++)
+                for (int i = 1; i <= _count; i++)
                 {
                     Override(w, $"/ppt/slides/slide{i}.xml", Pml + "slide+xml");
                     Override(w, $"/ppt/notesSlides/notesSlide{i}.xml", Pml + "notesSlide+xml");
@@ -431,12 +495,11 @@ public static class OoxmlWriter
             });
             Rels(zip, "_rels/.rels", [("rId1", RelDoc, "ppt/presentation.xml")]);
 
-            string ns = $"xmlns:a=\"{NsA}\" xmlns:r=\"{NsRel}\" xmlns:p=\"{NsP}\"";
             var sb = new StringBuilder();
-            sb.Append(CultureInfo.InvariantCulture, $"<p:presentation {ns} saveSubsetFonts=\"1\"><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst>");
+            sb.Append(CultureInfo.InvariantCulture, $"<p:presentation {Ns} saveSubsetFonts=\"1\"><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst>");
             sb.Append("<p:notesMasterIdLst><p:notesMasterId r:id=\"rId2\"/></p:notesMasterIdLst><p:sldIdLst>");
-            for (int i = 0; i < slides.Count; i++) sb.Append(CultureInfo.InvariantCulture, $"<p:sldId id=\"{256 + i}\" r:id=\"rId{10 + i}\"/>");
-            sb.Append(CultureInfo.InvariantCulture, $"</p:sldIdLst><p:sldSz cx=\"{cx}\" cy=\"{cy}\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>");
+            for (int i = 0; i < _count; i++) sb.Append(CultureInfo.InvariantCulture, $"<p:sldId id=\"{256 + i}\" r:id=\"rId{10 + i}\"/>");
+            sb.Append(CultureInfo.InvariantCulture, $"</p:sldIdLst><p:sldSz cx=\"{_cx}\" cy=\"{_cy}\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>");
             Raw(zip, "ppt/presentation.xml", sb.ToString());
             var presRels = new List<(string, string, string)>
             {
@@ -445,25 +508,23 @@ public static class OoxmlWriter
                 ("rId3", RelBase + "theme", "theme/theme1.xml"),
                 ("rId4", RelBase + "presProps", "presProps.xml"),
             };
-            for (int i = 0; i < slides.Count; i++) presRels.Add(($"rId{10 + i}", RelBase + "slide", $"slides/slide{i + 1}.xml"));
+            for (int i = 0; i < _count; i++) presRels.Add(($"rId{10 + i}", RelBase + "slide", $"slides/slide{i + 1}.xml"));
             Rels(zip, "ppt/_rels/presentation.xml.rels", presRels);
-            Raw(zip, "ppt/presProps.xml", $"<p:presentationPr {ns}/>");
+            Raw(zip, "ppt/presProps.xml", $"<p:presentationPr {Ns}/>");
 
-            const string EmptyTree = "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>" +
-                                     "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>";
             const string ClrMap = "<p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" " +
                                   "accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>";
             Raw(zip, "ppt/slideMasters/slideMaster1.xml",
-                $"<p:sldMaster {ns}><p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/></p:bgRef></p:bg><p:spTree>{EmptyTree}</p:spTree></p:cSld>{ClrMap}" +
+                $"<p:sldMaster {Ns}><p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/></p:bgRef></p:bg><p:spTree>{EmptyTree}</p:spTree></p:cSld>{ClrMap}" +
                 "<p:sldLayoutIdLst><p:sldLayoutId id=\"2147483649\" r:id=\"rId1\"/></p:sldLayoutIdLst></p:sldMaster>");
             Rels(zip, "ppt/slideMasters/_rels/slideMaster1.xml.rels",
                 [("rId1", RelBase + "slideLayout", "../slideLayouts/slideLayout1.xml"), ("rId2", RelBase + "theme", "../theme/theme1.xml")]);
             Raw(zip, "ppt/slideLayouts/slideLayout1.xml",
-                $"<p:sldLayout {ns} type=\"blank\" preserve=\"1\"><p:cSld name=\"En blanco\"><p:spTree>{EmptyTree}</p:spTree></p:cSld>" +
+                $"<p:sldLayout {Ns} type=\"blank\" preserve=\"1\"><p:cSld name=\"En blanco\"><p:spTree>{EmptyTree}</p:spTree></p:cSld>" +
                 "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>");
             Rels(zip, "ppt/slideLayouts/_rels/slideLayout1.xml.rels", [("rId1", RelBase + "slideMaster", "../slideMasters/slideMaster1.xml")]);
             Raw(zip, "ppt/notesMasters/notesMaster1.xml",
-                $"<p:notesMaster {ns}><p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/></p:bgRef></p:bg><p:spTree>{EmptyTree}" +
+                $"<p:notesMaster {Ns}><p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/></p:bgRef></p:bg><p:spTree>{EmptyTree}" +
                 "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Notas\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr>" +
                 "<p:spPr><a:xfrm><a:off x=\"685800\" y=\"4400550\"/><a:ext cx=\"5486400\" cy=\"3600450\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr>" +
                 "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"es-CL\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld>" +
@@ -471,48 +532,7 @@ public static class OoxmlWriter
             Rels(zip, "ppt/notesMasters/_rels/notesMaster1.xml.rels", [("rId1", RelBase + "theme", "../theme/theme2.xml")]);
             Raw(zip, "ppt/theme/theme1.xml", Theme);
             Raw(zip, "ppt/theme/theme2.xml", Theme);
-
-            for (int i = 0; i < slides.Count; i++)
-            {
-                var s = slides[i];
-                // La imagen se ajusta a la diapositiva conservando la proporción, centrada.
-                double ratio = Math.Min(cx / (s.WidthPt * (double)Emu), cy / (s.HeightPt * (double)Emu));
-                long iw = Math.Max(1, (long)(s.WidthPt * Emu * ratio)), ih = Math.Max(1, (long)(s.HeightPt * Emu * ratio));
-                long ox = (cx - iw) / 2, oy = (cy - ih) / 2;
-                string name = $"Página {i + 1}";
-                Raw(zip, $"ppt/slides/slide{i + 1}.xml",
-                    $"<p:sld {ns}><p:cSld><p:spTree>{EmptyTree}<p:pic><p:nvPicPr><p:cNvPr id=\"2\" name=\"{name}\" descr=\"{name}\"/>" +
-                    "<p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>" +
-                    "<p:blipFill><a:blip r:embed=\"rId2\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>" +
-                    $"<p:spPr><a:xfrm><a:off x=\"{ox}\" y=\"{oy}\"/><a:ext cx=\"{iw}\" cy=\"{ih}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr>" +
-                    "</p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>");
-                Rels(zip, $"ppt/slides/_rels/slide{i + 1}.xml.rels",
-                [
-                    ("rId1", RelBase + "slideLayout", "../slideLayouts/slideLayout1.xml"),
-                    ("rId2", RelBase + "image", $"../media/image{i + 1}.{(s.IsJpeg ? "jpeg" : "png")}"),
-                    ("rId3", RelBase + "notesSlide", $"../notesSlides/notesSlide{i + 1}.xml"),
-                ]);
-                var entry = zip.CreateEntry($"ppt/media/image{i + 1}.{(s.IsJpeg ? "jpeg" : "png")}", CompressionLevel.NoCompression); // ya viene comprimida
-                using (var es = entry.Open()) es.Write(s.Picture);
-
-                var notes = new StringBuilder();
-                notes.Append($"<p:notes {ns}><p:cSld><p:spTree>{EmptyTree}<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Notas\"/>" +
-                             "<p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr><p:spPr/>" +
-                             "<p:txBody><a:bodyPr/><a:lstStyle/>");
-                string[] lines = Clean(s.Notes).Replace("\r\n", "\n").Split('\n');
-                foreach (string line in lines.Take(2000))
-                {
-                    notes.Append(line.Length == 0
-                        ? "<a:p><a:endParaRPr lang=\"es-CL\"/></a:p>"
-                        : $"<a:p><a:r><a:rPr lang=\"es-CL\"/><a:t>{System.Security.SecurityElement.Escape(line)}</a:t></a:r></a:p>");
-                }
-                notes.Append("</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>");
-                Raw(zip, $"ppt/notesSlides/notesSlide{i + 1}.xml", notes.ToString());
-                Rels(zip, $"ppt/notesSlides/_rels/notesSlide{i + 1}.xml.rels",
-                    [("rId1", RelBase + "notesMaster", "../notesMasters/notesMaster1.xml"), ("rId2", RelBase + "slide", $"../slides/slide{i + 1}.xml")]);
-            }
         }
-        return ms.ToArray();
     }
 
     private const string Theme =

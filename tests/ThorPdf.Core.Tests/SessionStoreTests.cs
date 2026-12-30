@@ -60,6 +60,19 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Null(_store.Load());
     }
 
+    /// <summary>Si abrir las pestañas hizo caer a THOR, la vez siguiente se sabe. Cerrar bien, o dejar de recordarlas, lo olvida.</summary>
+    [Fact]
+    public void AStartThatDidNotEnd_IsKnownNextTime()
+    {
+        Assert.True(_store.Begin());
+        Assert.False(_store.Begin());
+        Assert.True(_store.End());
+        Assert.True(_store.Begin());
+        Assert.True(_store.Delete());
+        Assert.Empty(Directory.GetFiles(_dir));
+        Assert.True(_store.Begin());
+    }
+
     [Fact]
     public void Never_MoreThanTheLimit()
     {

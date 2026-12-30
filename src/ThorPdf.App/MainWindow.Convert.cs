@@ -81,34 +81,38 @@ public partial class MainWindow
         try
         {
             var pages = new ClientPages(client, doc.PageCount);
-            var (bytes, notes) = await WorkAsync(title, L.T("leyendo el documento…"), async (show, ct) =>
+            ConversionNotes notes = null!;
+            // Word y PowerPoint se escriben a medida que se arman: guardarlos enteros en la memoria hasta el final costaba cientos de MB en un documento con muchas fotos.
+            await SafeFile.WriteAsync(target, async file =>
             {
-                // El porcentaje es el de la etapa que se ve: sumar etapas que tardan distinto daría un número inventado.
-                var told = new Progress<ConversionProgress>(p =>
+                var (bytes, made) = await WorkAsync(title, L.T("leyendo el documento…"), async (show, ct) =>
                 {
-                    if (p.Stage == ConversionStage.Reading) show.Say(L.F($"leyendo la página {p.Page} de {p.Total}"), p.Page - 1, p.Total, last: false);
-                    else if (p.Stage == ConversionStage.Pictures) show.Say(L.F($"preparando la página {p.Page} de {p.Total}"), p.Page - 1, p.Total);
-                    else show.Say(L.T("armando el archivo…"));
-                });
-                switch (format)
-                {
-                    case BuiltInFormat.Excel:
-                        var book = await SheetConversion.ConvertAsync(pages, sheets, NumberRegion.Of(CultureInfo.CurrentCulture), null, told, ct);
-                        return (book.Xlsx, ConversionNotes.ForSheets(book.Report, sheets));
-                    case BuiltInFormat.PowerPoint:
-                        var slides = await SlideConversion.ConvertAsync(pages, null, told, ct);
-                        return (slides.Pptx, ConversionNotes.ForSlides(slides.Report));
-                    case BuiltInFormat.Text:
-                        var text = await TextConversion.ConvertAsync(pages, n => L.T("===== Página ") + n.ToString(CultureInfo.InvariantCulture) + " =====", null, told, ct);
-                        return ([.. System.Text.Encoding.UTF8.GetPreamble(), .. System.Text.Encoding.UTF8.GetBytes(text.Text.Replace("\n", Environment.NewLine, StringComparison.Ordinal))],
-                            ConversionNotes.ForText(text.Report));
-                    default:
-                        var word = await WordConversion.ConvertAsync(pages, words, null, told, ct);
-                        return (word.Docx, ConversionNotes.ForWord(word.Report, words));
-                }
-            }, inMemory: true);
-            StatusText.Text = L.F($"Guardando {Path.GetFileName(target)}…");
-            await WriteFileAtomicAsync(target, bytes);
+                    // El porcentaje es el de la etapa que se ve: sumar etapas que tardan distinto daría un número inventado.
+                    var told = new Progress<ConversionProgress>(p =>
+                    {
+                        if (p.Stage == ConversionStage.Reading) show.Say(L.F($"leyendo la página {p.Page} de {p.Total}"), p.Page - 1, p.Total, last: false);
+                        else if (p.Stage == ConversionStage.Pictures) show.Say(L.F($"preparando la página {p.Page} de {p.Total}"), p.Page - 1, p.Total);
+                        else show.Say(L.T("armando el archivo…"));
+                    });
+                    switch (format)
+                    {
+                        case BuiltInFormat.Excel:
+                            var book = await SheetConversion.ConvertAsync(pages, sheets, NumberRegion.Of(CultureInfo.CurrentCulture), null, told, ct);
+                            return (book.Xlsx, ConversionNotes.ForSheets(book.Report, sheets));
+                        case BuiltInFormat.PowerPoint:
+                            return ((byte[])[], ConversionNotes.ForSlides(await SlideConversion.WriteAsync(pages, file, null, told, ct)));
+                        case BuiltInFormat.Text:
+                            var text = await TextConversion.ConvertAsync(pages, n => L.T("===== Página ") + n.ToString(CultureInfo.InvariantCulture) + " =====", null, told, ct);
+                            return ([.. System.Text.Encoding.UTF8.GetPreamble(), .. System.Text.Encoding.UTF8.GetBytes(text.Text.Replace("\n", Environment.NewLine, StringComparison.Ordinal))],
+                                ConversionNotes.ForText(text.Report));
+                        default:
+                            return ([], ConversionNotes.ForWord(await WordConversion.WriteAsync(pages, words, file, null, told, ct), words));
+                    }
+                }, inMemory: true); // hasta que no reemplaza al anterior, cancelar no deja nada
+                notes = made;
+                StatusText.Text = L.F($"Guardando {Path.GetFileName(target)}…");
+                await file.WriteAsync(bytes);
+            });
             ShowDone(L.F($"Guardado: {target}"));
             if (doc.PageCount > 20) AfterLargeWork?.Invoke(); // el motor dibujó muchas páginas grandes
             if (Converted is { } told) told(notes.ToString());

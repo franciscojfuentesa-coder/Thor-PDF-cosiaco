@@ -60,6 +60,8 @@ public partial class App : Application
 
         string[] files = [.. e.Args.Where(a => a.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))];
         window.RestoreSession(show: files.Length == 0);
+        ComeBack.Allowed = true;
+        ComeBack.Apply();
         var opening = files.Select(window.OpenFileAsync).ToList();
         _ = window.OfferDraftsAsync(Task.WhenAll(opening));
     }

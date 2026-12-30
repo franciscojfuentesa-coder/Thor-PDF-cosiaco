@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO.Compression;
-using System.Security.Cryptography;
 using System.Text;
 using ThorPdf.Core.Ipc;
 
@@ -34,22 +33,19 @@ internal sealed partial class WordWriter
     private readonly ConversionReport _report;
     private readonly Dictionary<ContentStyle, string> _fonts = [];
     private readonly List<Item> _body = [];
-    private readonly List<(string Name, PictureData Data)> _media = [];
-    private readonly Dictionary<string, int> _mediaByHash = [];
+    private readonly PictureShelf _media;
     private readonly List<string> _links = [];
     private readonly List<string> _headers = [], _footers = [];
     private int _drawings;
 
-    private WordWriter(DocumentModel document, WordMode mode, Func<string, bool> hasFont, ConversionReport report)
+    private WordWriter(DocumentModel document, WordMode mode, Func<string, bool> hasFont, ConversionReport report, PictureShelf media)
     {
-        (_document, _mode, _hasFont, _report) = (document, mode, hasFont, report);
+        (_document, _mode, _hasFont, _report, _media) = (document, mode, hasFont, report, media);
     }
 
-    public static byte[] Write(DocumentModel document, WordMode mode, Func<string, bool> hasFont, ConversionReport report)
-    {
-        var writer = new WordWriter(document, mode, hasFont, report);
-        return writer.Write();
-    }
+    /// <param name="media">Las imágenes del documento, que ya están en <paramref name="zip"/>.</param>
+    public static void Write(DocumentModel document, WordMode mode, Func<string, bool> hasFont, ConversionReport report, ZipArchive zip, PictureShelf media) =>
+        new WordWriter(document, mode, hasFont, report, media).Write(zip);
 
     // ---------------------------------------------------------------- Piezas
 
@@ -499,19 +495,13 @@ internal sealed partial class WordWriter
     private string? PictureXml(FigureBlock f, Box box)
     {
         if (f.Picture is not { } picture) return null;
-        string hash = Convert.ToHexString(SHA256.HashData(picture.Data));
-        if (!_mediaByHash.TryGetValue(hash, out int index))
-        {
-            _media.Add(($"image{_media.Count + 1}.{(picture.IsJpeg ? "jpeg" : "png")}", picture));
-            _mediaByHash[hash] = index = _media.Count;
-        }
         int id = ++_drawings;
         long w = Math.Max(1, Emu(box.Width)), h = Math.Max(1, Emu(box.Height));
         string about = f.Labels.Length > 0 ? $" descr=\"{Esc(f.Labels.Length > 250 ? f.Labels[..250] : f.Labels)}\"" : "";
         return string.Create(CultureInfo.InvariantCulture,
             $"<wp:extent cx=\"{w}\" cy=\"{h}\"/>|<wp:docPr id=\"{id}\" name=\"Imagen {id}\"{about}/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>" +
-            $"<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"{id}\" name=\"{_media[index - 1].Name}\"/><pic:cNvPicPr/></pic:nvPicPr>" +
-            $"<pic:blipFill><a:blip r:embed=\"rImage{index}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{w}\" cy=\"{h}\"/></a:xfrm>" +
+            $"<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"{id}\" name=\"{picture.Name}\"/><pic:cNvPicPr/></pic:nvPicPr>" +
+            $"<pic:blipFill><a:blip r:embed=\"rImage{picture.Number}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{w}\" cy=\"{h}\"/></a:xfrm>" +
             $"<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>");
     }
 

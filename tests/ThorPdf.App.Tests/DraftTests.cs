@@ -686,6 +686,73 @@ public sealed partial class DraftTests : ConversionWindow
         });
     });
 
+    /// <summary>Se cayó mientras abría las pestañas: la próxima vez están, pero ninguna se abre sola, para no caer otra vez con el mismo archivo.</summary>
+    [Fact]
+    public void ACrashWhileOpeningTheTabs_IsNotRepeated() => InThor(() =>
+    {
+        var settling = MainWindow.Settling;
+        try
+        {
+            Preferences.RestoreTabs = true;
+            MainWindow.Session.Save(new SavedSession([Pdf("Uno.pdf", Document(1)), Pdf("Dos.pdf", Document(1))], 1));
+            Assert.True(MainWindow.Session.Begin()); // y no alcanza a terminar
+            Window(w =>
+            {
+                w.RestoreSession(show: true);
+                Thread.Sleep(100);
+                WpfThread.Pump();
+                Assert.Equal(2, Tabs(w).Count(d => d.IsWaiting));
+                Assert.DoesNotContain(Tabs(w), d => d.IsArriving);
+                Assert.Contains("elija cuál abrir", ((TextBlock)w.FindName("StatusText")).Text, StringComparison.Ordinal);
+            });
+            // Se cerró por las buenas: la siguiente es como siempre.
+            MainWindow.Settling = TimeSpan.FromMilliseconds(100);
+            Window(w =>
+            {
+                w.RestoreSession(show: true);
+                Assert.True(File.Exists(SessionFile + ".abriendo"));
+                WpfThread.PumpUntil(() => Tabs(w)[1].IsLoaded);
+                WpfThread.PumpUntil(() => !File.Exists(SessionFile + ".abriendo"), "No se dio por bien iniciado.");
+            });
+        }
+        finally
+        {
+            MainWindow.Settling = settling;
+        }
+    });
+
+    /// <summary>Windows vuelve a abrir THOR solo si hay pestañas o borradores que devolver, y no sabe nada más.</summary>
+    [Fact]
+    public void WindowsReopensThor_OnlyIfThereIsSomethingToBringBack() => InThor(() =>
+    {
+        try
+        {
+            ComeBack.Apply();
+            Assert.Null(ComeBack.Registered()); // una prueba no es THOR
+            ComeBack.Allowed = true;
+            ComeBack.Apply();
+            Assert.Null(ComeBack.Registered());
+            Preferences.DraftDays = 3;
+            MainWindow.ApplyDraftChoice();
+            Assert.Equal((ComeBack.Argument, 8u), ComeBack.Registered());
+            Preferences.DraftDays = 0;
+            MainWindow.ApplyDraftChoice();
+            Assert.Null(ComeBack.Registered());
+            Preferences.RestoreTabs = true;
+            MainWindow.ApplySessionChoice();
+            Assert.Equal((ComeBack.Argument, 8u), ComeBack.Registered());
+            RecentFiles.SetEnabled(false);
+            MainWindow.ApplySessionChoice();
+            Assert.Null(ComeBack.Registered());
+        }
+        finally
+        {
+            RecentFiles.SetEnabled(false);
+            ComeBack.Apply();
+            ComeBack.Allowed = false;
+        }
+    });
+
     private static byte[] Png()
     {
         var pixels = new byte[60 * 40 * 3];
