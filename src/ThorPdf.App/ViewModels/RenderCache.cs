@@ -44,6 +44,9 @@ internal static class RenderCache
         private static MemoryStream s_work = new();
         private const int MaxWork = 4 << 20;
 
+        internal static ThreadPriority PackPriority = ThreadPriority.Lowest;
+        internal static long PackMs, PackMax;
+
         /// <summary>La imagen, idéntica. Se puede llamar desde cualquier hilo.</summary>
         public BitmapSource Unpack()
         {
@@ -63,7 +66,7 @@ internal static class RenderCache
                 // Con menos prioridad que dibujar y mover la página: solo usa el procesador que sobra. Nada más que esto, para no detener a nadie que espere.
                 var thread = Thread.CurrentThread;
                 var priority = thread.Priority;
-                thread.Priority = ThreadPriority.Lowest;
+                thread.Priority = PackPriority;
                 PackedPixels? packed;
                 try
                 {

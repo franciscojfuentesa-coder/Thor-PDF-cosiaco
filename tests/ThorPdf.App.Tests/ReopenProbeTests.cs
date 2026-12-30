@@ -15,51 +15,57 @@ public sealed class ReopenProbeTests : ConversionWindow
     [Fact]
     public void Reopening_HowLong()
     {
-        var told = new List<string> { $"{Environment.ProcessorCount} procesadores, {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >> 20} MB" };
+        int cores = Environment.ProcessorCount;
+        var told = new List<string> { $"MEDIDA {cores} procesadores, {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >> 20} MB" };
         string path = Path.Combine(_dir, "Ficticio.pdf");
         File.WriteAllBytes(path, UndoSequenceTests.Page(20_000));
-        foreach (var (name, burners, write) in new[] { ("libre", 0, false), ("procesador lleno", Environment.ProcessorCount * 2, false), ("disco ocupado", 1, true), ("todo", Environment.ProcessorCount * 2, true) })
+        foreach (var (name, burners, priority) in new[]
         {
-            using var stop = new CancellationTokenSource();
-            var load = Enumerable.Range(0, burners).Select(_ => new Thread(() => { double x = 1; while (!stop.IsCancellationRequested) x = Math.Sqrt(x + 1); }) { IsBackground = true }).ToList();
-            if (write)
+            ("libre, mínima", 0, ThreadPriority.Lowest), ("lleno x1, mínima", cores, ThreadPriority.Lowest), ("lleno x1, normal", cores, ThreadPriority.Normal),
+            ("lleno x2, mínima", 2 * cores, ThreadPriority.Lowest), ("lleno x2, normal", 2 * cores, ThreadPriority.Normal),
+        })
+        {
+            RenderCache.PackedPage.PackPriority = priority;
+            // En otros programas, como en la vida real.
+            var load = Enumerable.Range(0, burners).Select(_ => Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"while($true){}\"") { CreateNoWindow = true, UseShellExecute = false })!).ToList();
+            var times = new List<(long Done, string Detail)>();
+            try
             {
-                load.Add(new Thread(() =>
+                Thread.Sleep(burners > 0 ? 4000 : 0);
+                WpfThread.Run(() =>
                 {
-                    string big = Path.Combine(_dir, "relleno.bin");
-                    byte[] block = new byte[16 << 20];
-                    new Random(1).NextBytes(block);
-                    while (!stop.IsCancellationRequested)
+                    var w = new MainWindow { AskBeforeExit = _ => MessageBoxResult.Yes, WindowState = WindowState.Maximized };
+                    var open = (ObservableCollection<DocumentViewModel>)typeof(MainWindow).GetField("_documents", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+                    w.Show();
+                    var all = Stopwatch.StartNew();
+                    for (int i = 0; i < 30 && all.Elapsed < TimeSpan.FromSeconds(30); i++)
                     {
-                        using (var file = new FileStream(big, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.None)) for (int i = 0; i < 60 && !stop.IsCancellationRequested; i++) file.Write(block);
+                        var clock = Stopwatch.StartNew();
+                        var paused = GC.GetTotalPauseDuration();
+                        int gcs = GC.CollectionCount(0);
+                        long done = -1;
+                        var task = w.OpenFileAsync(path);
+                        _ = task.ContinueWith(_ => done = clock.ElapsedMilliseconds, TaskScheduler.Default);
+                        WpfThread.Wait(task, 100);
+                        long pumped = clock.ElapsedMilliseconds;
+                        var doc = open[0];
+                        var until = Stopwatch.StartNew();
+                        while (doc.Pages[0].Image is null && until.Elapsed < TimeSpan.FromSeconds(20)) { System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background); Thread.Sleep(5); }
+                        long drawn = clock.ElapsedMilliseconds;
+                        WpfThread.Wait(doc.DisposeAsync().AsTask(), 100);
+                        open.Remove(doc);
+                        times.Add((done, $"[abierto {done}, atendido {pumped}, dibujado {drawn}, cerrado {clock.ElapsedMilliseconds}; recolecciones {GC.CollectionCount(0) - gcs}, detenido {(GC.GetTotalPauseDuration() - paused).TotalMilliseconds:0} ms; motor {doc.EngineReply}; {doc.OpenDetail}{doc.Error}]"));
                     }
-                    File.Delete(big);
-                }) { IsBackground = true });
+                    w.Close();
+                }, minutes: 5);
             }
-            load.ForEach(t => t.Start());
-            var times = new List<(long Total, string Detail)>();
-            WpfThread.Run(() =>
+            catch (Exception ex) { told.Add($"MEDIDA {name}: {ex.Message.Split('\n')[0]}"); }
+            finally
             {
-                var w = new MainWindow { AskBeforeExit = _ => MessageBoxResult.Yes, WindowState = WindowState.Maximized };
-                var open = (ObservableCollection<DocumentViewModel>)typeof(MainWindow).GetField("_documents", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
-                w.Show();
-                var all = Stopwatch.StartNew();
-                for (int i = 0; i < 40 && all.Elapsed < TimeSpan.FromSeconds(50); i++)
-                {
-                    var clock = Stopwatch.StartNew();
-                    WpfThread.Wait(w.OpenFileAsync(path), 60);
-                    var doc = open[0];
-                    times.Add((clock.ElapsedMilliseconds, $"{doc.OpenDetail} {doc.EngineReply} {doc.Error}"));
-                    if (i % 2 == 0) WpfThread.Pump();
-                    WpfThread.Wait(doc.DisposeAsync().AsTask(), 60);
-                    open.Remove(doc);
-                }
-                w.Close();
-            }, minutes: 4);
-            stop.Cancel();
-            load.ForEach(t => t.Join());
-            var sorted = times.OrderBy(t => t.Total).ToList();
-            told.Add($"{name}: {sorted.Count} veces, mediana {sorted[sorted.Count / 2].Total} ms, peor {sorted[^1].Total} ms {sorted[^1].Detail}, segunda {sorted[^2].Total} ms {sorted[^2].Detail}");
+                foreach (var p in load) { p.Kill(); p.Dispose(); }
+            }
+            var sorted = times.OrderBy(t => t.Done).ToList();
+            if (sorted.Count > 0) told.Add($"MEDIDA {name}: {sorted.Count} veces; mediana {sorted[sorted.Count / 2].Detail}; peores {string.Join(" ", sorted.TakeLast(2).Select(s => s.Detail))}");
         }
         Assert.Fail(string.Join("\n", told));
     }
