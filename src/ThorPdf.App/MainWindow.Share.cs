@@ -64,9 +64,14 @@ public partial class MainWindow
             if (AskTarget(doc, L.T(" - para compartir"), L.T("Guardar la copia para compartir como")) is not { } target) return;
             var result = await WorkAsync(L.T("Revisar"), L.T("limpiando y verificando el resultado…"), (show, _) => MakeShareCopyAsync(doc, choice.Clean, areas, rows, partial, protect, target, show), canCancel: false);
             bool verified = result.Verification == Verification.Complete;
-            StatusText.Text = verified ? L.F($"Copia para compartir guardada: {target}") : UnverifiedStatus(target);
+            StatusText.Text = result.Verification switch
+            {
+                Verification.Complete => L.F($"Copia para compartir guardada: {target}"),
+                Verification.Failed => L.F($"La limpieza no se completó, revise la copia: {target}"),
+                _ => UnverifiedStatus(target),
+            };
             if (marked.Length > 0) doc.ClearRedactions();
-            if (ReportWindow.Show(this, verified ? L.T("Copia para compartir") : L.T("Revise la copia"), target, result)) _ = OpenFileAsync(target);
+            if (ReportWindow.Show(this, verified ? L.T("Copia para compartir") : ReportWindow.CleaningTitle(result.Verification), target, result)) _ = OpenFileAsync(target);
         }
         catch (OperationCanceledException)
         {

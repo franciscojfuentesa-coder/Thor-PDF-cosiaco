@@ -215,7 +215,7 @@ public sealed class DocumentNoticesTests : IDisposable
         var partial = new ProcessedDocument(clean.Pdf,
         [
             "Los metadatos XMP que se encontraron.",
-            "La copia puede conservar metadatos, adjuntos o scripts, porque no se pudo revisar entera. Revísela con otra herramienta antes de compartirla.",
+            "La copia puede conservar metadatos, adjuntos, scripts u otros datos que se pidió quitar, porque no se pudo revisar entera. Revísela con otra herramienta antes de compartirla.",
             clean.Notes[Array.IndexOf(clean.Sections, NoteSection.Checked)],
             "El archivo tiene demasiados objetos: no se revisaron todos.",
             "No se revisa el contenido visible de las páginas (texto e imágenes). Para quitar datos que se ven, use Ocultar información.",
@@ -232,13 +232,14 @@ public sealed class DocumentNoticesTests : IDisposable
             {
                 bool alert = verification != Verification.Complete;
                 var shown = verification switch { Verification.Complete => clean, Verification.Failed => failed, _ => partial };
-                var window = new ReportWindow(alert ? L.T("Revise la copia") : L.T("Limpieza terminada"), @"C:\Ejemplos\Contrato - limpio.pdf", shown) { Owner = w, ShowActivated = false };
+                var window = new ReportWindow(ReportWindow.CleaningTitle(verification), @"C:\Ejemplos\Contrato - limpio.pdf", shown) { Owner = w, ShowActivated = false };
                 window.Show();
                 WpfThread.Pump();
                 string[] texts = [.. All<TextBlock>(window).Select(t => t.Text)];
                 string[] headings = [.. Enum.GetValues<NoteSection>().Select(ReportWindow.HeadingOf).Where(texts.Contains)];
                 Assert.Equal(alert, headings.Contains(ReportWindow.HeadingOf(NoteSection.Attention)));
                 Assert.Contains(ReportWindow.StatusOf(verification), texts);
+                Assert.Equal(verification == Verification.Failed, window.Title == (spanish ? "La limpieza no se completó" : "Cleaning was not completed"));
                 Assert.Equal(!alert, headings.Contains(ReportWindow.HeadingOf(NoteSection.Checked)));
                 Assert.Equal(!alert, texts.Any(t => t.Contains(spanish ? "no se encontró" : "were found", StringComparison.Ordinal)));
                 foreach (var section in new[] { NoteSection.Removed, NoteSection.NotReviewed }) Assert.Contains(ReportWindow.HeadingOf(section), headings);

@@ -2,11 +2,23 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.2] — 2026-12-30
+
+El mismo programa que la 1.4.2-rc.7. Reúne todo lo de la 1.3.10, la 1.4.0, la 1.4.1 y las candidatas de la 1.4.2: se actualiza directamente desde la 1.3.9.
+
+## [1.4.2-rc.7] — en preparación
+
+- Candidata a producción: la 1.4.2-rc.6 más la corrección de «Limpiar datos ocultos» de la rc.3.
+
 ## [1.4.2-rc.6] — en preparación
 
 - **Al ir a un cambio, los dos documentos quedan a la misma altura:** antes se centraba cada uno por su cuenta, y con un escaneado quedaban un poco corridos hasta que se movía uno. Ahora se usa la misma regla que al desplazarse.
 - **Los cambios dan la vuelta:** después del último, F8 y «Siguiente» vuelven al primero; antes del primero, Mayús+F8 y «Anterior» van al último. También con «Ver de cerca» y con las opciones marcadas.
 - **Número de página más cómodo:** un clic lo elige entero, ya no aparece una «×» encima, caben cinco cifras y Esc lo deja como estaba.
+
+## [1.4.2-rc.5] — en preparación
+
+- Candidata a producción: la 1.4.2-rc.4 más la corrección de «Limpiar datos ocultos» de la rc.3.
 
 ## [1.4.2-rc.4] — en preparación
 
@@ -17,6 +29,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - **Llegar a un cambio:** con un clic, doble clic, Enter o F8, los dos documentos quedan centrados en él y el zoom no se mueve. Marcar o desmarcar una opción ya no lleva de vuelta al primer cambio.
 - **Cambios más fáciles de ver:** el elegido lleva un recuadro más grande y con borde, también sobre la foto de un escaneado, y una barra en el borde de la hoja señala cada cambio aunque sea una sola letra.
 - **Ver de cerca (F9):** amplía el cambio elegido en los dos documentos y, al volver, recupera el zoom y el lugar que había.
+
+## [1.4.2-rc.3] — en preparación
+
+- Candidata a producción: la 1.4.2-rc.2 más la corrección de «Limpiar datos ocultos», que ahora quita también lo que hay en capas que una página hereda o que nadie usa, comprueba que cada página se siga viendo igual, y
+  dice que terminó solo si no quedó nada de lo que se pidió quitar.
 
 ## [1.4.2-rc.2] — en preparación
 
@@ -125,6 +142,9 @@ Trabajo interno: nada cambia al usar el programa.
 
 Privacidad, seguridad e integridad. Todavía sin probar por personas.
 
+- **Corregido: capas ocultas que «Limpiar datos ocultos» no quitaba.** Si el PDF escribe los recursos de sus páginas una sola vez para todas, la capa no se detectaba y su texto seguía en la copia.
+  Ahora se encuentra donde esté, y cada cosa que se pidió quitar se busca otra vez en la copia terminada: si queda algo, THOR dice «La limpieza no se completó» y qué quedó. **Las versiones
+  hasta la 1.3.9 tienen este defecto:** conviene limpiar de nuevo los archivos con capas que haya compartido.
 - **Archivos recientes:** en una instalación nueva, THOR pregunta si los recuerda y mientras tanto no anota ninguno. Si la lista guardada está dañada tampoco anota: la aparta, sin
   borrarla, y pregunta. Quien actualiza conserva su elección.
 - **Páginas completas:** antes de entregar una copia, THOR comprueba que a ninguna página le falte su contenido. Si le falta, avisa y no la entrega.

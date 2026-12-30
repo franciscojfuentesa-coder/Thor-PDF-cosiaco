@@ -73,7 +73,7 @@ internal sealed partial class PdfEngine
         notes.Add("No se revisa el contenido visible de las páginas (texto e imágenes). Para quitar datos que se ven, use Ocultar información.");
 
         return new HiddenDataReport([.. fields], Math.Max(Math.Max(0, FPDFDoc_GetAttachmentCount(_document)), structure?.Objects.EmbeddedFiles ?? 0),
-            Math.Max(Math.Max(0, FPDFDoc_GetJavaScriptActionCount(_document)), structure?.Objects.Scripts ?? 0), list.Count, GetOutline().Items.Length, FPDF_GetFormType(_document) != 0)
+            Math.Max(Math.Max(0, FPDFDoc_GetJavaScriptActionCount(_document)), structure?.Objects.Scripts ?? 0), list.Count > 0 ? list.Count : structure?.Objects.Comments ?? 0, GetOutline().Items.Length, FPDF_GetFormType(_document) != 0)
         {
             HasXmp = structure is { } s && (s.HasXmp || s.Objects.Metadata > 0),
             PrivateData = Math.Max(structure?.PrivateData ?? 0, structure?.Objects.PrivateData ?? 0),
@@ -82,7 +82,7 @@ internal sealed partial class PdfEngine
             Layers = structure?.Layers ?? 0,
             HiddenLayers = structure?.HiddenLayers ?? 0,
             LayerPages = structure?.LayerPages ?? [],
-            Incomplete = structure is null || !structure.Objects.Complete || structure.MaxDepthHits > 0,
+            Incomplete = structure is null || !structure.Objects.Complete || structure.MaxDepthHits > 0 || !structure.LayersComplete,
             NotAnalyzed = [.. notes],
         };
     }
@@ -93,6 +93,7 @@ internal sealed partial class PdfEngine
         if (s is null) yield break;
         if (s.HasXfa) yield return "El documento tiene un formulario dinámico XFA: THOR no interpreta su contenido; la limpieza lo quita.";
         if (s.Warnings > 0) yield return $"El archivo tiene {s.Warnings} problema(s) de estructura que qpdf debe reparar al leerlo: revise que el resultado se vea completo.";
+        if (!s.LayersComplete) yield return "No se pudo revisar todo lo que usan las páginas: puede haber capas que no se detectaron.";
         if (s.MaxDepthHits > 0) yield return "El formulario tiene campos anidados a demasiada profundidad: los más profundos no se analizaron.";
     }
 
@@ -149,22 +150,42 @@ internal sealed partial class PdfEngine
             bool removeForm = false, removeLayers = false;
             var contents = ContentsOf(plain);
             int[] rasterized = request.RasterizeLayerPages ? before.LayerPages : [];
+            var looks = new Dictionary<int, PageLook>();
 
-            // Pasos con PDFium antes de qpdf: convertir en imagen las páginas con capas y fijar el formulario.
+            // Antes de la limpieza: las páginas con capas pasan a ser una imagen y, si se pidió, se fija el formulario.
             if (rasterized.Length > 0 || request.Form == FormCleanup.Flatten)
             {
+                // Lo que se pidió quitar no puede quedar dibujado en la imagen: se quita primero y se dibuja la copia.
+                bool fromCopy = rasterized.Length > 0 && (request.RemoveComments || request.Form == FormCleanup.ClearValues);
+                if (fromCopy)
+                {
+                    prepared = DeepClean(plain, request, removeForm: false, removeLayers: false, ScanLimit);
+                    plain.Wipe();
+                    (plain, prepared) = (prepared, null);
+                    RequireSameContents(contents, ContentsOf(plain)); // la imagen sale de esta copia: no le puede faltar nada
+                }
                 // Una página con capas puede tener campos, y entonces se fijan los de todas.
-                plain = WithOwnAttributes(plain, Enumerable.Range(0, _pageCount).Except(rasterized));
-                bool hadFields = false;
-                if (rasterized.Length > 0) (prepared, hadFields) = PrepareWithPdfium(plain, rasterized, request.Form == FormCleanup.Flatten, request.RemoveComments);
-                else plain = WithoutForms(() => Flattened(plain, AnnotatedPages(plain, repaired: true)!, request.RemoveComments ? RemoveCommentsFrom : null)); // por partes: entero no cabía con 420 MB
+                bool hadFields = rasterized.Any(HasFields);
                 removeForm = request.Form == FormCleanup.Flatten || hadFields;
+                if (removeForm)
+                {
+                    int[] others = [.. AnnotatedPages(plain, repaired: true)!.Except(rasterized)];
+                    plain = WithOwnAttributes(plain, others);
+                    plain = WithoutForms(() => Flattened(plain, others, request.RemoveComments ? RemoveCommentsFrom : null)); // por partes: entero no cabía con 420 MB
+                }
+                if (rasterized.Length > 0)
+                {
+                    var areas = rasterized.ToDictionary(p => p, _ => new List<RedactArea>());
+                    prepared = fromCopy ? WithoutForms(() => ReplacePages(plain, areas, removeForm, looks, fromCopy)) : ReplacePages(plain, areas, removeForm, looks);
+                    plain.Wipe();
+                    RequireOnlyAnImage(prepared, looks);
+                }
                 if (hadFields && request.Form != FormCleanup.Flatten)
                 {
                     notes.Add(NoteSection.Kept, "Una página con capas tenía campos de formulario: el formulario quedó fijo en todas las páginas (ya no se puede rellenar).");
                 }
-                removeLayers = rasterized.Length > 0;
             }
+            removeLayers = rasterized.Length > 0 || request.RasterizeLayerPages && before.LayersComplete; // sin páginas que las usen, sobra la lista
 
             result = DeepClean(prepared ?? plain, request, removeForm, removeLayers, ScanLimit);
             prepared?.Wipe(); // cada copia que ya no hace falta se suelta: con cientos de MB, juntas no caben en el motor
@@ -183,6 +204,11 @@ internal sealed partial class PdfEngine
             bool scripts = after.HasJavaScript || after.Objects.Scripts > 0, files = after.HasEmbeddedFiles || after.Objects.EmbeddedFiles > 0;
             bool metadata = after.HasXmp || after.Objects.Metadata > 0, privateData = after.PrivateData > 0 || after.Objects.PrivateData > 0;
             bool complete = after.Objects.Complete && after.MaxDepthHits == 0 && after.Warnings == 0;
+            // Lo que se pidió quitar se busca otra vez en la copia: quitarlo no basta, hay que comprobarlo.
+            bool layersLeft = request.RasterizeLayerPages && (after.Layers > 0 || after.LayerPages.Length > 0 || after.Objects.Layers > 0);
+            bool commentsLeft = request.RemoveComments && after.Objects.Comments > 0, outlineLeft = !request.KeepOutline && after.HasOutline;
+            bool formLeft = request.Form == FormCleanup.Flatten && after.HasForm || request.Form == FormCleanup.ClearValues && (after.FilledFields > 0 || after.LooseValues > 0 || after.Signatures > 0);
+            complete &= !request.RasterizeLayerPages || before.LayersComplete && after.LayersComplete;
 
             // Informe de lo hecho y de lo que queda, verificado sobre el resultado.
             if (hadInfo && !after.HasInfo) notes.Add(NoteSection.Removed, "La información del documento (título, autor, programa y fechas).");
@@ -207,6 +233,9 @@ internal sealed partial class PdfEngine
             {
                 notes.Add(NoteSection.Removed, $"{rasterized.Length} página(s) con capas se convirtieron en imagen: el contenido de las capas ocultas ya no está; " +
                           "en esas páginas el texto ya no se puede seleccionar.");
+                int[] blank = [.. rasterized.Where(i => looks[i].Blank)];
+                if (blank.Length > 0) notes.Add(NoteSection.Removed, $"{blank.Length} página(s) con capas quedaron en blanco: lo que tenían no se veía o se eligió quitar. La primera es la {blank[0] + 1}.");
+                if (before.HasStructure) notes.Add(NoteSection.Removed, "La estructura de accesibilidad, que podía repetir lo que había en las capas.");
             }
             if (before.Signatures > 0)
             {
@@ -221,28 +250,34 @@ internal sealed partial class PdfEngine
             {
                 notes.Add(NoteSection.Kept, $"Se conservaron {after.FilledFields} campo(s) con datos escritos, como eligió.");
             }
-            if (after.LayerPages.Length > 0 || after.Layers > 0)
+            if (!request.RasterizeLayerPages && (after.LayerPages.Length > 0 || after.Layers > 0))
             {
                 notes.Add(NoteSection.Kept, $"El documento conserva {Math.Max(after.Layers, after.LayerPages.Length)} capa(s) ({after.HiddenLayers} oculta(s) al abrir): su contenido sigue en el archivo.");
             }
             Verification verification;
-            if (scripts || files || metadata || privateData || after.HasInfo)
+            if (scripts || files || metadata || privateData || after.HasInfo || layersLeft || commentsLeft || formLeft || outlineLeft)
             {
                 verification = Verification.Failed;
                 notes.Add(NoteSection.Attention, "Aviso: la verificación encontró restos (" + string.Join(", ", new[]
                 {
                     scripts ? "scripts" : null, files ? "adjuntos" : null, metadata ? "metadatos XMP" : null,
                     privateData ? "datos privados de aplicaciones" : null, after.HasInfo ? "información del documento" : null,
+                    layersLeft ? "capas" : null, commentsLeft ? "comentarios" : null, formLeft ? "datos del formulario" : null, outlineLeft ? "índice" : null,
                 }.OfType<string>()) + "). Revise el archivo con otra herramienta antes de compartirlo.");
+                if (layersLeft && after.LayerPages.Length > 0) notes.Add(NoteSection.Attention, $"Quedan capas en {after.LayerPages.Length} página(s). La primera es la {after.LayerPages[0] + 1}.");
             }
             else if (!complete)
             {
                 verification = Verification.Partial;
-                notes.Add(NoteSection.Attention, "La copia puede conservar metadatos, adjuntos o scripts, porque no se pudo revisar entera. Revísela con otra herramienta antes de compartirla.");
+                notes.Add(NoteSection.Attention, "La copia puede conservar metadatos, adjuntos, scripts u otros datos que se pidió quitar, porque no se pudo revisar entera. Revísela con otra herramienta antes de compartirla.");
             }
             else
             {
                 verification = Verification.Complete;
+                if (request.RasterizeLayerPages || request.RemoveComments || request.Form != FormCleanup.Keep || !request.KeepOutline)
+                {
+                    notes.Add(NoteSection.Checked, "Tampoco queda lo que se eligió quitar: capas, comentarios, datos del formulario o índice.");
+                }
                 notes.Add(NoteSection.Checked, "Verificación del resultado: se revisó la copia completa y no se encontró información del documento, metadatos XMP, datos privados de aplicaciones, adjuntos ni scripts.");
             }
             if (!after.Objects.Complete) notes.Add(NoteSection.NotReviewed, "El archivo tiene demasiados objetos: no se revisaron todos.");
@@ -263,52 +298,6 @@ internal sealed partial class PdfEngine
             plain.Wipe();
             prepared?.Wipe();
             result?.Wipe();
-        }
-    }
-
-    /// <summary>
-    /// Sobre una copia en memoria: convierte en imagen las páginas indicadas (el contenido de las capas ocultas
-    /// desaparece) y, si se pide o si alguna de esas páginas tenía campos, fija el formulario en las demás páginas.
-    /// Antes de fijar se quitan los comentarios si el usuario pidió quitarlos, para que no queden fijos.
-    /// </summary>
-    private (NativeBuffer Pdf, bool HadFields) PrepareWithPdfium(NativeBuffer plain, int[] rasterize, bool flatten, bool removeComments)
-    {
-        IntPtr temp = IntPtr.Zero, form = IntPtr.Zero, info = IntPtr.Zero;
-        try
-        {
-            temp = FPDF_LoadMemDocument64(plain.Pointer, plain.Length, (byte[]?)null);
-            if (temp == IntPtr.Zero) throw new EngineException(WorkerErrorCode.FileCorrupt, "No se pudo preparar la copia para limpiar.");
-            bool hadFields = false;
-            foreach (int index in rasterize) hadFields |= RasterizePage(temp, index, []);
-
-            if (flatten || hadFields)
-            {
-                var done = new HashSet<int>(rasterize);
-                int count = FPDF_GetPageCount(temp);
-                ExitForms(); // dibujar las páginas con capas necesitaba el del documento abierto; desde aquí, el de la copia
-                (form, info) = StartForms(temp);
-                for (int i = 0; i < count; i++)
-                {
-                    if (done.Contains(i)) continue;
-                    IntPtr page = FPDF_LoadPage(temp, i);
-                    if (page == IntPtr.Zero) continue;
-                    try
-                    {
-                        Flatten(page, form, removeComments ? RemoveCommentsFrom : null);
-                    }
-                    finally
-                    {
-                        FPDF_ClosePage(page);
-                    }
-                }
-            }
-            return (SaveWhole(temp, plain.Length), hadFields);
-        }
-        finally
-        {
-            EndForms(ref form, ref info);
-            if (temp != IntPtr.Zero) FPDF_CloseDocument(temp);
-            if (_form == IntPtr.Zero) InitForms();
         }
     }
 
@@ -348,6 +337,7 @@ internal sealed partial class PdfEngine
             {
                 foreach (string key in new[] { "/Metadata", "/PieceInfo", "/AF" }) c.Remove(o, key);
                 if (c.Has(o, "/Title") && c.Has(o, "/A")) c.CleanActions(o); // entrada del índice
+                if (request.RemoveComments && c.IsComment(o)) c.EmptyComment(o); // la estructura de accesibilidad u otra respuesta pueden nombrarlo
             }, limit);
             foreach (string key in new[] { "/Metadata", "/OpenAction", "/AA", "/PieceInfo", "/SpiderInfo", "/Perms", "/AF" }) c.Remove(root, key);
             if (!request.KeepOutline) c.Remove(root, "/Outlines");
@@ -402,6 +392,7 @@ internal sealed partial class PdfEngine
                     if (c.IsName(subtype, "/Popup") && c.Has(annot, "/Parent") && c.IsName(c.Get(c.Get(annot, "/Parent"), "/Subtype"), "/FileAttachment")) continue;
                     if (widget && removeForm) continue;               // campo de un formulario quitado
                     if (request.RemoveComments && !widget && !link) continue;
+                    if (request.Form == FormCleanup.ClearValues && widget && c.Has(annot, "/V") && c.HasValue(annot)) c.ClearField(annot); // suelto: el formulario no lo nombra
                     c.CleanActions(annot);
                     c.Remove(annot, "/PieceInfo");
                     QpdfNative.qpdf_oh_append_item(q, keep, annot);
