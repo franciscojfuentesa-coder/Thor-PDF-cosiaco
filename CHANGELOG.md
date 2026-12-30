@@ -2,6 +2,10 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.2-rc.2] — en preparación
+
+- **Leer usa menos memoria:** las páginas que ya se vieron se guardan comprimidas, sin perder un solo punto. Caben muchas más en la mitad del espacio, y volver a ellas sigue sin pedirlas de nuevo al motor.
+
 ## [1.4.2-rc.1] — en preparación
 
 - Candidata: lo mismo que la 1.4.2-beta.2, sin funciones nuevas. Incluye todo lo de la 1.4.0 y la 1.4.1.

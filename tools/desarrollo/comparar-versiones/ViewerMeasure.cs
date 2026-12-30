@@ -272,6 +272,26 @@ public sealed class ViewerMeasure
             Add("rueda_cpu_motor_ms", Use(pid).Cpu - engineCpu);
             Add("rueda_cpu_ventana_ms", Use(Environment.ProcessId).Cpu - uiCpu);
             Add("cache_paginas_mb", RenderCache.PageBytes / Mb); // páginas ya vistas que se guardan: explica buena parte de la memoria
+            Add("ventana_tras_rueda_mb", Use(Environment.ProcessId).Private / Mb);
+
+            // Devolverse por lo recién visto, con los mismos pasos: aquí es donde guardar páginas sirve.
+            double back = -Math.Max(scroller.ViewportHeight, scroller.ScrollableHeight / 150);
+            var (passed, lost, longest) = (frames.ToList(), blank, longestBlank);
+            frames.Clear();
+            (blank, blankRun, longestBlank, engineCpu) = (0, 0, 0, Use(pid).Cpu);
+            Scroll(30, -back);
+            Until(() => AllReady(w, doc) && doc.Client!.IsIdle);
+            Pause(300);
+            frames.Clear();
+            (blank, blankRun, longestBlank, engineCpu, uiCpu) = (0, 0, 0, Use(pid).Cpu, Use(Environment.ProcessId).Cpu);
+            Scroll(28, back);
+            Add("volver_en_blanco_pct", blank * 100.0 / 28);
+            Add("volver_blanco_mas_largo_ms", longestBlank);
+            Add("volver_pausa_p95_ms", Percentile(frames, 0.95));
+            Until(() => AllReady(w, doc) && doc.Client!.IsIdle);
+            Add("volver_cpu_motor_ms", Use(pid).Cpu - engineCpu);
+            Add("volver_cpu_ventana_ms", Use(Environment.ProcessId).Cpu - uiCpu);
+            (frames, blank, longestBlank) = (passed, lost, longest);
 
             var jumps = new List<double>();
             var jumpFrames = new List<double>();
