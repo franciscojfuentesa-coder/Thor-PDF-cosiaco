@@ -2,6 +2,10 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico. Las versiones publicadas para los usuarios están en [Novedades](https://github.com/franciscojfuentesa-coder/thor-pdf-public/blob/main/NOVEDADES.md).
 
+## [1.4.1-rc.1] — en preparación
+
+- Candidata: lo mismo que la 1.4.1-beta.2, sin funciones nuevas, más las correcciones de la 1.4.0-rc.1: el recuadro que quedaba al deshacer una nota, y menos memoria al convertir.
+
 ## [1.4.1-beta.2] — en preparación
 
 - **Revisar antes de compartir** (Proteger): busca texto e imágenes que alguien tapó y que siguen en el archivo, junto con los datos ocultos, y crea una copia limpia, ocultada y, si se pide, con contraseña. Después
