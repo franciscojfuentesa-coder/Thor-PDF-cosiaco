@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-  Compara el inicio y el tamaño de dos versiones ya compiladas (build.ps1 -Fase Compilar), en la misma máquina. Lo usa el trabajo «medir» de ci.yml.
+  Compara el inicio y el tamaño, o con -Idle el reposo, de dos versiones ya compiladas (build.ps1 -Fase Compilar), en la misma máquina. Lo usa el trabajo «medir» de ci.yml.
 .DESCRIPTION
   Publica el portable de cada una, genera dos PDF ficticios de 100 páginas y deja el resultado en -Out, que resume resumen.py. El método, en arranque.ps1.
 #>
-param([System.Collections.IDictionary]$Variants, [string]$Work, [string]$Out, [int]$Rounds = 9)
+param([System.Collections.IDictionary]$Variants, [string]$Work, [string]$Out, [int]$Rounds = 9, [switch]$Idle)
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Work | Out-Null
 $portables = [ordered]@{}
@@ -31,6 +31,11 @@ foreach ($document in 'inicio-mixto-100', 'segundo-texto-100') {
     if (-not (Test-Path (Join-Path $Work "$document.pdf"))) { throw "No se generó $document" }
 }
 Remove-Item env:THOR_GENERAR, env:THOR_DOCUMENTO
+
+if ($Idle) {
+    & (Join-Path $PSScriptRoot 'reposo.ps1') -Variants $portables -Pdf (Join-Path $Work 'inicio-mixto-100.pdf') -Out $Out
+    return
+}
 
 $hook = Join-Path $Work 'arranque'
 dotnet build (Join-Path $PSScriptRoot 'arranque') -c Release -o $hook -v quiet -clp:ErrorsOnly
