@@ -24,6 +24,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ## [1.4.0-rc.1] — en preparación
 
 - Candidata: lo mismo que la 1.4.0-beta.6, sin funciones nuevas. Las pruebas de ventana ya no dependen de la que corrió antes.
+- Al deshacer una nota, o cualquier otra anotación, desaparece también el recuadro que la señalaba. Si el comentario cambia de lugar, el recuadro lo sigue. Era solo de la pantalla: nunca quedó en el PDF.
 
 ## [1.4.0-beta.6] — en preparación
 
