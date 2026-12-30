@@ -42,7 +42,15 @@ public static class SlideConversion
             var (w, h, _) = ImageSize.Of(page.Width, page.Height, Dpi);
             var image = await source.DrawAsync(new RenderPartRequest(pages[page.Index], 0, 0, 1, 1, w, h, WithText: true), ct).ConfigureAwait(false);
             string notes = TextConversion.PageText(page);
-            var slide = await Task.Run(() => Encode(source, image, page, notes, tight: used > WordConversion.MaxPictures / 2), ct).ConfigureAwait(false);
+            SlideData slide;
+            try
+            {
+                slide = await Task.Run(() => Encode(source, image, page, notes, tight: used > WordConversion.MaxPictures / 2), ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                source.Release(image);
+            }
             used += slide.Picture.Length;
             if (used > 2 * WordConversion.MaxPictures) throw new OutOfMemoryException(L.T("La presentación sería demasiado grande. Convierta el documento por partes."));
             report.Pictures++;

@@ -16,7 +16,7 @@ public enum WordMode
     Layout,
 }
 
-/// <summary>Los píxeles (BGRA, sin espacio entre filas) de una zona de la página.</summary>
+/// <summary>Los píxeles (BGRA, sin espacio entre filas) de una zona de la página. El arreglo puede ser más largo: lo que sobra al final no se mira.</summary>
 public sealed record PartImage(byte[] Pixels, int Width, int Height);
 
 /// <summary>De dónde salen las páginas: el motor aislado en la aplicación, o uno en el mismo proceso en las pruebas.</summary>
@@ -27,6 +27,9 @@ public interface IPageSource
     Task<PageContent> ReadAsync(int page, CancellationToken ct);
 
     Task<PartImage> DrawAsync(RenderPartRequest request, CancellationToken ct);
+
+    /// <summary>Esa imagen ya no se usa: su memoria sirve para la siguiente. Una página dibujada son decenas de MB, y sin esto cada una quedaba como basura hasta que .NET la recogía.</summary>
+    void Release(PartImage image) { }
 
     /// <summary>JPEG de una imagen opaca, o null si aquí no se puede: entonces se usa PNG.</summary>
     byte[]? Jpeg(PartImage image, int quality);
@@ -216,7 +219,14 @@ public static class WordConversion
         int w = Math.Max(1, (int)Math.Round(box.Width * scale)), h = Math.Max(1, (int)Math.Round(box.Height * scale));
         if ((long)w * h > Limits.MaxBitmapPixels) (w, h) = (Math.Max(1, w - 1), Math.Max(1, h - 1));
         var image = await source.DrawAsync(new RenderPartRequest(index, box.X0 / page.Width, box.Y0 / page.Height, box.X1 / page.Width, box.Y1 / page.Height, w, h, figure.WithText || page.Kind == PageKind.Picture), ct).ConfigureAwait(false);
-        return await Task.Run(() => Encode(source, image, dpi, whole), ct).ConfigureAwait(false);
+        try
+        {
+            return await Task.Run(() => Encode(source, image, dpi, whole), ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            source.Release(image);
+        }
     }
 
     /// <summary>JPEG para fotos; PNG para dibujos, transparencias y todo lo que con pocos colores pesa menos. Null si no se ve nada.</summary>
@@ -243,16 +253,17 @@ public static class WordConversion
         return source.Jpeg(Flatten(image), 88) is { } small && small.Length < png.Length ? new PictureData(small, true) : new PictureData(png, false);
     }
 
-    /// <summary>La imagen sobre el blanco de la hoja.</summary>
+    /// <summary>La imagen sobre el blanco de la hoja, en su mismo lugar de la memoria: la original deja de existir.</summary>
     internal static PartImage Flatten(PartImage image)
     {
-        var flat = new byte[image.Width * image.Height * 4];
+        var flat = image.Pixels.AsSpan(0, image.Width * image.Height * 4);
         for (int i = 0; i < flat.Length; i += 4)
         {
-            int a = image.Pixels[i + 3];
-            for (int k = 0; k < 3; k++) flat[i + k] = (byte)((image.Pixels[i + k] * a + 255 * (255 - a)) / 255);
+            int a = flat[i + 3];
+            if (a == 255) continue;
+            for (int k = 0; k < 3; k++) flat[i + k] = (byte)((flat[i + k] * a + 255 * (255 - a)) / 255);
             flat[i + 3] = 255;
         }
-        return image with { Pixels = flat };
+        return image;
     }
 }
