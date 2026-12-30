@@ -30,7 +30,8 @@ public sealed class LargeConversionTests : ConversionWindow
             string target = Path.Combine(_dir, "Catalogo." + extension);
             using var peak = new Peak(doc.EngineProcessId!.Value);
             var clock = Stopwatch.StartNew();
-            Assert.True(WpfThread.Wait(w.ConvertBuiltInAsync(doc, doc.Client!, format, target)));
+            // Aquí se miran la memoria y que esté todo, no la rapidez, que queda en el registro. Con cuatro procesadores demoraba entre 8 y 20 segundos, el límite de siempre; con dos, el doble.
+            Assert.True(WpfThread.Wait(w.ConvertBuiltInAsync(doc, doc.Client!, format, target), seconds: 60));
             clock.Stop();
             var (window, engine) = peak.Stop();
             using (var zip = ZipFile.OpenRead(target)) Assert.True(zip.Entries.Count(e => e.FullName.StartsWith(media, StringComparison.Ordinal)) >= 4); // son cuatro fotos distintas que se repiten

@@ -35,7 +35,8 @@ public sealed class PageCacheTests : ConversionWindow
             ShowPage(w, doc, page);
             WpfThread.PumpUntil(() => !RenderCache.IsPacking, "Comprimir no termina."); // como quien lee: comprimir usa solo el procesador que sobra
         }
-        Assert.True(RenderCache.PageCounts.Packed > 0, "No se comprimió ninguna página.");
+        Assert.True(RenderCache.PageCounts.Packed > 0, $"No se comprimió ninguna página. Guardadas: {RenderCache.PageCounts.All}, {RenderCache.PageBytes / 1048576.0:0.0} de {RenderCache.PageBudget / 1048576.0:0.0} MB. Memoria del equipo en uso: " +
+            $"{RenderCache.MemoryLoadPercent()} %. Zoom {doc.Zoom:0.00}, página de {seen.Length / 1048576.0:0.0} MB, a la vista {doc.Pages.Count(p => p.IsRealized)}, dibujadas {doc.RenderCount}, en reposo: {doc.IsHibernated}.");
         return seen;
     }
 

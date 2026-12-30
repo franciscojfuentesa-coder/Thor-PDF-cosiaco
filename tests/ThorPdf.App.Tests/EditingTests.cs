@@ -285,7 +285,7 @@ public sealed class EditingTests : IDisposable
     [Fact]
     public void ATextBoxSaved_IsUndoneAndRedoneWithTheKeyboard_InsideAndAfter() => With(1, (w, open) =>
     {
-        w.Topmost = true; // el ratón es el de verdad: si otra ventana quedó encima, le llega a ella
+        RealInput.BringToFront(w); // el ratón es el de verdad: si otra ventana quedó encima, le llega a ella
         var doc = open[0];
         WpfThread.Wait(doc.AddFreeTextAsync(doc.Pages[0], 0.2, 0.2, "Texto guardado", 14, 0x1F4FD8));
         string target = Path.Combine(_dir, "Con cuadro.pdf");
@@ -302,17 +302,35 @@ public sealed class EditingTests : IDisposable
 
         // La página puede acomodarse, o armarse de nuevo, un momento después de abrir: se apunta hasta que esté quieta y el ratón, sobre el cuadro.
         FrameworkElement element = null!;
+        string last = "";
         Point Middle() => element.PointToScreen(new Point((before.Bounds.X + before.Bounds.Width / 2) * element.ActualWidth, (before.Bounds.Y + before.Bounds.Height / 2) * element.ActualHeight));
-        WpfThread.PumpUntil(() =>
+        bool Arrived()
         {
             var shown = (Dictionary<PageViewModel, FrameworkElement>)typeof(MainWindow).GetField("_pageElements", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
-            if (!shown.TryGetValue(page, out element!) || PresentationSource.FromVisual(element) is null) return false;
+            if (!shown.TryGetValue(page, out element!) || PresentationSource.FromVisual(element) is null)
+            {
+                last = "la página no está en la ventana";
+                return false;
+            }
             var aim = Middle();
+            // Windows solo avisa a la ventana si el cursor se mueve. Si ya estaba en ese punto, por la prueba anterior, WPF no sabía dónde estaba y no llegaba nunca.
+            Assert.True(SetCursorPos((int)aim.X + 3, (int)aim.Y));
+            WpfThread.Pump();
             Assert.True(SetCursorPos((int)aim.X, (int)aim.Y));
             WpfThread.Pump();
-            return PresentationSource.FromVisual(element) is not null && Middle() == aim &&
-                Call<AnnotationInfo?>(w, "MovableAt", doc, page, element, Mouse.GetPosition(element), false) is not null;
-        }, "El ratón no llegó al cuadro.");
+            if (PresentationSource.FromVisual(element) is null) return false;
+            var at = Mouse.GetPosition(element);
+            last = $"se apuntó a {aim}, el cuadro está en {Middle()} y el ratón en {element.PointToScreen(at)}; la página mide {element.ActualWidth:0} × {element.ActualHeight:0}, comentarios: {doc.PageAnnotations(page)?.Length.ToString() ?? "sin leer"}";
+            return Middle() == aim && Call<AnnotationInfo?>(w, "MovableAt", doc, page, element, at, false) is not null;
+        }
+        try
+        {
+            WpfThread.PumpUntil(Arrived);
+        }
+        catch (TimeoutException)
+        {
+            Assert.Fail($"El ratón no llegó al cuadro: {last}.");
+        }
         var at = Middle();
         void Mouse_(RoutedEvent what, int clicks)
         {

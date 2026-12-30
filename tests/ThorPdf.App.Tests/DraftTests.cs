@@ -560,7 +560,10 @@ public sealed partial class DraftTests : ConversionWindow
         Window(w =>
         {
             var doc = Open(w, path);
+            // Los puntos de una página también llegan por una tubería, y contarían: se espera a que termine de dibujarse la nota.
+            void Drawn() => WpfThread.PumpUntil(() => doc.Pages.All(p => !p.IsRendering && !p.IsThumbRendering) && doc.Client!.IsIdle, "La nota no terminó de dibujarse.");
             Note(doc);
+            Drawn();
             double before = Moved();
             var clock = Stopwatch.StartNew();
             Safe(doc);
@@ -569,6 +572,7 @@ public sealed partial class DraftTests : ConversionWindow
             for (int i = 0; i < 20; i++)
             {
                 Note(doc);
+                Drawn();
                 before = Moved();
                 clock.Restart();
                 Safe(doc);

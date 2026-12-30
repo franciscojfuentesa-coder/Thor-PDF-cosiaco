@@ -2285,7 +2285,12 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         return (Math.Max(1, (int)(w * scale)), Math.Max(1, (int)(h * scale)));
     }
 
-    public async ValueTask DisposeAsync()
+    private Task? _closing;
+
+    /// <summary>Cierra el motor y suelta el archivo. Si ya se estaba cerrando, espera a que eso termine: el segundo que lo pedía seguía de largo con el archivo todavía tomado.</summary>
+    public ValueTask DisposeAsync() => new(_closing ??= CloseAsync());
+
+    private async Task CloseAsync()
     {
         _searchCts?.Cancel();
         _draft?.Close();
