@@ -25,6 +25,9 @@ public sealed class PageCacheTests : ConversionWindow
         return pixels;
     }
 
+    /// <summary>WPF no repasa mientras haya menos del triple de las que necesita: la que se ve y las de alrededor.</summary>
+    private const int MostInView = 24;
+
     /// <summary>Recorre el documento hasta que la primera página solo quede comprimida.</summary>
     private static byte[] LeaveFirstPacked(MainWindow w, DocumentViewModel doc)
     {
@@ -33,7 +36,10 @@ public sealed class PageCacheTests : ConversionWindow
         for (int page = 2; page < doc.PageCount; page += 2)
         {
             ShowPage(w, doc, page);
-            WpfThread.PumpUntil(() => !RenderCache.IsPacking, "Comprimir no termina."); // como quien lee: comprimir usa solo el procesador que sobra
+            // Como quien lee. WPF suelta lo que salió de la vista en un repaso que, si la ventana está ocupada, deja para medio segundo después: en un equipo rápido, este recorrido
+            // terminaba antes y ninguna página había salido. Que las suelte también es parte de lo que se comprueba: si no, todas quedarían en memoria.
+            WpfThread.PumpUntil(() => doc.Pages.Count(p => p.IsRealized) <= MostInView, "Las páginas que salieron de la vista no se sueltan.");
+            WpfThread.PumpUntil(() => !RenderCache.IsPacking, "Comprimir no termina."); // comprimir usa solo el procesador que sobra
         }
         Assert.True(RenderCache.PageCounts.Packed > 0, $"No se comprimió ninguna página. Guardadas: {RenderCache.PageCounts.All}, {RenderCache.PageBytes / 1048576.0:0.0} de {RenderCache.PageBudget / 1048576.0:0.0} MB. Memoria del equipo en uso: " +
             $"{RenderCache.MemoryLoadPercent()} %. Zoom {doc.Zoom:0.00}, página de {seen.Length / 1048576.0:0.0} MB, a la vista {doc.Pages.Count(p => p.IsRealized)}, dibujadas {doc.RenderCount}, en reposo: {doc.IsHibernated}.");
