@@ -247,8 +247,12 @@ public sealed partial class ComparisonWindowTests
             Settle();
             var entry = w.Selected!;
             double zoom = w.Sides.Old.Document!.Zoom;
+            var seen = new List<string>();
+            w.List.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler((_, e) => seen.Add($"clic {e.ClickCount}")), true);
+            w.List.MouseDoubleClick += (_, e) => seen.Add($"doble clic sobre {e.OriginalSource.GetType().Name}");
             foreach (bool together in new[] { true, false })
             {
+                seen.Clear();
                 ((CheckBox)w.FindName("Together")).IsChecked = together;
                 MoveTo(w.Sides.Old, 80, 0.4);
                 MoveTo(w.Sides.New, 5, 0.4);
@@ -258,14 +262,33 @@ public sealed partial class ComparisonWindowTests
                 var at = row.PointToScreen(new Point(row.ActualWidth / 2, row.ActualHeight / 2));
                 RealInput.PutCursor(at);
                 WpfThread.PumpUntil(() => row.IsMouseOver, $"El cursor no llegó a la lista: está en {at}, y la pantalla mide {SystemParameters.PrimaryScreenWidth} × {SystemParameters.PrimaryScreenHeight}.");
-                RealInput.Click(at, times: 2);
-                WpfThread.PumpUntil(() => w.Sides.Old.Document.CurrentPage == entry.OldPage + 1 && w.Sides.New.Document!.CurrentPage == entry.NewPage + 1, "El doble clic no llevó al cambio.");
+                // Desde fuera del hilo de la ventana, como una persona: la ventana atiende cada clic cuando llega.
+                var click = Task.Run(() => RealInput.Click(at, times: 2));
+                WpfThread.Wait(click);
+                Arrives($"El doble clic, juntos {together}");
                 Settle();
                 Assert.Same(entry, w.Selected);
                 Assert.Equal(zoom, w.Sides.Old.Document.Zoom, 3);
                 foreach (var side in new[] { w.Sides.Old, w.Sides.New }) Assert.InRange(Where(side, entry).Down, 0.45, 0.55);
             }
             SaveProblemDialogTests.Picture(w, "comparador-cambio");
+
+            // Lo mismo con el teclado.
+            MoveTo(w.Sides.Old, 80, 0.4);
+            Settle();
+            w.List.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(w.List)!, 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+            Arrives("Enter");
+
+            void Arrives(string how)
+            {
+                try { WpfThread.PumpUntil(() => w.Sides.Old.Document.CurrentPage == entry.OldPage + 1 && w.Sides.New.Document!.CurrentPage == entry.NewPage + 1, "", 10); }
+                catch (TimeoutException)
+                {
+                    SaveProblemDialogTests.Picture(w, "comparador-falla");
+                    Assert.Fail($"{how} no llevó al cambio de las páginas {entry.OldPage + 1} y {entry.NewPage + 1}: están en {Eye(w.Sides.Old) + 1:0.00} y {Eye(w.Sides.New) + 1:0.00}, "
+                        + $"y dicen {w.Sides.Old.Document.CurrentPage} y {w.Sides.New.Document!.CurrentPage}. La lista recibió: {string.Join(", ", seen)}.");
+                }
+            }
         });
     }
 
