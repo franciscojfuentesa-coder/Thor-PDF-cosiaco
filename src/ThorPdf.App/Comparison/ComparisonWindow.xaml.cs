@@ -170,9 +170,10 @@ public sealed partial class ComparisonWindow : Window
     {
         if (_old.Document is not { } a || _new.Document is not { } b || _whole is not { } whole) return;
         int figures = whole.Old.Figures.Count + whole.New.Figures.Count;
-        PicturesButton.IsEnabled = figures > 0 && whole.Figures is null;
+        // Un timbre o una firma que está solo en la foto no es una imagen del archivo: se vio al mirar las páginas.
+        PicturesButton.IsEnabled = (figures > 0 || _looked is not null) && whole.Figures is null;
         if (whole.Figures is not null) PicturesButton.ToolTip = L.T("Las imágenes ya están comparadas.");
-        else if (figures == 0) PicturesButton.ToolTip = L.T("Ninguno de los dos documentos tiene imágenes.");
+        else if (!PicturesButton.IsEnabled) PicturesButton.ToolTip = L.T("Ninguno de los dos documentos tiene imágenes.");
         ReportButton.IsEnabled = a.CanCopy && b.CanCopy;
         if (!ReportButton.IsEnabled) ReportButton.ToolTip = L.T("El informe lleva partes del texto, y el autor de uno de estos PDF no permite copiar su contenido.");
         IgnoreRunning.IsEnabled = whole.Count(ChangeKind.Running) > 0;

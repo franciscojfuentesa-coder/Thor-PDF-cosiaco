@@ -70,7 +70,7 @@ internal static class ComparisonWords
             else if (figures.Nearly > 1) notes.Add(L.F($"{figures.Nearly} imágenes se ven iguales, pero no lo son punto por punto: puede ser solo la manera de guardarlas, o un detalle muy pequeño."));
             if (figures.Undrawn > 0) notes.Add(L.F($"No se pudieron comparar {figures.Undrawn} imágenes."));
             if (r.Old.FiguresTruncated || r.New.FiguresTruncated) notes.Add(L.F($"Hay demasiadas imágenes: se compararon las primeras {ComparedText.MaxFigures}."));
-            if (figures.Scanned > 0) notes.Add(L.T("Las imágenes de un documento se buscaron en la foto de la misma página del otro."));
+            if (figures.Scanned > 0 || r.Checks is not null) notes.Add(L.T("Las imágenes de un documento se buscaron en la foto de la misma página del otro."));
             else if (r.Old.RecognizedPages + r.New.RecognizedPages > 0) notes.Add(L.T("De las páginas con texto reconocido se compara el texto, no la foto."));
             notes.Add(L.T("Las imágenes se comparan por cómo se ven. No se compara el formato."));
         }

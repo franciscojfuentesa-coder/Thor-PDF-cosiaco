@@ -192,12 +192,12 @@ public sealed class ComparisonWindowTests(ITestOutputHelper output) : IDisposabl
     }
 
     /// <summary>El documento de siempre y, aparte, una foto de sus hojas con esos renglones.</summary>
-    private (string Digital, string Scan) Scanned(int pages, string[] lines, string layer = "")
+    private (string Digital, string Scan) Scanned(int pages, string[] lines, string layer = "", string stamp = "")
     {
         byte[] picture = Task.Run(async () =>
         {
             await using var engine = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
-            await engine.OpenAsync(ScanPdf.Document(null, ScanPdf.Text(lines)), null, CancellationToken.None);
+            await engine.OpenAsync(ScanPdf.Document(null, ScanPdf.Text(lines) + stamp), null, CancellationToken.None);
             return ScanPdf.Scan(await engine.RenderAsync(new RenderPageRequest(0, ScanPdf.Width, ScanPdf.Height, 0), CancellationToken.None));
         }).GetAwaiter().GetResult();
         string digital = Path.Combine(_dir, "contrato.pdf"), scan = Path.Combine(_dir, "contrato firmado.pdf");
@@ -254,21 +254,22 @@ public sealed class ComparisonWindowTests(ITestOutputHelper output) : IDisposabl
     }
 
     /// <summary>Un contrato y su foto, con lo que dejó un OCR malo: una cifra cambió de verdad y varias palabras solo se leyeron mal.</summary>
-    private (string Digital, string Scan) BadlyRead(int pages)
+    private (string Digital, string Scan) BadlyRead(int pages, string stamp = "")
     {
         string[] shown = [.. ScanPdf.Lines], read = [.. ScanPdf.Lines];
         shown[2] = shown[2].Replace("450000", "480000", StringComparison.Ordinal);
         read[2] = read[2].Replace("450000", "4S0OOO", StringComparison.Ordinal);
         read[1] = read[1].Replace("arrendataria", "arrendatana", StringComparison.Ordinal);
         read[4] = read[4].Replace("dos", "clos", StringComparison.Ordinal);
-        return Scanned(pages, shown, ScanPdf.Layer(read));
+        return Scanned(pages, shown, ScanPdf.Layer(read), stamp);
     }
 
     /// <summary>Lo que el OCR leyó mal y se ve igual no se cuenta, se dice cuánto fue, y la lista tal como se leyó sigue a un clic.</summary>
     [Fact]
     public void ABadReading_IsCheckedOnThePage_AndNothingIsHidden()
     {
-        var (digital, scan) = BadlyRead(1);
+        // Ninguno de los dos archivos tiene imágenes, salvo la foto; en ella hay un timbre que el original no tiene.
+        var (digital, scan) = BadlyRead(1, "2 w 360 180 150 60 re S 366 186 138 48 re S 380 200 m 490 200 l 380 212 m 480 212 l 380 224 m 490 224 l S\n");
         With(digital, scan, w =>
         {
             foreach (var entry in w.Entries) output.WriteLine(entry.AccessibleName);
@@ -287,7 +288,8 @@ public sealed class ComparisonWindowTests(ITestOutputHelper output) : IDisposabl
             Assert.NotNull(w.Result!.Figures);
             Click(w, "CheckReading");
             Assert.Single(w.Entries, e => !e.Change.IsFigure);
-            Assert.NotNull(w.Result!.Figures);
+            Assert.Contains(w.Entries, e => e.Change.Kind == ChangeKind.FigureAdded); // el timbre
+            Assert.Contains("se buscaron en la foto", w.Told.Notes, StringComparison.Ordinal);
         });
     }
 

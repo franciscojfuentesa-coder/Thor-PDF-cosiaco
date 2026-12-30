@@ -149,13 +149,14 @@ public sealed class ScanReadingTests(ITestOutputHelper output)
         byte[] picture;
         using (var e = new PdfEngine())
         {
-            e.Open(new OpenDocumentRequest(ScanPdf.Document(null, ScanPdf.Text(shown)), null));
+            e.Open(new OpenDocumentRequest(ScanPdf.Document(null, ScanPdf.Text(shown) + "2 w 360 180 150 60 re S 366 186 138 48 re S 380 200 m 490 200 l 380 212 m 480 212 l 380 224 m 490 224 l S\n"), null));
             var request = new RenderPageRequest(0, ScanPdf.Width, ScanPdf.Height, 0);
             picture = ScanPdf.Scan(MessageCodec.DecodePageBitmap(e.RenderToPayload(request), request));
         }
         var (before, after) = Compare(ScanPdf.Document(null, ScanPdf.Text(ScanPdf.Lines)), ScanPdf.Document(picture, ScanPdf.Picture + ScanPdf.Layer(read)), ocr: false, what: "con una mala lectura guardada");
         Assert.True(before.Changes.Count >= 3);
-        var change = Assert.Single(after.Changes);
+        Assert.Single(after.Changes, c => c.Kind == ChangeKind.FigureAdded); // un timbre que está solo en la foto
+        var change = Assert.Single(after.Changes, c => !c.IsFigure);
         Assert.Equal("450000", Text(after.Old, change.Old));
         Assert.False(change.Doubtful);
     }
