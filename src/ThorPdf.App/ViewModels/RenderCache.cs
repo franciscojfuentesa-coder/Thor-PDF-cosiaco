@@ -145,14 +145,69 @@ internal static class RenderCache
         if (!isThumb && s_packed.TryGetValue(image, out var packed)) entry.Packed = packed;
         s_entries.AddFirst(entry);
         if (isThumb) s_thumbBytes += entry.Bytes; else s_pageBytes += entry.Bytes;
-        if (!isThumb) Settle();
+        if (!isThumb)
+        {
+            s_lastPut = Environment.TickCount64;
+            if (NextToPack() is not null && !s_packing) _ = PackAsync();
+        }
         Trim();
     }
 
     private static bool s_packing;
 
-    /// <summary>Las páginas que ya no son de las últimas quedan solo comprimidas. Se comprimen de a una, en segundo plano, empezando por la más antigua.</summary>
-    private static void Settle()
+    /// <summary>Queda alguna página por comprimir.</summary>
+    public static bool IsPacking => s_packing;
+
+    /// <summary>Cuándo se guardó la última página: mientras se avanza, llegan una tras otra.</summary>
+    private static long s_lastPut;
+
+    /// <summary>Sin páginas nuevas durante este rato, quien lee se detuvo: es el momento de comprimir.</summary>
+    private const int QuietMilliseconds = 200;
+
+    /// <summary>
+    /// Las páginas que ya no son de las últimas quedan solo comprimidas. Se comprimen de a una, en segundo plano, empezando por la más antigua, cuando se deja de avanzar; solo si el espacio
+    /// está por acabarse no se espera, porque sin comprimir habría que descartarlas.
+    /// </summary>
+    private static async Task PackAsync()
+    {
+        s_packing = true;
+        try
+        {
+            while (true)
+            {
+                while (Environment.TickCount64 - s_lastPut < QuietMilliseconds && s_pageBytes < PageBudget * 3 / 4) await Task.Delay(50);
+                if (NextToPack() is not { Image: { } image } entry) return;
+                PackedPage? packed = null;
+                try
+                {
+                    packed = await Task.Run(() => PackedPage.Of(image));
+                }
+                catch (Exception ex) when (ex is OutOfMemoryException or COMException or InvalidOperationException)
+                {
+                    // Queda sin comprimir, dentro del mismo tope.
+                }
+                if (packed is null) entry.StaysAsIs = true;
+                else
+                {
+                    s_packed.AddOrUpdate(image, packed); // por si mientras tanto volvió a la pantalla
+                    if (s_entries.Contains(entry))
+                    {
+                        entry.Packed = packed;
+                        s_pageBytes += packed.Pixels.Bytes;
+                    }
+                }
+                NextToPack(); // la recién comprimida suelta su imagen
+                Trim();
+            }
+        }
+        finally
+        {
+            s_packing = false;
+        }
+    }
+
+    /// <summary>Suelta las imágenes que ya tienen su forma comprimida y no son de las últimas. Devuelve la más antigua que falta por comprimir.</summary>
+    private static Entry? NextToPack()
     {
         long asIs = 0, limit = AsIsBudget;
         Entry? next = null;
@@ -163,43 +218,13 @@ internal static class RenderCache
             if (e.Packed is not null) OnlyPacked(e);
             else if (!e.StaysAsIs) next = e;
         }
-        if (next is { Image: { } image } && !s_packing) _ = PackAsync(next, image);
+        return next;
     }
 
     private static void OnlyPacked(Entry e)
     {
         s_pageBytes -= e.ImageBytes;
         e.Image = null;
-    }
-
-    private static async Task PackAsync(Entry entry, BitmapSource image)
-    {
-        s_packing = true;
-        PackedPage? packed = null;
-        try
-        {
-            packed = await Task.Run(() => PackedPage.Of(image));
-        }
-        catch (Exception ex) when (ex is OutOfMemoryException or COMException or InvalidOperationException)
-        {
-            // Queda sin comprimir, dentro del mismo tope.
-        }
-        finally
-        {
-            s_packing = false;
-        }
-        if (packed is null) entry.StaysAsIs = true;
-        else
-        {
-            s_packed.AddOrUpdate(image, packed); // por si mientras tanto volvió a la pantalla
-            if (s_entries.Contains(entry))
-            {
-                entry.Packed = packed;
-                s_pageBytes += packed.Pixels.Bytes;
-            }
-        }
-        Settle();
-        Trim();
     }
 
     /// <summary>Saca de la caché la imagen de esa página si sigue sirviendo (mismo zoom y giro). Si solo queda comprimida, null: se pide con <see cref="TakePacked"/>.</summary>

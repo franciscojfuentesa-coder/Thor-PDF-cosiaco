@@ -30,8 +30,12 @@ public sealed class PageCacheTests : ConversionWindow
     {
         ShowPage(w, doc, 0);
         byte[] seen = Pixels(doc.Pages[0]);
-        for (int page = 2; page < doc.PageCount; page += 2) ShowPage(w, doc, page);
-        WpfThread.PumpUntil(() => RenderCache.PageCounts.Packed > 0 && RenderCache.PageBytes <= RenderCache.PageBudget, "No se comprimió ninguna página.");
+        for (int page = 2; page < doc.PageCount; page += 2)
+        {
+            ShowPage(w, doc, page);
+            WpfThread.PumpUntil(() => !RenderCache.IsPacking, "Comprimir no termina."); // como quien lee: comprimir usa solo el procesador que sobra
+        }
+        Assert.True(RenderCache.PageCounts.Packed > 0, "No se comprimió ninguna página.");
         return seen;
     }
 
