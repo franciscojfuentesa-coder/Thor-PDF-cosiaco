@@ -271,6 +271,7 @@ public sealed class ViewerMeasure
             Pause(200);
             Add("rueda_cpu_motor_ms", Use(pid).Cpu - engineCpu);
             Add("rueda_cpu_ventana_ms", Use(Environment.ProcessId).Cpu - uiCpu);
+            Add("cache_paginas_mb", RenderCache.PageBytes / Mb); // páginas ya vistas que se guardan: explica buena parte de la memoria
 
             var jumps = new List<double>();
             var jumpFrames = new List<double>();
