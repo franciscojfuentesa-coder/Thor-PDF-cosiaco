@@ -17,7 +17,7 @@ public class PngWriterTests
         var used = new HashSet<byte>();
         foreach (int width in Enumerable.Range(1, 70).Concat([257, 1001]))
         {
-            int height = 6 + 300 / width; // más de 256 colores, para que no use una paleta
+            int height = 6 + 1500 / width; // más de 256 colores, para que no use una paleta
             var pixels = new byte[width * height * 4];
             for (int y = 0, i = 0; y < height; y++)
             {
