@@ -195,8 +195,10 @@ Tools → **Compare**. Choose the old document and the new one; if you already h
 - **Compare images:** also looks for images, stamps and drawings that were added, removed, changed or moved. The same image saved by another program does not count as a change. If it looks the same but is not
   identical, THOR says so: a very small detail, such as one digit on a scanned page, may go unnoticed.
 - **Save report:** puts the list of changes in Excel or a PDF, with the page and the text before and after. Both PDFs must allow copying their content.
-- At first **only the text** is compared, and formatting is never compared. A scanned page has no text: THOR tells you which ones were not compared. If you recognize their text (OCR) first, they can be compared, but
-  recognition mistakes will look like changes too.
+- At first **only the text** is compared, and formatting is never compared. A scanned page has no text: THOR tells you which ones were not compared.
+- **Read scans (OCR):** recognizes the text of those pages so they can be compared, such as a contract signed on paper with its original. It takes a few seconds per page. **The result is approximate:** what looks like a
+  recognition mistake, such as an accent or a bullet, says “doubtful”, and **Ignore doubtful changes** leaves it out. A different figure is always shown, and it is worth checking on the page: recognition also confuses
+  digits.
 - The files do not change and nothing leaves your computer. A long document takes a while: you can cancel.
 
 ## Converting to Word

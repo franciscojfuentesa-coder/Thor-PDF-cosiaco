@@ -35,6 +35,7 @@ public sealed class ComparedText
     private readonly List<ComparedWord> _words = [];
     private readonly List<int> _starts = [];
     private readonly List<int> _silent = [];
+    private readonly HashSet<int> _recognized = [];
     private readonly List<ComparedFigure> _figures = [];
     private readonly Dictionary<string, string> _known = new(StringComparer.Ordinal);
     private readonly List<RunningText.Candidate> _edges = [];
@@ -55,7 +56,9 @@ public sealed class ComparedText
     public IReadOnlyList<int> PagesWithoutText => _silent;
 
     /// <summary>Páginas cuyo texto viene de un reconocimiento (OCR): puede tener errores que parecen cambios.</summary>
-    public int RecognizedPages { get; private set; }
+    public int RecognizedPages => _recognized.Count;
+
+    internal bool IsRecognized(int page) => _recognized.Contains(page);
 
     /// <summary>Figuras que se guardan de un documento, como máximo: comparar cómo se ven ocupa unos 20 KB por cada una.</summary>
     public const int MaxFigures = 3000;
@@ -147,7 +150,7 @@ public sealed class ComparedText
         Truncated |= content.Truncated;
         var model = PageReader.Read(content, page);
         Hidden += model.Covered;
-        if (model.Kind == PageKind.Recognized) RecognizedPages++;
+        if (model.Kind == PageKind.Recognized) _recognized.Add(page);
         AddFigures(content, page, model);
         if (_words.Count >= MaxWords)
         {
@@ -155,7 +158,7 @@ public sealed class ComparedText
             return;
         }
         bool any = false;
-        foreach (var group in Order(content, model)) any |= AddGroup(content, page, group);
+        foreach (var group in model.Kind == PageKind.Recognized ? AsRecognized(content.Words) : Order(content, model)) any |= AddGroup(content, page, group);
         if (!any && model.Kind != PageKind.Blank) _silent.Add(page);
         _edges.AddRange(RunningText.Edges(page, _edgeWords));
         _edgeWords.Clear();
@@ -212,11 +215,10 @@ public sealed class ComparedText
         var blocks = Whole(model.Blocks).ToList();
         var groups = new List<ContentWord>[blocks.Count];
         var rest = new List<ContentWord>();
-        bool recognized = model.Kind == PageKind.Recognized;
         int near = 0;
         foreach (var word in content.Words)
         {
-            if (word.Unseen && !recognized) continue;
+            if (word.Unseen) continue;
             float x = (word.X0 + word.X1) / 2, y = word.Baseline - 0.3f * word.Size;
             int at = word.Angle == 0 ? Find(blocks, x, y, near) : -1;
             if (at < 0) rest.Add(word);
@@ -230,6 +232,27 @@ public sealed class ComparedText
             result.Add(ByLines(group));
         }
         foreach (var turned in rest.GroupBy(w => w.Angle).OrderBy(g => g.Key)) result.Add(turned.Key == 0 ? ByLines([.. turned]) : [.. turned]);
+        return result;
+    }
+
+    /// <summary>
+    /// Un texto reconocido (OCR) queda escrito en el orden en que se leyó, y ese vale más que el que se puede deducir de los lugares: una hoja escaneada casi siempre está algo torcida, y el
+    /// final de un renglón queda a la altura del siguiente. Ordenarlo de nuevo mezclaba los renglones, y cada mezcla parecía un cambio.
+    /// </summary>
+    private static List<List<ContentWord>> AsRecognized(ContentWord[] words)
+    {
+        var result = new List<List<ContentWord>>();
+        if (words.Length == 0) return result;
+        float[] sizes = [.. words.Select(w => w.Size).Order()];
+        float size = sizes[sizes.Length / 2];
+        ContentWord? last = null;
+        foreach (var word in words)
+        {
+            // Empieza otro párrafo si baja más que un renglón, o si vuelve a subir: otra columna.
+            if (last is null || word.Baseline - last.Baseline > 1.9f * size || last.Baseline - word.Baseline > 1.5f * size) result.Add([]);
+            result[^1].Add(word);
+            last = word;
+        }
         return result;
     }
 

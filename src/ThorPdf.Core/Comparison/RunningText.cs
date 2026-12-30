@@ -148,7 +148,12 @@ internal static class RunningText
             }
             int start = i;
             while (i < pattern.Length && char.IsAsciiDigit(pattern[i])) i++;
-            if (i == start) sb.Append(pattern[i++]);
+            if (i == start)
+            {
+                // «Página 1 de 4» y «Página 1de 4»: como en el texto, la separación no es un cambio.
+                if (pattern[i] != ' ') sb.Append(pattern[i]);
+                i++;
+            }
             else if (pattern.AsSpan(start, i - start).SequenceEqual(pages.ToString(CultureInfo.InvariantCulture))) sb.Append('\u0003');
             else sb.Append(pattern, start, i - start);
         }

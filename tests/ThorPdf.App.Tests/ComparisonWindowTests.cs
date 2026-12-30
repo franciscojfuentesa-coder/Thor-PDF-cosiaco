@@ -3,8 +3,10 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using ThorPdf.App.Engine;
 using ThorPdf.App.ViewModels;
 using ThorPdf.Core.Comparison;
+using ThorPdf.Core.Ipc;
 using ThorPdf.Engine.Tests;
 using Xunit;
 using Xunit.Abstractions;
@@ -186,6 +188,68 @@ public sealed class ComparisonWindowTests(ITestOutputHelper output) : IDisposabl
         {
             Assert.Equal("No hay diferencias en el texto que se pudo comparar.", w.Told.Summary);
             Assert.Contains("anterior: páginas 2.", w.Told.Notes, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>El documento de siempre y, aparte, una foto de sus hojas con esos renglones.</summary>
+    private (string Digital, string Scan) Scanned(int pages, params string[] lines)
+    {
+        byte[] picture = Task.Run(async () =>
+        {
+            await using var engine = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
+            await engine.OpenAsync(ScanPdf.Document(null, ScanPdf.Text(lines)), null, CancellationToken.None);
+            return ScanPdf.Scan(await engine.RenderAsync(new RenderPageRequest(0, ScanPdf.Width, ScanPdf.Height, 0), CancellationToken.None));
+        }).GetAwaiter().GetResult();
+        string digital = Path.Combine(_dir, "contrato.pdf"), scan = Path.Combine(_dir, "contrato firmado.pdf");
+        File.WriteAllBytes(digital, ScanPdf.Document(null, [.. Enumerable.Repeat(ScanPdf.Text(ScanPdf.Lines), pages)]));
+        File.WriteAllBytes(scan, ScanPdf.Document(picture, [.. Enumerable.Repeat(ScanPdf.Picture, pages)]));
+        return (digital, scan);
+    }
+
+    /// <summary>El contrato y su copia escaneada: solo si se pide se reconoce el texto, y lo que cambió se encuentra. Los archivos no cambian.</summary>
+    [Fact]
+    public void AScannedContract_IsReadOnRequest_AndItsChangesAreFound()
+    {
+        string[] lines = [.. ScanPdf.Lines];
+        lines[2] = lines[2].Replace("450000", "480000", StringComparison.Ordinal);
+        lines[3] = lines[3].Replace("casa", "bodega", StringComparison.Ordinal);
+        var (digital, scan) = Scanned(1, lines);
+        byte[] before = File.ReadAllBytes(scan);
+        With(digital, scan, w =>
+        {
+            Assert.Contains("nuevo: páginas 1.", w.Told.Notes, StringComparison.Ordinal);
+            Assert.False(((CheckBox)w.FindName("IgnoreDoubtful")).IsEnabled);
+            Click(w, "RecognizeButton");
+            foreach (var entry in w.Entries) output.WriteLine(entry.AccessibleName);
+            var sure = w.Entries.Where(e => !e.Change.Doubtful).Select(e => e.Text).ToList();
+            Assert.Contains("«450000» → «480000»", sure);
+            Assert.Contains("«casa» → «bodega»", sure);
+            Assert.InRange(sure.Count, 2, 3);
+            Assert.StartsWith("El resultado es aproximado", w.Told.Notes, StringComparison.Ordinal);
+            Assert.Contains(w.Sides.New.Document!.Pages[0].Marks, m => m.H > 0); // marcado sobre la foto
+            Assert.False(((Button)w.FindName("RecognizeButton")).IsEnabled);
+            SaveProblemDialogTests.Picture(w, "comparador-escaneado");
+        });
+        Assert.Equal(before, File.ReadAllBytes(scan));
+    }
+
+    [Fact]
+    public void CancellingTheRecognition_KeepsTheList_AndItCanBeAskedAgain()
+    {
+        var (digital, scan) = Scanned(4, ScanPdf.Lines);
+        With(digital, scan, w =>
+        {
+            var before = w.Result;
+            ((Button)w.FindName("RecognizeButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            ((Button)w.FindName("CancelButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            WpfThread.Wait(w.Work, 60);
+            Settle();
+            Assert.Same(before, w.Result);
+            Assert.StartsWith("Se canceló el reconocimiento.", w.Told.Notes, StringComparison.Ordinal);
+            Click(w, "RecognizeButton");
+            Assert.NotSame(before, w.Result);
+            Assert.Equal(4, w.Result!.New.RecognizedPages);
+            Assert.All(w.Entries, e => Assert.True(e.Change.Doubtful, e.AccessibleName));
         });
     }
 

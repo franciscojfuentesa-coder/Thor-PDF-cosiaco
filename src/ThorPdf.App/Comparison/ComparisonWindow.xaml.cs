@@ -20,7 +20,7 @@ public sealed partial class ComparisonWindow : Window
     private readonly ComparisonSide _old, _new;
     private List<ChangeEntry> _entries = [];
     private ComparisonResult? _result, _whole;
-    private CancellationTokenSource? _stopPictures;
+    private CancellationTokenSource? _stopStep;
     private PageArea? _leader;
     private double _ratio = 1;
     private bool _zooming, _placing;
@@ -65,7 +65,7 @@ public sealed partial class ComparisonWindow : Window
         Closed += async (_, _) =>
         {
             _stop.Cancel();
-            _stopPictures?.Cancel();
+            _stopStep?.Cancel();
             try { await Work; }
             catch (OperationCanceledException) { }
             await _old.DisposeAsync();
@@ -130,6 +130,7 @@ public sealed partial class ComparisonWindow : Window
     private async Task ShowAsync(ComparisonResult whole, CancellationToken ct)
     {
         var result = IgnoreRunning.IsChecked == true ? whole.WithoutRunning() : whole;
+        if (IgnoreDoubtful.IsChecked == true) result = result.WithoutDoubtful();
         var entries = await Task.Run(() => result.Changes.Select((c, i) => new ChangeEntry(result, c, i + 1)).ToList(), ct);
         _whole = whole;
         ShowResult(result, entries);
@@ -168,6 +169,12 @@ public sealed partial class ComparisonWindow : Window
         ReportButton.IsEnabled = a.CanCopy && b.CanCopy;
         if (!ReportButton.IsEnabled) ReportButton.ToolTip = L.T("El informe lleva partes del texto, y el autor de uno de estos PDF no permite copiar su contenido.");
         IgnoreRunning.IsEnabled = whole.Count(ChangeKind.Running) > 0;
+        IgnoreDoubtful.IsEnabled = whole.Changes.Any(c => c.Doubtful);
+        if (!IgnoreDoubtful.IsEnabled) IgnoreDoubtful.ToolTip = L.T("No hay cambios dudosos. Solo aparecen al comparar texto reconocido (OCR).");
+        else IgnoreDoubtful.ToolTip = L.T("Deja fuera lo que parece un error del reconocimiento de texto, como una tilde o una viñeta. Una cifra distinta se muestra siempre.");
+        RecognizeButton.IsEnabled = _old.Unread.Count + _new.Unread.Count > 0;
+        if (!RecognizeButton.IsEnabled) RecognizeButton.ToolTip = whole.Old.PagesWithoutText.Count + whole.New.PagesWithoutText.Count == 0
+            ? L.T("Todas las páginas tienen texto: no hace falta.") : L.T("Ya se intentó con las páginas que no tienen texto.");
         if (!IgnoreRunning.IsEnabled) IgnoreRunning.ToolTip = L.T("No hay cambios en los encabezados ni en los pies.");
     }
 
@@ -184,12 +191,58 @@ public sealed partial class ComparisonWindow : Window
         catch (OperationCanceledException) { }
     }
 
+    private void Recognize_Click(object sender, RoutedEventArgs e) => Work = After(Work, RecognizeAsync);
+
+    private async Task RecognizeAsync()
+    {
+        int total = _old.Unread.Count + _new.Unread.Count, before = 0, now = 0;
+        if (_whole is null || total == 0) return;
+        using var stop = _stopStep = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        var ct = stop.Token;
+        Options.IsEnabled = false;
+        Working.Visibility = Visibility.Visible;
+        string? trouble = null;
+        try
+        {
+            (Progress.IsIndeterminate, Progress.Maximum) = (false, total);
+            void Show() => (Progress.Value, WorkText.Text) = (before + now, L.F($"Reconociendo el texto: página {Math.Min(before + now + 1, total)} de {total}…"));
+            Show();
+            var texts = await Task.WhenAll(
+                _old.RecognizeAsync(n => { before = n; Show(); }, ct),
+                _new.RecognizeAsync(n => { now = n; Show(); }, ct));
+            WorkText.Text = L.T("Buscando las diferencias…");
+            Progress.IsIndeterminate = true;
+            var result = await Task.Run(() => DocumentComparison.Compare(texts[0], texts[1], ct), ct);
+            ct.ThrowIfCancellationRequested();
+            _old.Use(texts[0]);
+            _new.Use(texts[1]);
+            await ShowAsync(result, CancellationToken.None); // de aquí en adelante no se corta: la lista y las páginas deben hablar del mismo texto
+            if ((_old.Refused ?? _new.Refused) is { } why) trouble = L.F($"Hubo páginas que no se pudieron reconocer: {L.M(why)}");
+        }
+        catch (OperationCanceledException)
+        {
+            trouble = L.T("Se canceló el reconocimiento. La lista muestra la comparación anterior.");
+        }
+        catch (Exception ex) when (ex is IOException or EngineErrorException or EngineFaultedException or ObjectDisposedException or InvalidOperationException)
+        {
+            trouble = L.F($"No se pudo reconocer el texto: {L.M(ex.Message)}");
+        }
+        finally
+        {
+            _stopStep = null;
+            Working.Visibility = Visibility.Collapsed;
+            Options.IsEnabled = true;
+            ExplainOptions();
+            if (trouble is not null && IsVisible) Notes.Text = trouble + " " + ComparisonWords.Notes(_result!);
+        }
+    }
+
     private void Pictures_Click(object sender, RoutedEventArgs e) => Work = After(Work, ComparePicturesAsync);
 
     private async Task ComparePicturesAsync()
     {
         if (_whole is not { Figures: null } whole || _old.Text is null || _new.Text is null) return;
-        using var stop = _stopPictures = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        using var stop = _stopStep = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         var ct = stop.Token;
         Options.IsEnabled = false;
         Working.Visibility = Visibility.Visible;
@@ -218,7 +271,7 @@ public sealed partial class ComparisonWindow : Window
         }
         finally
         {
-            _stopPictures = null;
+            _stopStep = null;
             Working.Visibility = Visibility.Collapsed;
             Options.IsEnabled = true;
             ExplainOptions();
@@ -299,7 +352,7 @@ public sealed partial class ComparisonWindow : Window
 
     private void Next_Click(object sender, RoutedEventArgs e) => Step(1);
 
-    private void Cancel_Click(object sender, RoutedEventArgs e) => (_stopPictures ?? _stop).Cancel();
+    private void Cancel_Click(object sender, RoutedEventArgs e) => (_stopStep ?? _stop).Cancel();
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
