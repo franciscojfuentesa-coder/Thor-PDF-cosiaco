@@ -82,6 +82,14 @@ public sealed class ReportWindow : Window
         return line;
     }
 
+    /// <summary>Si queda algo que se pidió quitar, el título ya lo dice: nadie debe creer que la copia está limpia.</summary>
+    internal static string CleaningTitle(Verification verification) => verification switch
+    {
+        Verification.Complete => L.T("Limpieza terminada"),
+        Verification.Failed => L.T("La limpieza no se completó"),
+        _ => L.T("Revise la copia"),
+    };
+
     internal static string StatusOf(Verification verification) => verification switch
     {
         Verification.Complete => L.T("Verificación completa"),

@@ -64,9 +64,11 @@ internal sealed class SanitizePanel : StackPanel
         {
             Content = report.LayerPages.Length > 0
                 ? L.F($"Quitar el contenido de las capas ocultas: convierte en imagen {report.LayerPages.Length} página(s) con capas (su texto ya no se podrá seleccionar)")
+                // Ninguna página las usa, o no se encontró cuál: su contenido puede seguir en el archivo. Si algo queda, el informe lo dice.
+                : report.Layers > 0 ? L.F($"Quitar las capas ({report.Layers}): no se encontró ninguna página que las use")
                 : L.T("Quitar capas ocultas (no hay)"),
-            IsChecked = mayAnnotate && report.HiddenLayers > 0 && report.LayerPages.Length > 0,
-            IsEnabled = mayAnnotate && report.LayerPages.Length > 0,
+            IsChecked = mayAnnotate && report.HiddenLayers > 0,
+            IsEnabled = mayAnnotate && (report.LayerPages.Length > 0 || report.Layers > 0),
             Margin = new Thickness(0, 12, 0, 0),
         };
         var layerInfo = new TextBlock

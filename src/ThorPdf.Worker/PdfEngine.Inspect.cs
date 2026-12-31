@@ -6,14 +6,26 @@ namespace ThorPdf.Worker;
 /// <summary>Lo que qpdf encuentra en la estructura del documento (antes y después de limpiar).</summary>
 internal sealed record StructureReport(
     bool HasXmp, int PrivateData, int FilledFields, int Signatures, int Layers, int HiddenLayers, int[] LayerPages,
-    bool HasXfa, int Warnings, bool HasInfo, bool HasJavaScript, bool HasEmbeddedFiles, bool HasForm, int MaxDepthHits, ObjectScan Objects);
+    bool HasXfa, int Warnings, bool HasInfo, bool HasJavaScript, bool HasEmbeddedFiles, bool HasForm, int MaxDepthHits, ObjectScan Objects)
+{
+    public bool HasOutline { get; init; }
+    public bool HasStructure { get; init; }
+
+    /// <summary>Datos escritos en casillas de las páginas que el formulario no nombra.</summary>
+    public int LooseValues { get; init; }
+
+    /// <summary>Falso si no se pudo seguir todo lo que usan las páginas: puede haber capas sin detectar.</summary>
+    public bool LayersComplete { get; init; } = true;
+}
 
 /// <summary>
 /// Lo que aparece al mirar todos los objetos del archivo, estén donde estén: los adjuntos y los metadatos no cuelgan solo de los lugares
 /// habituales (una factura electrónica va en /AF, una foto lleva sus propios metadatos).
 /// </summary>
 /// <param name="Complete">Falso si quedó algo sin mirar: demasiados objetos, o uno anidado a demasiada profundidad.</param>
-internal sealed record ObjectScan(int Metadata, int PrivateData, int EmbeddedFiles, int Scripts, bool Complete);
+/// <param name="Comments">Comentarios de cualquier clase, también los que ninguna página muestra. No cuentan los campos ni los enlaces.</param>
+/// <param name="Layers">Definiciones de capas, y contenido que pertenece a una.</param>
+internal sealed record ObjectScan(int Metadata, int PrivateData, int EmbeddedFiles, int Scripts, int Comments, int Layers, bool Complete);
 
 internal sealed partial class PdfEngine
 {
@@ -65,12 +77,14 @@ internal sealed partial class PdfEngine
             }
 
             var layerPages = new List<int>();
-            int pages = QpdfNative.qpdf_get_num_pages(q);
+            bool layered = c.Has(root, "/OCProperties"), hasOutline = c.Has(root, "/Outlines"), hasStructure = c.Has(root, "/StructTreeRoot");
+            int loose = 0, pages = QpdfNative.qpdf_get_num_pages(q);
             for (int i = 0; i < pages; i++)
             {
                 uint page = QpdfNative.qpdf_get_page_n(q, (UIntPtr)i);
                 if (c.Has(page, "/PieceInfo")) privateData++;
-                if (layers > 0 && c.PageUsesLayers(page)) layerPages.Add(i);
+                if (layered && c.PageUsesLayers(page)) layerPages.Add(i);
+                loose += c.ValuesOn(page);
             }
 
             var objects = c.ScanObjects(maxObjects);
@@ -83,7 +97,7 @@ internal sealed partial class PdfEngine
             }
             QpdfNative.qpdf_oh_release_all(q);
             return new StructureReport(hasXmp, privateData, filled, signatures, layers, hidden, [.. layerPages], hasXfa, warnings, c.Has(QpdfNative.qpdf_get_trailer(q), "/Info"), js, embedded,
-                hasForm, depthHits, objects);
+                hasForm, depthHits, objects) { HasOutline = hasOutline, HasStructure = hasStructure, LooseValues = loose, LayersComplete = c.LayersComplete };
         }
         finally
         {
@@ -139,11 +153,11 @@ internal sealed partial class PdfEngine
         }
 
         /// <summary>Lo que se busca, tal como qpdf lo escribe. Sirve para no recorrer por dentro los objetos que no lo tienen.</summary>
-        private static readonly byte[][] Traces = ["/Metadata"u8.ToArray(), "/PieceInfo"u8.ToArray(), "/EF"u8.ToArray(), "/EmbeddedFile"u8.ToArray(), "/J"u8.ToArray()];
+        private static readonly byte[][] Traces = ["/Metadata"u8.ToArray(), "/PieceInfo"u8.ToArray(), "/EF"u8.ToArray(), "/EmbeddedFile"u8.ToArray(), "/J"u8.ToArray(), "/Rect"u8.ToArray(), "/OC"u8.ToArray()];
 
         public ObjectScan ScanObjects(int maxObjects)
         {
-            int metadata = 0, privateData = 0, files = 0, specs = 0, scripts = 0;
+            int metadata = 0, privateData = 0, files = 0, specs = 0, scripts = 0, comments = 0, layers = 0;
             bool deep = false;
             // Un dato puede ir dentro de otro objeto, sin número propio: también se mira ahí.
             void Look(uint o, int depth)
@@ -159,6 +173,8 @@ internal sealed partial class PdfEngine
                 if (IsFileSpec(o)) specs++;
                 if ((Has(o, "/S") && Has(o, "/JS")) || (Has(o, "/S") && IsName(Get(o, "/S"), "/JavaScript"))) scripts++;
                 if (Has(o, "/Type") && IsName(Get(o, "/Type"), "/EmbeddedFile")) files++;
+                if (IsComment(o)) comments++;
+                if (Has(o, "/OC") && depth == 0 || Has(o, "/Type") && Get(o, "/Type") is var type && (IsName(type, "/OCG") || IsName(type, "/OCMD"))) layers++;
                 var keys = Keys(o);
                 if (keys.Count >= MaxKeys) deep = true;
                 foreach (string key in keys) Inside(Get(o, key), depth);
@@ -173,7 +189,7 @@ internal sealed partial class PdfEngine
             {
                 if (HasTrace(o)) Look(o, 0);
             }, maxObjects);
-            return new ObjectScan(metadata, privateData, Math.Max(files, specs), scripts, complete && !deep);
+            return new ObjectScan(metadata, privateData, Math.Max(files, specs), scripts, comments, layers, complete && !deep);
         }
 
         private unsafe bool HasTrace(uint o)
@@ -249,36 +265,134 @@ internal sealed partial class PdfEngine
             }
         }
 
-        /// <summary>
-        /// La página usa capas: recursos /Properties que son grupos (/OCG u /OCMD), objetos /XObject marcados con /OC
-        /// (también un nivel dentro de formularios XObject) o anotaciones con /OC.
-        /// </summary>
-        public bool PageUsesLayers(uint page) => ResourcesUseLayers(Get(page, "/Resources"), 0) || AnnotationsUseLayers(page);
-
-        private bool ResourcesUseLayers(uint resources, int depth)
+        /// <summary>Un comentario: anotación que no es un campo, un enlace ni la ventana emergente de otra.</summary>
+        public bool IsComment(uint o)
         {
-            if (QpdfNative.qpdf_oh_is_dictionary(q, resources) == 0 || depth > 3) return false;
-            if (Has(resources, "/Properties"))
+            if (!Has(o, "/Rect") || !Has(o, "/Subtype")) return false;
+            uint subtype = Get(o, "/Subtype");
+            return CommentTypes.Any(t => IsName(subtype, t));
+        }
+
+        private static readonly string[] CommentTypes = ["/Text", "/FreeText", "/Line", "/Square", "/Circle", "/Polygon", "/PolyLine", "/Highlight", "/Underline", "/Squiggly",
+            "/StrikeOut", "/Stamp", "/Caret", "/Ink", "/FileAttachment", "/Redact", "/Sound", "/Movie"];
+
+        /// <summary>Lo que dice o muestra un comentario. Algo que aún lo nombre, como la estructura de accesibilidad, no debe conservarlo.</summary>
+        public void EmptyComment(uint o)
+        {
+            foreach (string key in Keys(o))
             {
-                uint props = Get(resources, "/Properties");
-                foreach (string key in Keys(props))
+                if (key is not ("/Type" or "/Subtype" or "/Rect")) Remove(o, key);
+            }
+            QpdfNative.qpdf_oh_replace_key(q, o, Z("/Subtype"), QpdfNative.qpdf_oh_new_name(q, Z("/Popup"))); // sin contenido ni dueño: no se ve
+        }
+
+        private HashSet<int>? _groups;
+        private readonly HashSet<int> _withoutLayers = [], _withLayers = [];
+        private int _steps;
+
+        /// <summary>Tope de recursos que se siguen, por si un documento dañado los multiplica.</summary>
+        private const int MaxLayerSteps = 2_000_000, MaxLayerDepth = 100;
+
+        public bool LayersComplete { get; private set; } = true;
+
+        /// <summary>
+        /// La página usa capas: en sus recursos, propios o heredados del documento, o en sus anotaciones; en ella misma o en cualquier dibujo, trama, máscara o
+        /// letra dibujada que use. Lo ya mirado no se repite: las páginas suelen compartir recursos.
+        /// </summary>
+        public bool PageUsesLayers(uint page) => UsesLayers(Inherited(page, "/Resources"), 0) || AnnotationsUseLayers(page);
+
+        /// <summary>El valor de la página o, si no lo tiene, el que hereda.</summary>
+        private uint Inherited(uint page, string key)
+        {
+            uint node = page;
+            for (int depth = 0; depth < 64 && !Has(node, key) && Has(node, "/Parent"); depth++) node = Get(node, "/Parent"); // uno dañado puede apuntarse a sí mismo
+            return Has(node, key) ? Get(node, key) : QpdfNative.qpdf_oh_new_null(q);
+        }
+
+        /// <summary>De unos recursos o de algo que los tenga.</summary>
+        private bool UsesLayers(uint o, int depth)
+        {
+            int id = QpdfNative.qpdf_oh_get_object_id(q, o);
+            if (id != 0)
+            {
+                if (_withLayers.Contains(id)) return true;
+                if (!_withoutLayers.Add(id)) return false;
+            }
+            if (++_steps > MaxLayerSteps || depth > MaxLayerDepth)
+            {
+                LayersComplete = false;
+                return false;
+            }
+            if (!Look()) return false;
+            if (id != 0)
+            {
+                _withoutLayers.Remove(id);
+                _withLayers.Add(id);
+            }
+            return true;
+
+            bool Look()
+            {
+                uint dictionary = QpdfNative.qpdf_oh_is_stream(q, o) != 0 ? QpdfNative.qpdf_oh_get_dict(q, o) : o;
+                if (QpdfNative.qpdf_oh_is_dictionary(q, dictionary) == 0) return false;
+                if (Has(dictionary, "/OC")) return true;
+                if (Has(dictionary, "/Resources") && UsesLayers(Get(dictionary, "/Resources"), depth + 1)) return true;
+                if (Has(dictionary, "/G") && UsesLayers(Get(dictionary, "/G"), depth + 1)) return true; // el dibujo de una máscara
+                if (Has(dictionary, "/Alternates"))
                 {
-                    uint p = Get(props, key);
-                    uint type = Get(p, "/Type");
-                    if (IsName(type, "/OCG") || IsName(type, "/OCMD")) return true;
+                    uint images = Get(dictionary, "/Alternates");
+                    for (int i = 0, n = Count(images); i < n; i++) if (UsesLayers(QpdfNative.qpdf_oh_get_array_item(q, images, i), depth + 1)) return true;
+                }
+                if (Has(dictionary, "/Properties"))
+                {
+                    uint properties = Get(dictionary, "/Properties");
+                    foreach (string key in All(properties)) if (IsLayer(Get(properties, key))) return true;
+                }
+                foreach (string kind in new[] { "/XObject", "/Pattern", "/ExtGState", "/Font" })
+                {
+                    if (!Has(dictionary, kind)) continue;
+                    uint group = Get(dictionary, kind);
+                    foreach (string key in All(group))
+                    {
+                        uint item = Get(group, key);
+                        if (kind == "/Font" && !IsName(Get(item, "/Subtype"), "/Type3")) continue;
+                        if (kind == "/ExtGState")
+                        {
+                            if (Has(item, "/SMask") && UsesLayers(Get(item, "/SMask"), depth + 1)) return true;
+                            continue;
+                        }
+                        if (UsesLayers(item, depth + 1)) return true;
+                    }
+                }
+                return false;
+            }
+        }
+
+        private List<string> All(uint dictionary)
+        {
+            var keys = Keys(dictionary);
+            if (keys.Count >= MaxKeys) LayersComplete = false;
+            return keys;
+        }
+
+        /// <summary>Lo es si lo dice, si agrupa a otras o si el documento la tiene en su lista de capas.</summary>
+        private bool IsLayer(uint o)
+        {
+            if (QpdfNative.qpdf_oh_is_dictionary(q, o) == 0) return false;
+            uint type = Get(o, "/Type");
+            if (IsName(type, "/OCG") || IsName(type, "/OCMD") || Has(o, "/OCGs")) return true;
+            if (_groups is null)
+            {
+                _groups = [];
+                uint root = QpdfNative.qpdf_get_root(q);
+                if (Has(root, "/OCProperties"))
+                {
+                    uint list = Get(Get(root, "/OCProperties"), "/OCGs");
+                    for (int i = 0, n = Count(list); i < n; i++) _groups.Add(QpdfNative.qpdf_oh_get_object_id(q, QpdfNative.qpdf_oh_get_array_item(q, list, i)));
+                    _groups.Remove(0);
                 }
             }
-            if (Has(resources, "/XObject"))
-            {
-                uint xobjects = Get(resources, "/XObject");
-                foreach (string key in Keys(xobjects).Take(2000))
-                {
-                    uint x = Get(xobjects, key);
-                    if (Has(x, "/OC")) return true;
-                    if (Has(x, "/Resources") && ResourcesUseLayers(Get(x, "/Resources"), depth + 1)) return true;
-                }
-            }
-            return false;
+            return _groups.Contains(QpdfNative.qpdf_oh_get_object_id(q, o));
         }
 
         private bool AnnotationsUseLayers(uint page)
@@ -288,9 +402,49 @@ internal sealed partial class PdfEngine
             int n = Math.Min(Count(annots), Limits.MaxListedAnnotations * 4);
             for (int i = 0; i < n; i++)
             {
-                if (Has(QpdfNative.qpdf_oh_get_array_item(q, annots, i), "/OC")) return true;
+                uint annot = QpdfNative.qpdf_oh_get_array_item(q, annots, i);
+                if (Has(annot, "/OC")) return true;
+                if (!Has(annot, "/AP")) continue;
+                uint looks = Get(annot, "/AP");
+                foreach (string state in Keys(looks))
+                {
+                    uint look = Get(looks, state);
+                    if (QpdfNative.qpdf_oh_is_stream(q, look) != 0)
+                    {
+                        if (UsesLayers(look, 0)) return true;
+                        continue;
+                    }
+                    foreach (string name in Keys(look)) if (UsesLayers(Get(look, name), 0)) return true;
+                }
             }
+            if (Count(annots) > n) LayersComplete = false;
             return false;
+        }
+
+        /// <summary>Campos de la página con algo escrito, estén o no en el formulario.</summary>
+        public int ValuesOn(uint page)
+        {
+            int values = 0;
+            uint annots = Get(page, "/Annots");
+            for (int i = 0, n = Math.Min(Count(annots), Limits.MaxListedAnnotations * 4); i < n; i++)
+            {
+                uint annot = QpdfNative.qpdf_oh_get_array_item(q, annots, i);
+                if (Has(annot, "/V") && IsName(Get(annot, "/Subtype"), "/Widget") && HasValue(annot)) values++;
+            }
+            return values;
+        }
+
+        /// <summary>El tipo de un campo suelto, que puede estar en uno de sus padres.</summary>
+        private string? OwnFieldType(uint field)
+        {
+            uint node = field;
+            for (int depth = 0; depth < MaxFieldDepth; depth++)
+            {
+                if (FieldType(node, null) is { } type) return type;
+                if (!Has(node, "/Parent")) break;
+                node = Get(node, "/Parent");
+            }
+            return null;
         }
 
         /// <summary>
@@ -305,28 +459,34 @@ internal sealed partial class PdfEngine
             {
                 uint node = QpdfNative.qpdf_oh_get_array_item(q, array, i);
                 if (QpdfNative.qpdf_oh_is_dictionary(q, node) == 0) continue;
-                string? ft = FieldType(node, inherited);
-                bool widget = IsName(Get(node, "/Subtype"), "/Widget") || Has(node, "/Rect");
-                if (ft == "/Btn")
-                {
-                    if (Has(node, "/V")) QpdfNative.qpdf_oh_replace_key(q, node, Z("/V"), QpdfNative.qpdf_oh_new_name(q, Z("/Off")));
-                    if (Has(node, "/DV")) QpdfNative.qpdf_oh_replace_key(q, node, Z("/DV"), QpdfNative.qpdf_oh_new_name(q, Z("/Off")));
-                    // Solo se desmarca si la casilla tiene dibujo para «apagada»; así no desaparecen los botones.
-                    if (Has(node, "/AS") && Has(node, "/AP") && Has(Get(Get(node, "/AP"), "/N"), "/Off"))
-                    {
-                        QpdfNative.qpdf_oh_replace_key(q, node, Z("/AS"), QpdfNative.qpdf_oh_new_name(q, Z("/Off")));
-                    }
-                }
-                else
-                {
-                    Remove(node, "/V");
-                    Remove(node, "/DV"); // valor por defecto: también puede contener lo escrito
-                    Remove(node, "/RV");
-                    Remove(node, "/I");
-                    if (widget) Remove(node, "/AP");
-                }
-                if (Has(node, "/Kids")) ClearFieldValues(Get(node, "/Kids"), ft, depth + 1);
+                ClearField(node, FieldType(node, inherited), depth);
             }
+        }
+
+        public void ClearField(uint field) => ClearField(field, OwnFieldType(field), 0);
+
+        private void ClearField(uint node, string? ft, int depth)
+        {
+            bool widget = IsName(Get(node, "/Subtype"), "/Widget") || Has(node, "/Rect");
+            if (ft == "/Btn")
+            {
+                if (Has(node, "/V")) QpdfNative.qpdf_oh_replace_key(q, node, Z("/V"), QpdfNative.qpdf_oh_new_name(q, Z("/Off")));
+                if (Has(node, "/DV")) QpdfNative.qpdf_oh_replace_key(q, node, Z("/DV"), QpdfNative.qpdf_oh_new_name(q, Z("/Off")));
+                // Solo se desmarca si la casilla tiene dibujo para «apagada»; así no desaparecen los botones.
+                if (Has(node, "/AS") && Has(node, "/AP") && Has(Get(Get(node, "/AP"), "/N"), "/Off"))
+                {
+                    QpdfNative.qpdf_oh_replace_key(q, node, Z("/AS"), QpdfNative.qpdf_oh_new_name(q, Z("/Off")));
+                }
+            }
+            else
+            {
+                Remove(node, "/V");
+                Remove(node, "/DV"); // valor por defecto: también puede contener lo escrito
+                Remove(node, "/RV");
+                Remove(node, "/I");
+                if (widget) Remove(node, "/AP");
+            }
+            if (Has(node, "/Kids")) ClearFieldValues(Get(node, "/Kids"), ft, depth + 1);
         }
     }
 }

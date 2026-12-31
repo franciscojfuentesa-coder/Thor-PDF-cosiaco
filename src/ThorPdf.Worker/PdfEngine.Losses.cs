@@ -54,7 +54,7 @@ internal sealed partial class PdfEngine
             {
                 uint page = QpdfNative.qpdf_get_page_n(q, (UIntPtr)index);
                 links += c.InternalLinks(page);
-                exposed |= hidden && !exposed && c.PageUsesLayers(page);
+                exposed |= hidden && !exposed && (c.PageUsesLayers(page) || !c.LayersComplete); // ante la duda, se avisa
             }
             return new DocumentLosses(attachments, links, exposed, c.Has(root, "/StructTreeRoot"), Form: form > 1);
         }

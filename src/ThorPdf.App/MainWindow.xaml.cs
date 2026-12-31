@@ -3084,9 +3084,13 @@ public partial class MainWindow : Window
                 await WriteAtomicAsync(target, made.Pdf, doc.Client, doc);
                 return made;
             }, canCancel: false);
-            bool verified = result.Verification == Verification.Complete;
-            StatusText.Text = verified ? L.F($"Documento limpio guardado: {target}") : UnverifiedStatus(target);
-            if (ReportWindow.Show(this, verified ? L.T("Limpieza terminada") : L.T("Revise la copia"), target, result)) _ = OpenFileAsync(target);
+            StatusText.Text = result.Verification switch
+            {
+                Verification.Complete => L.F($"Documento limpio guardado: {target}"),
+                Verification.Failed => L.F($"La limpieza no se completó, revise la copia: {target}"),
+                _ => UnverifiedStatus(target),
+            };
+            if (ReportWindow.Show(this, ReportWindow.CleaningTitle(result.Verification), target, result)) _ = OpenFileAsync(target);
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {

@@ -60,9 +60,10 @@ internal sealed partial class PdfEngine
                 plain = WithOwnAttributes(plain, others);
                 plain = WithoutForms(() => Flattened(plain, others));
             }
-            result = ReplacePages(plain, pages, hadFields);
+            var looks = new Dictionary<int, PageLook>();
+            result = ReplacePages(plain, pages, hadFields, looks);
             plain.Wipe(); // cada copia que ya no hace falta se suelta: con cientos de MB, juntas no caben en el motor
-            RequireOnlyAnImage(result, pages.Keys);
+            RequireOnlyAnImage(result, looks);
             RequireSameContents(contents, ContentsOf(result), replaced: pages.ContainsKey);
             var done = VerifyRedaction(result, phrases, allText, hadFields);
             result = null; // ahora es de quien lo pidió
@@ -194,11 +195,12 @@ internal sealed partial class PdfEngine
     }
 
     /// <summary>Una página dibujada con las zonas en negro, y su lugar en la hoja.</summary>
-    private sealed record PageImage(byte[] Jpeg, int Width, int Height, float Left, float Bottom, float W, float H);
+    private sealed record PageImage(byte[] Jpeg, int Width, int Height, float Left, float Bottom, float W, float H, PageLook Look);
 
     /// <summary>La página como se ve, con las zonas en negro.</summary>
     /// <param name="page">Para sus medidas: la del documento abierto o la de una copia.</param>
-    private unsafe PageImage DrawPage(IntPtr page, int index, List<RedactArea> areas)
+    /// <param name="from">De dónde se dibuja, con su motor de formularios.</param>
+    private static unsafe PageImage DrawPage(IntPtr page, int index, List<RedactArea> areas, (IntPtr Document, IntPtr Form) from)
     {
         if (FPDF_GetPageBoundingBox(page, out var box) == 0) throw new EngineException(WorkerErrorCode.PageError, $"Página {index + 1} sin tamaño.");
         float bw = box.Right - box.Left, bh = box.Top - box.Bottom;
@@ -211,11 +213,11 @@ internal sealed partial class PdfEngine
         if (pw > JpegEncoder.MaxSide || ph > JpegEncoder.MaxSide) throw new EngineException(WorkerErrorCode.PageError, $"La página {index + 1} es demasiado grande para convertirla en imagen.");
 
         // Se dibuja la página sin su giro propio (/Rotate), para que la imagen ocupe la página tal cual está en
-        // el archivo. Se usa el documento abierto, con su motor de formularios, para ver los valores actuales.
+        // el archivo. Con su motor de formularios, para ver los valores actuales.
         int pageRotation = ((FPDFPage_GetRotation(page) % 4) + 4) % 4;
         int rot = (4 - pageRotation) % 4;
         bool odd = rot % 2 == 1;
-        byte[] render = Render(_document, new RenderPageRequest(index, odd ? ph : pw, odd ? pw : ph, rot), _form);
+        byte[] render = Render(from.Document, new RenderPageRequest(index, odd ? ph : pw, odd ? pw : ph, rot), from.Form);
         int offset = MessageCodec.PageBitmapHeaderSize;
 
         fixed (byte* raw = render)
@@ -244,69 +246,11 @@ internal sealed partial class PdfEngine
             rgb[o++] = render[s + 1];
             rgb[o++] = render[s];
         }
+        var look = LookOf(render, pw, ph, rot);
         CryptographicOperations.ZeroMemory(render);
         byte[] jpeg = JpegEncoder.Encode(rgb, pw, ph, 3, 90);
         CryptographicOperations.ZeroMemory(rgb);
-        return new PageImage(jpeg, pw, ph, box.Left, box.Bottom, bw, bh);
-    }
-
-    /// <summary>Convierte una página en imagen con las zonas en negro. Devuelve si tenía campos de formulario.</summary>
-    private unsafe bool RasterizePage(IntPtr temp, int index, List<RedactArea> areas)
-    {
-        IntPtr page = FPDF_LoadPage(temp, index);
-        if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {index + 1}.");
-        try
-        {
-            var (jpeg, _, _, left, bottom, bw, bh) = DrawPage(page, index, areas);
-
-            // Fuera todo lo que había en la página: objetos de contenido y anotaciones (también los campos).
-            bool hadFields = false;
-            for (int i = FPDFPage_GetAnnotCount(page) - 1; i >= 0; i--)
-            {
-                IntPtr annot = FPDFPage_GetAnnot(page, i);
-                if (annot != IntPtr.Zero)
-                {
-                    hadFields |= FPDFAnnot_GetSubtype(annot) == FPDF_ANNOT_WIDGET;
-                    FPDFPage_CloseAnnot(annot);
-                }
-                if (FPDFPage_RemoveAnnot(page, i) == 0) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo limpiar la página {index + 1}.");
-            }
-            for (int i = FPDFPage_CountObjects(page) - 1; i >= 0; i--)
-            {
-                IntPtr obj = FPDFPage_GetObject(page, i);
-                if (obj == IntPtr.Zero || FPDFPage_RemoveObject(page, obj) == 0)
-                {
-                    throw new EngineException(WorkerErrorCode.PageError, $"No se pudo limpiar la página {index + 1}.");
-                }
-                FPDFPageObj_Destroy(obj);
-            }
-
-            IntPtr image = FPDFPageObj_NewImageObj(temp);
-            if (image == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear la imagen de la página.");
-            s_jpeg = jpeg;
-            try
-            {
-                var access = new FPDF_FILEACCESS { FileLength = (uint)jpeg.Length, GetBlock = &ReadJpegBlock, Param = null };
-                IntPtr p = page;
-                if (FPDFImageObj_LoadJpegFileInline(&p, 1, image, &access) == 0)
-                {
-                    FPDFPageObj_Destroy(image);
-                    throw new EngineException(WorkerErrorCode.PageError, $"No se pudo poner la imagen en la página {index + 1}.");
-                }
-            }
-            finally
-            {
-                s_jpeg = null;
-            }
-            _ = FPDFImageObj_SetMatrix(image, bw, 0, 0, bh, left, bottom);
-            FPDFPage_InsertObject(page, image);
-            if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo escribir la página {index + 1}.");
-            return hadFields;
-        }
-        finally
-        {
-            FPDF_ClosePage(page);
-        }
+        return new PageImage(jpeg, pw, ph, box.Left, box.Bottom, bw, bh, look);
     }
 
     /// <summary>Lo único que se conserva de una página ocultada: su tamaño, su giro y cómo se presenta.</summary>
@@ -316,9 +260,13 @@ internal sealed partial class PdfEngine
     /// Pone una imagen en lugar de cada página ocultada y reescribe el documento solo con los objetos que se usan: el contenido viejo queda fuera. También quita lo que podría
     /// repetir el texto ocultado: estructura de accesibilidad, miniaturas y, si hacía falta, el formulario. Con PDFium había que cargar el documento entero otra vez.
     /// </summary>
-    private NativeBuffer ReplacePages(NativeBuffer pdf, Dictionary<int, List<RedactArea>> redacted, bool removeForm)
+    /// <param name="looks">Aquí queda cómo se veía cada una, para comprobar la copia (<see cref="RequireOnlyAnImage"/>).</param>
+    /// <param name="fromCopy">Dibujar la página como está en <paramref name="pdf"/> y no como se ve: si se le quitó algo, no puede quedar en la imagen.</param>
+    private NativeBuffer ReplacePages(NativeBuffer pdf, Dictionary<int, List<RedactArea>> redacted, bool removeForm, Dictionary<int, PageLook> looks, bool fromCopy = false)
     {
         IntPtr q = QpdfNative.qpdf_init();
+        DrawnCopy? copy = null;
+        long loaded = 0;
         try
         {
             QpdfNative.qpdf_silence_errors(q);
@@ -337,17 +285,25 @@ internal sealed partial class PdfEngine
             Check(q, QpdfNative.qpdf_push_inherited_attributes_to_page(q), "preparar las páginas");
             foreach (var (index, areas) in redacted)
             {
-                IntPtr shown = FPDF_LoadPage(_document, index);
+                if (loaded > MaxFlattenedBytes)
+                {
+                    copy?.Dispose(); // PDFium guarda las fotos de cada página dibujada hasta cerrar el documento
+                    (copy, loaded) = (null, 0);
+                }
+                if (fromCopy) copy ??= new DrawnCopy(pdf);
+                IntPtr shown = FPDF_LoadPage(copy?.Document ?? _document, index);
                 if (shown == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {index + 1}.");
                 PageImage image;
                 try
                 {
-                    image = DrawPage(shown, index, areas);
+                    if (fromCopy) loaded += PictureBytes(shown);
+                    image = DrawPage(shown, index, areas, copy is null ? (_document, _form) : (copy.Document, copy.Form));
                 }
                 finally
                 {
                     FPDF_ClosePage(shown);
                 }
+                looks[index] = image.Look;
                 uint page = QpdfNative.qpdf_get_page_n(q, (UIntPtr)index);
                 foreach (string key in Keys(q, page).Where(k => !KeptPageKeys.Contains(k))) QpdfNative.qpdf_oh_remove_key(q, page, Z(key));
 
@@ -366,10 +322,13 @@ internal sealed partial class PdfEngine
                 Set(page, "/Contents", Stream(Encoding.ASCII.GetBytes(drawing), QpdfNative.qpdf_oh_new_null(q)));
             }
             if (QpdfNative.qpdf_has_error(q) != 0) Check(q, QpdfNative.QPDF_ERRORS, "poner las páginas ocultadas");
+            copy?.Dispose(); // antes de escribir otra copia entera
+            copy = null;
             return WriteWithQpdf(q, pdf.Rewritten, "escribir el documento");
         }
         finally
         {
+            copy?.Dispose();
             QpdfNative.qpdf_cleanup(ref q);
         }
 
@@ -383,28 +342,107 @@ internal sealed partial class PdfEngine
         }
     }
 
-    /// <summary>
-    /// Se mira el resultado con PDFium, que no lo escribió: cada página ocultada debe tener una imagen y nada más. Si no, no se entrega.
-    /// </summary>
-    private void RequireOnlyAnImage(NativeBuffer result, IEnumerable<int> redacted)
+    /// <summary>Una copia abierta solo para dibujarla, con sus campos.</summary>
+    private sealed class DrawnCopy : IDisposable
     {
-        IntPtr copy = FPDF_LoadMemDocument64(result.Pointer, result.Length, (byte[]?)null);
+        private IntPtr _info;
+
+        public DrawnCopy(NativeBuffer pdf)
+        {
+            Document = FPDF_LoadMemDocument64(pdf.Pointer, pdf.Length, (byte[]?)null);
+            if (Document == IntPtr.Zero) throw new EngineException(WorkerErrorCode.FileCorrupt, "No se pudo preparar la copia para limpiar.");
+            (Form, _info) = StartForms(Document);
+        }
+
+        public IntPtr Document { get; private set; }
+        public IntPtr Form { get; private set; }
+
+        public void Dispose()
+        {
+            if (Form != IntPtr.Zero) FPDFDOC_ExitFormFillEnvironment(Form);
+            if (_info != IntPtr.Zero) Marshal.FreeHGlobal(_info);
+            if (Document != IntPtr.Zero) FPDF_CloseDocument(Document);
+            Document = Form = _info = IntPtr.Zero;
+        }
+    }
+
+    /// <summary>Cómo se ve una página: cuánto se aparta del blanco cada parte de una cuadrícula de hasta <see cref="LookCells"/> por lado.</summary>
+    /// <param name="Turn">Con qué giro se dibujó.</param>
+    /// <param name="Blank">Ni un punto dibujado.</param>
+    internal sealed record PageLook(double[] Ink, int Width, int Height, int Turn, bool Blank)
+    {
+        /// <summary>Lo mismo en cada parte, con lo que cambia al comprimir la imagen: en las pruebas, 1,4 de 255 como mucho. Un renglón de letra chica mueve de 10 a 30.</summary>
+        public bool SameAs(PageLook other) => !Ink.Where((had, i) => Math.Abs(had - other.Ink[i]) > LookNoise + MaxLookChange * Math.Max(had, other.Ink[i])).Any();
+    }
+
+    /// <summary>Con menos puntos por parte, lo que cambia al comprimir ya no se compensa dentro de ella.</summary>
+    private const int LookCells = 48, PixelsPerCell = 32;
+    private const double LookNoise = 2.5, MaxLookChange = 0.1;
+
+    /// <param name="render">Como lo entrega <see cref="Render"/>.</param>
+    internal static PageLook LookOf(ReadOnlySpan<byte> render, int width, int height, int turn)
+    {
+        var pixels = render[MessageCodec.PageBitmapHeaderSize..];
+        int rows = Math.Clamp(height / PixelsPerCell, 1, LookCells), columns = Math.Clamp(width / PixelsPerCell, 1, LookCells);
+        var ink = new double[rows * columns];
+        bool blank = true;
+        for (int row = 0; row < rows; row++)
+        {
+            int top = row * height / rows, bottom = (row + 1) * height / rows;
+            for (int column = 0; column < columns; column++)
+            {
+                int left = column * width / columns, right = (column + 1) * width / columns;
+                long dark = 0;
+                for (int y = top; y < bottom; y++)
+                {
+                    var line = pixels.Slice((y * width + left) * 4, (right - left) * 4);
+                    for (int x = 0; x < line.Length; x += 4) dark += 765 - line[x] - line[x + 1] - line[x + 2];
+                }
+                blank &= dark == 0;
+                ink[row * columns + column] = dark / (3.0 * (bottom - top) * (right - left));
+            }
+        }
+        return new PageLook(ink, width, height, turn, blank);
+    }
+
+    /// <summary>
+    /// Se mira el resultado con PDFium, que no lo escribió: cada página reemplazada debe tener una imagen y nada más, y verse como se veía. Si no, no se entrega.
+    /// </summary>
+    private void RequireOnlyAnImage(NativeBuffer result, Dictionary<int, PageLook> replaced)
+    {
+        IntPtr copy = Open();
         try
         {
-            bool right = copy != IntPtr.Zero && FPDF_GetPageCount(copy) == _pageCount && redacted.All(index =>
+            if (copy == IntPtr.Zero || FPDF_GetPageCount(copy) != _pageCount) throw NotGone();
+            long loaded = 0;
+            foreach (var (index, look) in replaced)
             {
+                if (loaded > MaxFlattenedBytes)
+                {
+                    FPDF_CloseDocument(copy); // PDFium guarda las fotos hasta entonces
+                    loaded = 0;
+                    if ((copy = Open()) == IntPtr.Zero) throw NotGone();
+                }
                 IntPtr page = FPDF_LoadPage(copy, index);
-                if (page == IntPtr.Zero) return false;
-                bool alone = FPDFPage_CountObjects(page) == 1 && FPDFPageObj_GetType(FPDFPage_GetObject(page, 0)) == FPDF_PAGEOBJ_IMAGE && FPDFPage_GetAnnotCount(page) == 0;
-                FPDF_ClosePage(page);
-                return alone;
-            });
-            if (!right) throw new EngineException(WorkerErrorCode.VerificationFailed, "No se pudo comprobar que lo ocultado haya desaparecido, así que no se guardó. El original no cambió.");
+                bool alone = page != IntPtr.Zero && FPDFPage_CountObjects(page) == 1 && FPDFPageObj_GetType(FPDFPage_GetObject(page, 0)) == FPDF_PAGEOBJ_IMAGE && FPDFPage_GetAnnotCount(page) == 0;
+                if (alone) loaded += PictureBytes(page);
+                if (page != IntPtr.Zero) FPDF_ClosePage(page);
+                if (!alone) throw NotGone();
+
+                bool odd = look.Turn % 2 == 1; // al mismo tamaño: más chica, las líneas finas ya no se ven igual
+                byte[] drawn = Render(copy, new RenderPageRequest(index, odd ? look.Height : look.Width, odd ? look.Width : look.Height, look.Turn));
+                bool same = look.SameAs(LookOf(drawn, look.Width, look.Height, look.Turn));
+                CryptographicOperations.ZeroMemory(drawn);
+                if (!same) throw LostContent(index);
+            }
         }
         finally
         {
             if (copy != IntPtr.Zero) FPDF_CloseDocument(copy);
         }
+
+        IntPtr Open() => FPDF_LoadMemDocument64(result.Pointer, result.Length, (byte[]?)null);
+        static EngineException NotGone() => new(WorkerErrorCode.VerificationFailed, "No se pudo comprobar que lo ocultado haya desaparecido, así que no se guardó. El original no cambió.");
     }
 
     private const int MaxPhrases = 200;
